@@ -1,6 +1,8 @@
 class_name Sea
 extends MeshInstance3D
-## Drives the water shader and answers "how high is the sea here?" for anything that floats.
+## Drives the water shader and answers "how high is the sea here?" and "how deep is it?".
+
+enum DepthLevel { SHALLOWS, COAST, DEEP, ABYSS }
 
 const WAVE_COUNT := 4
 const GRAVITY := 9.8
@@ -15,6 +17,22 @@ const GRID_STEP := 2.5
 	Vector4(0.9, -0.7, 10.0, 0.05),
 ]
 
+@export_group("Depth")
+## Depth in metres where the coast, the deep and the abyss begin.
+@export var level_depths := Vector3(15.0, 40.0, 80.0)
+@export var start_depth := 5.0
+@export var max_depth := 120.0
+## Distance from the world's centre at which the abyss begins, on average.
+@export var abyss_distance := 400.0
+## How uneven the seabed is: 0 gives perfect rings.
+@export_range(0.0, 1.0) var unevenness := 0.55
+@export var seabed_seed := 21
+## Side of the mapped square in metres. Everything beyond it continues at the edge's depth.
+@export var map_size := 1600.0
+
+const MAP_PIXELS := 256
+
+var _depths := PackedFloat32Array()
 var _time := 0.0
 var _material: ShaderMaterial
 
@@ -27,6 +45,7 @@ func _ready() -> void:
 		waves[i] = Vector4(direction.x, direction.y, waves[i].z, waves[i].w)
 	_material = mesh.surface_get_material(0)
 	_material.set_shader_parameter("waves", PackedVector4Array(waves))
+	_build_depth_map()
 
 
 func _physics_process(delta: float) -> void:
@@ -52,6 +71,49 @@ func get_height(point: Vector3) -> float:
 ## Same as get_height, but for the moment currently on screen. Use this for visuals in _process.
 func get_drawn_height(point: Vector3) -> float:
 	return _height_at(point, _drawn_time())
+
+
+## Depth of the water in metres at a point (only x and z are used).
+func get_depth(point: Vector3) -> float:
+	# Blend the four nearest map pixels, exactly like the water shader does.
+	var x := clampf((point.x / map_size + 0.5) * MAP_PIXELS - 0.5, 0.0, MAP_PIXELS - 1.0)
+	var y := clampf((point.z / map_size + 0.5) * MAP_PIXELS - 0.5, 0.0, MAP_PIXELS - 1.0)
+	var x0 := mini(int(x), MAP_PIXELS - 2)
+	var y0 := mini(int(y), MAP_PIXELS - 2)
+	var i := y0 * MAP_PIXELS + x0
+	var near_row := lerpf(_depths[i], _depths[i + 1], x - x0)
+	var far_row := lerpf(_depths[i + MAP_PIXELS], _depths[i + MAP_PIXELS + 1], x - x0)
+	return lerpf(near_row, far_row, y - y0)
+
+
+func get_depth_level(point: Vector3) -> DepthLevel:
+	var depth := get_depth(point)
+	if depth < level_depths.x:
+		return DepthLevel.SHALLOWS
+	if depth < level_depths.y:
+		return DepthLevel.COAST
+	if depth < level_depths.z:
+		return DepthLevel.DEEP
+	return DepthLevel.ABYSS
+
+
+## The seabed slopes down away from the world's centre, with uneven banks and trenches.
+func _build_depth_map() -> void:
+	var noise := FastNoiseLite.new()
+	noise.seed = seabed_seed
+	noise.frequency = 0.006
+	noise.fractal_octaves = 2
+	_depths.resize(MAP_PIXELS * MAP_PIXELS)
+	for y in MAP_PIXELS:
+		for x in MAP_PIXELS:
+			var spot := (Vector2(x + 0.5, y + 0.5) / MAP_PIXELS - Vector2(0.5, 0.5)) * map_size
+			var slope := pow(spot.length() / abyss_distance, 1.3) * (level_depths.z - start_depth)
+			var depth := (start_depth + slope) * (1.0 + noise.get_noise_2dv(spot) * unevenness)
+			_depths[y * MAP_PIXELS + x] = clampf(depth, 1.0, max_depth)
+	var image := Image.create_from_data(MAP_PIXELS, MAP_PIXELS, false, Image.FORMAT_RF, _depths.to_byte_array())
+	_material.set_shader_parameter("depth_map", ImageTexture.create_from_image(image))
+	_material.set_shader_parameter("depth_map_size", map_size)
+	_material.set_shader_parameter("level_depths", level_depths)
 
 
 ## Physics interpolation shows the world slightly in the past; the water has to match it.

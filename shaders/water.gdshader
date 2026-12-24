@@ -7,10 +7,12 @@ render_mode ambient_light_disabled;
 const int WAVE_COUNT = 4;
 
 group_uniforms colors;
-uniform vec3 deep_color : source_color = vec3(0.05, 0.22, 0.27);
-uniform vec3 middle_color : source_color = vec3(0.08, 0.29, 0.34);
-uniform vec3 light_color : source_color = vec3(0.13, 0.38, 0.41);
-uniform vec3 dash_color : source_color = vec3(0.2, 0.46, 0.48);
+uniform vec3 shallow_color : source_color = vec3(0.17, 0.46, 0.47);
+uniform vec3 coast_color : source_color = vec3(0.09, 0.33, 0.38);
+uniform vec3 deep_color : source_color = vec3(0.045, 0.2, 0.26);
+uniform vec3 abyss_color : source_color = vec3(0.02, 0.09, 0.13);
+// How gradually one depth level turns into the next.
+uniform float border_softness : hint_range(0.01, 0.5) = 0.15;
 uniform vec3 foam_color : source_color = vec3(0.86, 0.9, 0.83);
 uniform vec3 glint_color : source_color = vec3(1.0, 0.82, 0.58);
 
@@ -27,28 +29,33 @@ uniform sampler2D depth_texture : hint_depth_texture, repeat_disable, filter_nea
 // Set by sea.gd. Each wave is (direction x, direction z, wavelength, amplitude).
 uniform vec4 waves[WAVE_COUNT];
 uniform float wave_time = 0.0;
+// Depth in metres for the whole world, centred on the origin.
+uniform sampler2D depth_map : repeat_disable, filter_linear;
+uniform float depth_map_size = 1.0;
+uniform vec3 level_depths = vec3(15.0, 40.0, 80.0);
 
 varying vec3 world_pos;
 varying vec3 wave_normal;
-varying float crest;
 varying float glint_noise;
 
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float height = 0.0;
-	float total = 0.001;
 	vec2 slope = vec2(0.0);
 	for (int i = 0; i < WAVE_COUNT; i++) {
 		float k = TAU / max(waves[i].z, 0.001);
 		float phase = dot(waves[i].xy, world_pos.xz) * k - sqrt(9.8 * k) * wave_time;
 		height += waves[i].w * sin(phase);
 		slope += waves[i].xy * waves[i].w * k * cos(phase);
-		total += waves[i].w;
 	}
 	VERTEX.y += height;
 	world_pos.y += height;
 	wave_normal = vec3(-slope.x, 1.0, -slope.y);
-	crest = height / total;
+}
+
+// 0 on the shallow side of a border, 1 on the deep side.
+float level_border(float depth, float border) {
+	return smoothstep(border * (1.0 - border_softness), border * (1.0 + border_softness), depth);
 }
 
 void fragment() {
@@ -56,20 +63,19 @@ void fragment() {
 	float dist = length(VERTEX);
 	float near = 1.0 - smoothstep(40.0, 160.0, dist);
 	vec2 drift = vec2(0.006, 0.003) * wave_time;
-	float broad = texture(surface_noise, uv * 0.012 + drift).r;
 	float fine = texture(surface_noise, uv * vec2(0.06, 0.12) - drift * 1.5).r;
 
-	// Three flat tones with clean, wobbly edges.
-	float level = crest * 0.55 + (broad - 0.5) * 1.6;
-	float soft = max(fwidth(level), 0.01);
-	vec3 color = mix(deep_color, middle_color, smoothstep(-soft, soft, level + 0.12));
-	color = mix(color, light_color, smoothstep(-soft, soft, level - 0.38));
+	// Only depth decides how dark the water is: four levels with soft borders.
+	float depth = texture(depth_map, uv / depth_map_size + 0.5).r;
+	vec3 color = mix(shallow_color, coast_color, level_border(depth, level_depths.x));
+	color = mix(color, deep_color, level_border(depth, level_depths.y));
+	color = mix(color, abyss_color, level_border(depth, level_depths.z));
 
-	// A few solid dashes on the higher water.
-	float dash_edge = 1.0 - dash_amount - max(level, 0.0) * 0.12;
+	// A few solid dashes, a little lighter than the water they are on.
+	float dash_edge = 1.0 - dash_amount;
 	float dash_soft = max(fwidth(fine), 0.008);
 	float dash = smoothstep(dash_edge - dash_soft, dash_edge + dash_soft, fine) * near;
-	color = mix(color, dash_color, dash);
+	color = mix(color, color * 1.35 + 0.012, dash);
 
 	// Foam wherever something solid is just below the surface (hull, later shores).
 	float raw_depth = texture(depth_texture, SCREEN_UV).r;
