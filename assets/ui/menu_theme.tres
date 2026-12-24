@@ -2,62 +2,6 @@
 
 [sub_resource type="StyleBoxEmpty" id="empty"]
 
-[sub_resource type="StyleBoxFlat" id="panel"]
-content_margin_left = 40.0
-content_margin_top = 32.0
-content_margin_right = 40.0
-content_margin_bottom = 32.0
-bg_color = Color(0.02, 0.06, 0.08, 0.6)
-corner_radius_top_left = 10
-corner_radius_top_right = 10
-corner_radius_bottom_right = 10
-corner_radius_bottom_left = 10
-
-[sub_resource type="StyleBoxFlat" id="tab_on"]
-content_margin_left = 4.0
-content_margin_top = 6.0
-content_margin_right = 4.0
-content_margin_bottom = 8.0
-bg_color = Color(0, 0, 0, 0)
-border_width_bottom = 3
-border_color = Color(1, 1, 1, 1)
-
-[sub_resource type="StyleBoxFlat" id="tab_off"]
-content_margin_left = 4.0
-content_margin_top = 6.0
-content_margin_right = 4.0
-content_margin_bottom = 8.0
-bg_color = Color(0, 0, 0, 0)
-
-[sub_resource type="StyleBoxFlat" id="tab_panel"]
-content_margin_left = 0.0
-content_margin_top = 24.0
-content_margin_right = 0.0
-content_margin_bottom = 0.0
-bg_color = Color(0, 0, 0, 0)
-
-[sub_resource type="StyleBoxFlat" id="track"]
-content_margin_left = 0.0
-content_margin_top = 3.0
-content_margin_right = 0.0
-content_margin_bottom = 3.0
-bg_color = Color(1, 1, 1, 0.2)
-corner_radius_top_left = 3
-corner_radius_top_right = 3
-corner_radius_bottom_right = 3
-corner_radius_bottom_left = 3
-
-[sub_resource type="StyleBoxFlat" id="fill"]
-content_margin_left = 0.0
-content_margin_top = 3.0
-content_margin_right = 0.0
-content_margin_bottom = 3.0
-bg_color = Color(1, 1, 1, 1)
-corner_radius_top_left = 3
-corner_radius_top_right = 3
-corner_radius_bottom_right = 3
-corner_radius_bottom_left = 3
-
 [resource]
 default_font_size = 24
 Button/colors/font_color = Color(1, 1, 1, 1)
@@ -71,17 +15,3 @@ Button/styles/focus = SubResource("empty")
 Button/styles/hover = SubResource("empty")
 Button/styles/normal = SubResource("empty")
 Button/styles/pressed = SubResource("empty")
-HSlider/styles/grabber_area = SubResource("fill")
-HSlider/styles/grabber_area_highlight = SubResource("fill")
-HSlider/styles/slider = SubResource("track")
-Label/colors/font_color = Color(1, 1, 1, 1)
-PanelContainer/styles/panel = SubResource("panel")
-TabContainer/colors/font_hovered_color = Color(1, 1, 1, 1)
-TabContainer/colors/font_selected_color = Color(1, 1, 1, 1)
-TabContainer/colors/font_unselected_color = Color(1, 1, 1, 0.55)
-TabContainer/constants/side_margin = 0
-TabContainer/styles/panel = SubResource("tab_panel")
-TabContainer/styles/tab_focus = SubResource("empty")
-TabContainer/styles/tab_hovered = SubResource("tab_off")
-TabContainer/styles/tab_selected = SubResource("tab_on")
-TabContainer/styles/tab_unselected = SubResource("tab_off")

@@ -6,6 +6,9 @@
 [ext_resource type="AudioStream" path="res://assets/audio/engine.ogg" id="4_engine"]
 [ext_resource type="AudioStream" path="res://assets/audio/splash.ogg" id="5_splash"]
 [ext_resource type="Script" path="res://scripts/text_button.gd" id="6_button"]
+[ext_resource type="Theme" path="res://assets/ui/book_theme.tres" id="7_book"]
+[ext_resource type="Script" path="res://scripts/settings_book.gd" id="8_book"]
+[ext_resource type="Texture2D" path="res://assets/ui/journal.png" id="9_journal"]
 
 [node name="PauseMenu" type="CanvasLayer"]
 process_mode = 3
@@ -78,26 +81,75 @@ grow_horizontal = 2
 grow_vertical = 2
 theme = ExtResource("3_theme")
 
-[node name="Center" type="CenterContainer" parent="SettingsPage"]
+[node name="Book" type="Control" parent="SettingsPage"]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -520.0
+offset_top = -330.0
+offset_right = 460.0
+offset_bottom = 270.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("7_book")
+script = ExtResource("8_book")
+
+[node name="Journal" type="TextureRect" parent="SettingsPage/Book"]
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("9_journal")
+expand_mode = 1
 
-[node name="Panel" type="PanelContainer" parent="SettingsPage/Center"]
-custom_minimum_size = Vector2(720, 0)
+[node name="Bookmarks" type="VBoxContainer" parent="SettingsPage/Book"]
+offset_left = 935.0
+offset_top = 84.0
+offset_right = 1095.0
+offset_bottom = 520.0
+mouse_filter = 2
+theme_override_constants/separation = 10
 
-[node name="Tabs" type="TabContainer" parent="SettingsPage/Center/Panel"]
+[node name="Title" type="Label" parent="SettingsPage/Book"]
+offset_left = 66.0
+offset_top = 62.0
+offset_right = 466.0
+offset_bottom = 114.0
+theme_override_font_sizes/font_size = 40
+text = "Settings"
+horizontal_alignment = 1
+vertical_alignment = 1
 
-[node name="Audio" type="VBoxContainer" parent="SettingsPage/Center/Panel/Tabs"]
+[node name="Heading" type="Label" parent="SettingsPage/Book"]
+offset_left = 514.0
+offset_top = 62.0
+offset_right = 914.0
+offset_bottom = 114.0
+theme_override_font_sizes/font_size = 34
+text = "Audio"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Pages" type="Control" parent="SettingsPage/Book"]
+offset_left = 526.0
+offset_top = 150.0
+offset_right = 908.0
+offset_bottom = 540.0
+mouse_filter = 2
+
+[node name="Audio" type="VBoxContainer" parent="SettingsPage/Book/Pages"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
 theme_override_constants/separation = 20
 script = ExtResource("2_audio")
 
-[node name="Rows" type="VBoxContainer" parent="SettingsPage/Center/Panel/Tabs/Audio"]
+[node name="Rows" type="VBoxContainer" parent="SettingsPage/Book/Pages/Audio"]
 theme_override_constants/separation = 16
 
-[node name="Reset" type="Button" parent="SettingsPage/Center/Panel/Tabs/Audio"]
+[node name="Reset" type="Button" parent="SettingsPage/Book/Pages/Audio"]
 unique_name_in_owner = true
 size_flags_horizontal = 8
 theme_override_constants/shadow_offset_x = 2
@@ -107,17 +159,17 @@ text = "Reset"
 alignment = 2
 script = ExtResource("6_button")
 
-[node name="BoatPreview" type="AudioStreamPlayer" parent="SettingsPage/Center/Panel/Tabs/Audio"]
+[node name="BoatPreview" type="AudioStreamPlayer" parent="SettingsPage/Book/Pages/Audio"]
 stream = ExtResource("4_engine")
 volume_db = -14.0
 bus = &"Boat"
 
-[node name="FishingPreview" type="AudioStreamPlayer" parent="SettingsPage/Center/Panel/Tabs/Audio"]
+[node name="FishingPreview" type="AudioStreamPlayer" parent="SettingsPage/Book/Pages/Audio"]
 stream = ExtResource("5_splash")
 volume_db = -6.0
 bus = &"Fishing"
 
-[node name="PreviewTimer" type="Timer" parent="SettingsPage/Center/Panel/Tabs/Audio"]
+[node name="PreviewTimer" type="Timer" parent="SettingsPage/Book/Pages/Audio"]
 one_shot = true
 
 [node name="BackCorner" type="VBoxContainer" parent="SettingsPage"]

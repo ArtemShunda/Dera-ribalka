@@ -43,20 +43,20 @@ func _exit_tree() -> void:
 
 func _add_row(bus: StringName, value: float) -> void:
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 20)
+	row.add_theme_constant_override("separation", 14)
 	var title := Label.new()
 	title.text = GROUPS[bus]
-	title.custom_minimum_size.x = 170.0
+	title.custom_minimum_size.x = 142.0
 	var slider := HSlider.new()
 	slider.max_value = 100.0
 	slider.step = 1.0
 	slider.value = value
 	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	slider.custom_minimum_size.x = 260.0
+	slider.custom_minimum_size.x = 150.0
 	var number := Label.new()
 	number.text = "%d%%" % value
-	number.custom_minimum_size.x = 60.0
+	number.custom_minimum_size.x = 56.0
 	number.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	slider.value_changed.connect(func(new_value: float) -> void:
 		number.text = "%d%%" % new_value

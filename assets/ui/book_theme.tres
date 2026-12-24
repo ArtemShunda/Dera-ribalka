@@ -1,0 +1,48 @@
+[gd_resource type="Theme" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/ui/slider_bead.png" id="1_bead"]
+[ext_resource type="Texture2D" path="res://assets/ui/slider_bead_hover.png" id="2_bead"]
+
+[sub_resource type="SystemFont" id="font"]
+font_names = PackedStringArray("Palatino Linotype", "Book Antiqua", "Palatino", "Georgia", "serif")
+
+[sub_resource type="StyleBoxEmpty" id="empty"]
+
+[sub_resource type="StyleBoxFlat" id="track"]
+content_margin_top = 2.0
+content_margin_bottom = 2.0
+bg_color = Color(0.22, 0.13, 0.07, 0.3)
+corner_radius_top_left = 2
+corner_radius_top_right = 2
+corner_radius_bottom_right = 2
+corner_radius_bottom_left = 2
+
+[sub_resource type="StyleBoxFlat" id="fill"]
+content_margin_top = 2.0
+content_margin_bottom = 2.0
+bg_color = Color(0.36, 0.2, 0.1, 1)
+corner_radius_top_left = 2
+corner_radius_top_right = 2
+corner_radius_bottom_right = 2
+corner_radius_bottom_left = 2
+
+[resource]
+default_font = SubResource("font")
+default_font_size = 21
+Button/colors/font_color = Color(0.22, 0.13, 0.07, 1)
+Button/colors/font_focus_color = Color(0.22, 0.13, 0.07, 1)
+Button/colors/font_hover_color = Color(0.22, 0.13, 0.07, 1)
+Button/colors/font_hover_pressed_color = Color(0.22, 0.13, 0.07, 1)
+Button/colors/font_pressed_color = Color(0.22, 0.13, 0.07, 1)
+Button/colors/font_shadow_color = Color(0, 0, 0, 0)
+Button/styles/disabled = SubResource("empty")
+Button/styles/focus = SubResource("empty")
+Button/styles/hover = SubResource("empty")
+Button/styles/normal = SubResource("empty")
+Button/styles/pressed = SubResource("empty")
+HSlider/icons/grabber = ExtResource("1_bead")
+HSlider/icons/grabber_highlight = ExtResource("2_bead")
+HSlider/styles/grabber_area = SubResource("fill")
+HSlider/styles/grabber_area_highlight = SubResource("fill")
+HSlider/styles/slider = SubResource("track")
+Label/colors/font_color = Color(0.22, 0.13, 0.07, 1)
