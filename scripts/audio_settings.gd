@@ -5,10 +5,10 @@ const SECTION := "audio"
 ## Audio bus -> label shown to the player.
 const GROUPS := {
 	&"Master": "Master",
-	&"Music": "Music",
-	&"Sea": "Sea and waves",
-	&"Boat": "Boat",
-	&"Fishing": "Fishing",
+	SoundGroups.MUSIC: "Music",
+	SoundGroups.SEA: "Sea and waves",
+	SoundGroups.BOAT: "Boat",
+	SoundGroups.FISHING: "Fishing",
 }
 const PREVIEW_TIME := 1.2
 
@@ -26,10 +26,12 @@ func _ready() -> void:
 	var config := ConfigFile.new()
 	config.load(settings_path)  # Fails harmlessly on first launch: every volume is then 100.
 	for bus: StringName in GROUPS:
-		_ensure_bus(bus)
+		SoundGroups.ensure(bus)
 		var value := clampf(float(config.get_value(SECTION, bus, 100.0)), 0.0, 100.0)
 		_add_row(bus, value)
 		_apply(bus, value)
+	SoundGroups.assign(_boat_preview, SoundGroups.BOAT)
+	SoundGroups.assign(_fishing_preview, SoundGroups.FISHING)
 	%Reset.pressed.connect(_reset)
 	_preview_timer.timeout.connect(_boat_preview.stop)
 	visibility_changed.connect(_on_visibility_changed)
@@ -37,15 +39,6 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	_save()
-
-
-## Recreates a bus that is missing from default_bus_layout.tres, so its slider still works.
-func _ensure_bus(bus: StringName) -> void:
-	if AudioServer.get_bus_index(bus) >= 0:
-		return
-	push_warning("Audio bus '%s' is missing from the bus layout; adding it." % bus)
-	AudioServer.add_bus()
-	AudioServer.set_bus_name(AudioServer.bus_count - 1, bus)
 
 
 func _add_row(bus: StringName, value: float) -> void:

@@ -15,6 +15,8 @@ extends Node
 
 
 func _ready() -> void:
+	SoundGroups.assign(_engine, SoundGroups.BOAT)
+	SoundGroups.assign(_water, SoundGroups.BOAT)
 	_engine.volume_linear = 0.0
 	_water.volume_linear = 0.0
 
