@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://diuqx1ogq7873"
-path="res://.godot/imported/slider_bead.png-17c3c19b047a49988b4b769e454539f8.ctex"
+uid="uid://bu6y1h40v8cjp"
+path="res://.godot/imported/journal.svg-b878de4b6bfe03b66f3848f71250ba7d.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ui/slider_bead.png"
-dest_files=["res://.godot/imported/slider_bead.png-17c3c19b047a49988b4b769e454539f8.ctex"]
+source_file="res://assets/ui/journal.svg"
+dest_files=["res://.godot/imported/journal.svg-b878de4b6bfe03b66f3848f71250ba7d.ctex"]
 
 [params]
 
@@ -41,3 +41,6 @@ process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
 detect_3d/compress_to=1
+svg/scale=1.0
+editor/scale_with_editor_scale=false
+editor/convert_colors_with_editor_theme=false

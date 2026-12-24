@@ -8,7 +8,7 @@
 [ext_resource type="Script" path="res://scripts/text_button.gd" id="6_button"]
 [ext_resource type="Theme" path="res://assets/ui/book_theme.tres" id="7_book"]
 [ext_resource type="Script" path="res://scripts/settings_book.gd" id="8_book"]
-[ext_resource type="Texture2D" path="res://assets/ui/journal.png" id="9_journal"]
+[ext_resource type="Texture2D" path="res://assets/ui/journal.svg" id="9_journal"]
 
 [node name="PauseMenu" type="CanvasLayer"]
 process_mode = 3
@@ -114,9 +114,9 @@ theme_override_constants/separation = 10
 
 [node name="Title" type="Label" parent="SettingsPage/Book"]
 offset_left = 66.0
-offset_top = 62.0
+offset_top = 50.0
 offset_right = 466.0
-offset_bottom = 114.0
+offset_bottom = 104.0
 theme_override_font_sizes/font_size = 40
 text = "Settings"
 horizontal_alignment = 1
@@ -124,9 +124,9 @@ vertical_alignment = 1
 
 [node name="Heading" type="Label" parent="SettingsPage/Book"]
 offset_left = 514.0
-offset_top = 62.0
+offset_top = 50.0
 offset_right = 914.0
-offset_bottom = 114.0
+offset_bottom = 104.0
 theme_override_font_sizes/font_size = 34
 text = "Audio"
 horizontal_alignment = 1
