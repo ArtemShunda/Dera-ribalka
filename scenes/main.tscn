@@ -90,6 +90,7 @@ script = ExtResource("2_sea")
 [node name="Boat" parent="." instance=ExtResource("3_boat")]
 
 [node name="Camera3D" type="Camera3D" parent="." node_paths=PackedStringArray("target")]
+physics_interpolation_mode = 2
 position = Vector3(0, 5.5, 11)
 rotation_degrees = Vector3(-21, 0, 0)
 current = true

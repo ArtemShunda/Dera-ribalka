@@ -1,6 +1,6 @@
 class_name FishingRod
 extends Node3D
-## Hold "cast" to charge, release to throw the bobber towards the mouse, press again to reel in.
+## Hold "cast" to charge, release to throw the bobber where the camera looks, press again to reel in.
 
 ## The bobber has landed on the water and is ready for fish.
 signal landed(position: Vector3)
@@ -24,6 +24,7 @@ const THROW_ANGLE := deg_to_rad(-75.0)
 const LINE_SEGMENTS := 16
 
 var state := State.IDLE
+var _cast_pressed := false
 var _charge := 0.0
 var _flight := 0.0
 var _flight_time := 1.0
@@ -48,12 +49,17 @@ func _ready() -> void:
 	_marker.hide()
 
 
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("cast"):
+		_cast_pressed = true
+
+
 func _physics_process(delta: float) -> void:
 	if _sea == null:
 		return
 	match state:
 		State.IDLE:
-			if Input.is_action_just_pressed("cast"):
+			if _cast_pressed:
 				_charge = 0.0
 				state = State.CHARGING
 		State.CHARGING:
@@ -62,10 +68,11 @@ func _physics_process(delta: float) -> void:
 			_fly(delta)
 		State.FLOATING:
 			_drift()
-			if Input.is_action_just_pressed("cast"):
+			if _cast_pressed:
 				state = State.REELING
 		State.REELING:
 			_reel(delta)
+	_cast_pressed = false
 	_pose_rod(delta)
 
 
@@ -88,7 +95,7 @@ func cast_to(point: Vector3) -> void:
 
 func _charge_up(delta: float) -> void:
 	_charge = minf(_charge + delta / charge_time, 1.0)
-	var target := global_position + _aim_direction(get_viewport().get_mouse_position()) * lerpf(min_distance, max_distance, _charge)
+	var target := global_position + _aim_direction() * lerpf(min_distance, max_distance, _charge)
 	target.y = _sea.get_height(target)
 	_marker.global_position = target + Vector3.UP * 0.08
 	if not _marker.visible:
@@ -98,17 +105,10 @@ func _charge_up(delta: float) -> void:
 		cast_to(target)
 
 
-## Flat direction from the rod to the spot on the sea under a screen position.
-func _aim_direction(mouse: Vector2) -> Vector3:
-	var camera := get_viewport().get_camera_3d()
-	var ray := camera.project_ray_normal(mouse)
-	var direction := ray
-	var hit: Variant = Plane(Vector3.UP, 0.0).intersects_ray(camera.project_ray_origin(mouse), ray)
-	if hit != null:
-		direction = (hit as Vector3) - global_position
+## Flat direction the camera is looking in.
+func _aim_direction() -> Vector3:
+	var direction := -get_viewport().get_camera_3d().global_basis.z
 	direction.y = 0.0
-	if direction.length_squared() < 0.01:
-		direction = global_basis.x * Vector3(1.0, 0.0, 1.0)
 	return direction.normalized()
 
 
@@ -173,7 +173,7 @@ func _pose_rod(delta: float) -> void:
 
 func _draw_line() -> void:
 	_line_mesh.clear_surfaces()
-	if not _bobber.visible:
+	if _sea == null or not _bobber.visible:
 		return
 	var start := _tip.get_global_transform_interpolated().origin
 	var end := _bobber.get_global_transform_interpolated().origin + Vector3.UP * 0.18
@@ -181,5 +181,8 @@ func _draw_line() -> void:
 	_line_mesh.surface_begin(Mesh.PRIMITIVE_LINE_STRIP)
 	for i in LINE_SEGMENTS + 1:
 		var t := float(i) / LINE_SEGMENTS
-		_line_mesh.surface_add_vertex(start.lerp(end, t) + Vector3.DOWN * sag * 4.0 * t * (1.0 - t))
+		var spot := start.lerp(end, t) + Vector3.DOWN * sag * 4.0 * t * (1.0 - t)
+		# Slack line rests on the water instead of sinking.
+		spot.y = maxf(spot.y, _sea.get_drawn_height(spot) + 0.04)
+		_line_mesh.surface_add_vertex(spot)
 	_line_mesh.surface_end()
