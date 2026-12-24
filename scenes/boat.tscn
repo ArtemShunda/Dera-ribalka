@@ -1,0 +1,26 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/boat.gd" id="1_script"]
+[ext_resource type="ArrayMesh" path="res://assets/boat/boat.obj" id="2_mesh"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_hull"]
+size = Vector3(2.2, 1.8, 5.4)
+
+[node name="Boat" type="CharacterBody3D"]
+motion_mode = 1
+script = ExtResource("1_script")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.4, -0.2)
+shape = SubResource("BoxShape3D_hull")
+
+[node name="Hull" type="Node3D" parent="."]
+
+[node name="Mesh" type="MeshInstance3D" parent="Hull"]
+mesh = ExtResource("2_mesh")
+
+[node name="Lamp" type="OmniLight3D" parent="Hull"]
+position = Vector3(0, 2.3, -1.4)
+light_color = Color(1, 0.75, 0.42, 1)
+light_energy = 1.5
+omni_range = 7.0
