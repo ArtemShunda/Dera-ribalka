@@ -1,6 +1,9 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/fishing_rod.gd" id="1_rod"]
+[ext_resource type="AudioStream" path="res://assets/audio/cast.ogg" id="2_cast"]
+[ext_resource type="AudioStream" path="res://assets/audio/splash.ogg" id="3_splash"]
+[ext_resource type="AudioStream" path="res://assets/audio/reel.ogg" id="4_reel"]
 
 [sub_resource type="StandardMaterial3D" id="Material_rod"]
 albedo_color = Color(0.36, 0.22, 0.13, 1)
@@ -108,3 +111,19 @@ direction = Vector3(0, 1, 0)
 spread = 35.0
 initial_velocity_min = 1.8
 initial_velocity_max = 3.2
+
+[node name="CastSound" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("2_cast")
+volume_db = -8.0
+bus = &"Effects"
+
+[node name="SplashSound" type="AudioStreamPlayer3D" parent="Splash"]
+stream = ExtResource("3_splash")
+volume_db = -4.0
+unit_size = 25.0
+bus = &"Effects"
+
+[node name="ReelSound" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("4_reel")
+volume_db = -12.0
+bus = &"Effects"

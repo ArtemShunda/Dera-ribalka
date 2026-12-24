@@ -38,6 +38,9 @@ var _line_mesh := ImmediateMesh.new()
 @onready var _marker: Node3D = $Marker
 @onready var _line: MeshInstance3D = $Line
 @onready var _splash: CPUParticles3D = $Splash
+@onready var _cast_sound: AudioStreamPlayer = $CastSound
+@onready var _splash_sound: AudioStreamPlayer3D = $Splash/SplashSound
+@onready var _reel_sound: AudioStreamPlayer = $ReelSound
 @onready var _sea: Sea = get_tree().get_first_node_in_group("sea")
 
 
@@ -70,6 +73,7 @@ func _physics_process(delta: float) -> void:
 			_drift()
 			if _cast_pressed:
 				state = State.REELING
+				_reel_sound.play()
 		State.REELING:
 			_reel(delta)
 	_cast_pressed = false
@@ -90,6 +94,7 @@ func cast_to(point: Vector3) -> void:
 	_bobber.reset_physics_interpolation()
 	_bobber.show()
 	_marker.hide()
+	_play_varied(_cast_sound)
 	state = State.FLYING
 
 
@@ -122,6 +127,7 @@ func _fly(delta: float) -> void:
 		state = State.FLOATING
 		_splash.global_position = _to
 		_splash.restart()
+		_play_varied(_splash_sound)
 		landed.emit(_to)
 
 
@@ -146,8 +152,15 @@ func _reel(delta: float) -> void:
 	_bobber.global_position = spot
 	if spot.distance_to(tip) < 0.3:
 		_bobber.hide()
+		_reel_sound.stop()
 		state = State.IDLE
 		reeled_in.emit()
+
+
+## Plays a sound at a slightly different pitch each time, so repeats don't feel canned.
+func _play_varied(player: Node) -> void:
+	player.pitch_scale = randf_range(0.92, 1.08)
+	player.play()
 
 
 func _pose_rod(delta: float) -> void:

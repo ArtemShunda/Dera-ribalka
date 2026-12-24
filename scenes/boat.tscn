@@ -6,6 +6,9 @@
 [ext_resource type="Script" path="res://scripts/wake.gd" id="3_wake"]
 [ext_resource type="Shader" path="res://shaders/wake.gdshader" id="4_wake"]
 [ext_resource type="PackedScene" path="res://scenes/fishing_rod.tscn" id="5_rod"]
+[ext_resource type="Script" path="res://scripts/boat_audio.gd" id="6_audio"]
+[ext_resource type="AudioStream" path="res://assets/audio/engine.ogg" id="7_engine"]
+[ext_resource type="AudioStream" path="res://assets/audio/hull_water.ogg" id="8_water"]
 
 [sub_resource type="FastNoiseLite" id="Noise_foam"]
 seed = 3
@@ -64,3 +67,14 @@ top_level = true
 cast_shadow = 0
 script = ExtResource("3_wake")
 material = SubResource("ShaderMaterial_wake")
+
+[node name="Audio" type="Node" parent="."]
+script = ExtResource("6_audio")
+
+[node name="Engine" type="AudioStreamPlayer" parent="Audio"]
+stream = ExtResource("7_engine")
+bus = &"Effects"
+
+[node name="HullWater" type="AudioStreamPlayer" parent="Audio"]
+stream = ExtResource("8_water")
+bus = &"Effects"
