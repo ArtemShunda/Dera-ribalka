@@ -18,6 +18,11 @@ uniform vec3 glint_color : source_color = vec3(1.0, 0.82, 0.58);
 
 group_uniforms surface;
 uniform sampler2D surface_noise : repeat_enable, filter_linear_mipmap_anisotropic;
+// Cell pattern whose dark edges become the lacy foam lines.
+uniform sampler2D foam_cells : repeat_enable, filter_linear_mipmap_anisotropic;
+// How much of the sea has foam patches, and how solid they are.
+uniform float foam_patches : hint_range(0.0, 1.0) = 0.3;
+uniform float foam_opacity : hint_range(0.0, 1.0) = 0.55;
 uniform float dash_amount : hint_range(0.0, 1.0) = 0.06;
 // How many sun flecks glitter on the water.
 uniform float glint_amount : hint_range(0.0, 1.0) = 0.3;
@@ -76,6 +81,19 @@ void fragment() {
 	float dash_soft = max(fwidth(fine), 0.008);
 	float dash = smoothstep(dash_edge - dash_soft, dash_edge + dash_soft, fine) * near;
 	color = mix(color, color * 1.35 + 0.012, dash);
+
+	// Drifting foam patches: thick lace in the middle, thin broken threads at the edges.
+	vec2 foam_uv = uv + vec2(0.35, 0.18) * wave_time;
+	float patch_noise = texture(surface_noise, foam_uv * vec2(0.008, 0.013)).r;
+	float patch_mask = smoothstep(1.0 - foam_patches, 1.25 - foam_patches, patch_noise);
+	vec2 wobble = vec2(fine, texture(surface_noise, foam_uv * 0.05 + 0.37 + drift).r) - 0.5;
+	float cells = texture(foam_cells, foam_uv * 0.045 + wobble * 0.07).r;
+	float lace_width = patch_mask * 0.2;
+	float lace_soft = max(fwidth(cells), 0.012);
+	float lace = (1.0 - smoothstep(lace_width - lace_soft, lace_width + lace_soft, cells)) * step(0.001, patch_mask);
+	// Far away the lines are too fine to draw, so they fade out.
+	lace *= smoothstep(0.0, 0.12, patch_mask) * (1.0 - smoothstep(60.0, 220.0, dist));
+	color = mix(color, foam_color, lace * foam_opacity);
 
 	// Foam wherever something solid is just below the surface (hull, later shores).
 	float raw_depth = texture(depth_texture, SCREEN_UV).r;
