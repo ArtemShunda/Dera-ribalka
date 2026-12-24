@@ -4,13 +4,16 @@ extends Resource
 ## walks on are both built from it, so they always have the same coast, hills and landmark.
 ##
 ## All positions and sizes here are in "sea size" metres. Ashore everything is stretched
-## by ACROSS and UP.
+## by ACROSS and UP, and the dock by DOCK.
 
 enum Sight { NONE, LIGHTHOUSE, CABIN, STONE_CIRCLE, WRECK, CAMP }
 
 ## How many times wider and higher the island is when walking on it.
-const ACROSS := 5.5
-const UP := 2.6
+const ACROSS := 2.75
+const UP := 1.6
+## The boat and the jetty grow by the same amount as heights, so they keep the size they
+## have next to each other at sea.
+const DOCK := UP
 ## Height of the jetty's deck above still water, at sea size.
 const DECK_HEIGHT := 0.8
 const BEACH_WIDTH := 0.13
@@ -18,6 +21,9 @@ const BEACH_HEIGHT := 1.2
 const PATH_STEPS := 18
 ## How trodden the open ground around a landmark is: too much for trees, but grass grows.
 const CLEARING := 0.4
+## Sizes of a village: its square, and the level ground for the houses.
+const SQUARE_RADIUS := 3.7
+const VILLAGE_RADIUS := 11.5
 
 @export var title := "Island"
 @export var shape_seed := 1
@@ -40,6 +46,9 @@ const CLEARING := 0.4
 @export var second_sight := Sight.CAMP
 @export var second_spot := Vector2(-60.0, 0.55)
 
+## Houses around a square, just inland from the jetty.
+@export var village := false
+
 @export_group("Nature")
 ## Share of the island covered by trees.
 @export_range(0.0, 1.0) var forest := 0.5
@@ -53,6 +62,7 @@ const CLEARING := 0.4
 var _noise: FastNoiseLite
 var _paths: Array[PackedVector3Array] = []
 var _pads := PackedVector3Array()
+var _square := Vector3.ZERO
 
 
 ## Height of the ground (x) and how trodden it is from 0 to 1 (y) at a point around the centre.
@@ -65,17 +75,22 @@ func sample(point: Vector2) -> Vector2:
 	# Next to the water the ground keeps its natural slope, so no trail ends in a wall there.
 	var dry := smoothstep(0.0, 0.7, ground)
 	# Level ground under the landmarks, then the trails that lead to them.
+	if village:
+		var from_square := point.distance_to(Vector2(_square.x, _square.z))
+		var level := (1.0 - smoothstep(VILLAGE_RADIUS, VILLAGE_RADIUS * 1.45, from_square)) * dry
+		ground = lerpf(ground, _square.y, level)
+		trodden = maxf(level * CLEARING, (1.0 - smoothstep(SQUARE_RADIUS, SQUARE_RADIUS + 0.8, from_square)) * dry)
 	for pad in _pads:
 		var away := point.distance_to(Vector2(pad.x, pad.z))
-		if away < 6.0:
-			var weight := (1.0 - smoothstep(2.6, 6.0, away)) * dry
+		if away < 6.5:
+			var weight := (1.0 - smoothstep(3.2, 6.5, away)) * dry
 			ground = lerpf(ground, pad.y, weight)
 			trodden = maxf(trodden, weight * CLEARING)
 	for path in _paths:
 		var nearest := _nearest_on_path(path, point)
-		if nearest.x < 3.2:
-			ground = lerpf(ground, nearest.y, (1.0 - smoothstep(0.7, 3.2, nearest.x)) * dry)
-			trodden = maxf(trodden, (1.0 - smoothstep(0.25, 0.55, nearest.x)) * dry)
+		if nearest.x < 3.4:
+			ground = lerpf(ground, nearest.y, (1.0 - smoothstep(1.0, 3.4, nearest.x)) * dry)
+			trodden = maxf(trodden, (1.0 - smoothstep(0.45, 0.85, nearest.x)) * dry)
 	return Vector2(ground, trodden)
 
 
@@ -119,6 +134,41 @@ func paths() -> Array[PackedVector3Array]:
 	return _paths
 
 
+## Middle of the village square.
+func square_place() -> Vector3:
+	_prepare()
+	return _square
+
+
+func trail_distance(point: Vector2) -> float:
+	var best := INF
+	for path in paths():
+		best = minf(best, _nearest_on_path(path, point).x)
+	return best
+
+
+## Where houses stand: x and z, and the direction of the front door in radians.
+## The first one looks over the square to the sea.
+func house_places() -> PackedVector3Array:
+	var places := PackedVector3Array()
+	if not village:
+		return places
+	var center := Vector2(square_place().x, square_place().z)
+	var shed := Vector2(paths()[0][0].x, paths()[0][0].z) - dock_direction().orthogonal() * 3.4
+	for ring: Vector2 in [Vector2(6, 5.7), Vector2(10, 10.2)]:
+		for i in int(ring.x):
+			var side := -dock_direction().rotated(TAU * (i + (0.0 if ring.x == 6 else 0.5)) / ring.x)
+			var spot := center + side * ring.y
+			var inland := 1.0 - spot.length() / shore_radius(spot.angle())
+			# The waterfront stays open: a roof there would hide the boat when it leaves.
+			if (side * ring.y).dot(dock_direction()) > 6.0:
+				continue
+			if inland < BEACH_WIDTH * 0.8 or trail_distance(spot) < 2.2 or spot.distance_to(shed) < 3.6:
+				continue
+			places.append(Vector3(spot.x, spot.y, atan2(-side.x, -side.y)))
+	return places
+
+
 ## Rock spires standing in the water: x, z, and size.
 func stack_places() -> PackedVector3Array:
 	var rng := RandomNumberGenerator.new()
@@ -140,19 +190,29 @@ func _prepare() -> void:
 	_noise.fractal_octaves = 1
 	var dock := deg_to_rad(dock_angle)
 	var start := dock_direction() * shore_radius(dock) * (1.0 - BEACH_WIDTH * 0.8)
+	var stops := PackedVector3Array([Vector3(start.x, _wild_height(start), start.y)])
+	if village:
+		var middle := dock_direction() * (shore_radius(dock) - BEACH_WIDTH * radius - 8.5)
+		_square = Vector3(middle.x, BEACH_HEIGHT * 1.35, middle.y)
+		stops.append(_square)
 	for spot: Vector2 in [landmark_spot, second_spot]:
 		var angle := dock + deg_to_rad(spot.x)
 		var place := Vector2.from_angle(angle) * shore_radius(angle) * spot.y
 		_pads.append(Vector3(place.x, _wild_height(place), place.y))
-		_paths.append(_make_path(start, _pads[-1]))
+		_paths.append(_make_path(stops, _pads[-1]))
 
 
 ## A curved trail that climbs evenly from the beach.
-func _make_path(start: Vector2, goal: Vector3) -> PackedVector3Array:
+## All stops but the last are crossed in a straight line.
+func _make_path(stops: PackedVector3Array, goal: Vector3) -> PackedVector3Array:
+	var path := PackedVector3Array()
+	for i in stops.size() - 1:
+		for step in 5:
+			path.append(stops[i].lerp(stops[i + 1], step / 5.0))
+	var start := Vector2(stops[-1].x, stops[-1].z)
 	var end := Vector2(goal.x, goal.z)
 	var bend := start.lerp(end, 0.5) + (end - start).orthogonal() * 0.22
-	var from_height := _wild_height(start)
-	var path := PackedVector3Array()
+	var from_height := stops[-1].y
 	for i in PATH_STEPS + 1:
 		var t := float(i) / PATH_STEPS
 		var spot := start.lerp(bend, t).lerp(bend.lerp(end, t), t)

@@ -40,6 +40,7 @@ uniform sampler2D depth_map : repeat_disable, filter_linear;
 uniform float depth_map_size = 1.0;
 // No shore foam around the boat, which would look like an outline.
 uniform vec3 boat_position = vec3(0.0, -1000.0, 0.0);
+uniform float boat_size = 1.0;
 uniform vec3 level_depths = vec3(15.0, 40.0, 80.0);
 
 varying vec3 world_pos;
@@ -105,7 +106,7 @@ void fragment() {
 	float foam = 1.0 - smoothstep(0.48, 0.52, gap / max(foam_width, 0.001) + (fine - 0.5) * 1.2);
 	// Edges of things in front of the water are not shores; foam there would outline them.
 	foam *= step(behind.z / behind.w, VERTEX.z) * step(0.0, gap);
-	foam *= step(0.001, foam_width) * smoothstep(3.2, 4.5, distance(world_pos, boat_position));
+	foam *= step(0.001, foam_width) * smoothstep(3.2, 4.5, distance(world_pos, boat_position) / boat_size);
 	color = mix(color, foam_color, foam);
 
 	glint_noise = texture(surface_noise, uv * vec2(0.09, 0.09) + drift * 3.0).r;

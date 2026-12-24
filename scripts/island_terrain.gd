@@ -18,7 +18,7 @@ func _init(from: Island, ashore: bool) -> void:
 	if ashore:
 		_across = Island.ACROSS
 		_up = Island.UP
-		_cell = 2.6
+		_cell = 1.9
 		_bumps = FastNoiseLite.new()
 		_bumps.seed = island.shape_seed + 5
 		_bumps.frequency = 0.05
@@ -32,7 +32,7 @@ func sample(x: float, z: float) -> Vector2:
 	var ground := spot.x * _up
 	if _bumps and ground > 0.0:
 		# Small lumps that would be invisible from the boat. Trails and the shore stay smooth.
-		ground += _bumps.get_noise_2d(x, z) * 1.3 * (1.0 - spot.y) * smoothstep(1.0, 6.0, ground)
+		ground += _bumps.get_noise_2d(x, z) * 0.8 * (1.0 - spot.y) * smoothstep(1.0, 6.0, ground)
 	return Vector2(ground, spot.y)
 
 

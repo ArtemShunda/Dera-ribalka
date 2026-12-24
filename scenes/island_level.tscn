@@ -16,6 +16,7 @@ default_island = ExtResource("7_island")
 
 [node name="Boat" parent="." instance=ExtResource("3_boat")]
 moored = true
+size = 1.6
 
 [node name="Explorer" parent="." instance=ExtResource("4_explorer")]
 

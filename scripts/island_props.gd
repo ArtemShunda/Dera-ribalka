@@ -234,6 +234,138 @@ static func shed() -> ArrayMesh:
 	return made.build()
 
 
+const VILLAGE_WALLS: Array[Color] = [PLASTER, WOOD, Color(0.62, 0.66, 0.62), Color(0.72, 0.58, 0.42), GREY_WOOD]
+const VILLAGE_ROOFS: Array[Color] = [SLATE, RED, Color(0.24, 0.36, 0.37), Color(0.45, 0.28, 0.2)]
+
+
+static func village_house(variant: int) -> ArrayMesh:
+	var made := LowPoly.new(variant + 100)
+	var size := _village_size(variant)
+	_house(made, Transform3D.IDENTITY, size, VILLAGE_WALLS[variant % 5], VILLAGE_ROOFS[variant % 4])
+	made.box(_at(0, 0.0, size.z * 0.5 + 0.6), Vector3(1.7, 0.3, 1.0), STONE)
+	if variant % 2 == 0:  # A lean-to for firewood and nets.
+		var side := size.x * 0.5 + 0.75
+		made.box(Transform3D(Basis(Vector3.BACK, -0.3), Vector3(side, 2.0, -0.4)), Vector3(1.8, 0.12, 3.0), DARK_WOOD)
+		for z: float in [-1.7, 0.9]:
+			made.column(_at(side + 0.6, -0.5, z), 0.08, 0.08, 2.3, 5, DARK_WOOD)
+		for i in 6:
+			made.beam(Vector3(side - 0.5, 0.2 + 0.3 * (i / 3), -1.0 + 0.36 * (i % 3)), Vector3(side + 0.5, 0.2 + 0.3 * (i / 3), -1.0 + 0.36 * (i % 3)), 0.16, WOOD, -1.0, 6)
+	else:
+		_barrel(made, Vector3(size.x * 0.5 - 0.5, 0, size.z * 0.5 + 0.65))
+		made.box(Transform3D(Basis(Vector3.UP, 0.3), Vector3(-size.x * 0.5 + 0.5, 0.35, size.z * 0.5 + 0.7)), Vector3(0.75, 0.7, 0.75), WOOD)
+	return made.build()
+
+
+static func village_chimney(variant: int) -> Vector3:
+	var size := _village_size(variant)
+	return Vector3(size.x * 0.25, size.y + size.x * 0.4 + 1.7, -size.z * 0.2)
+
+
+static func _village_size(variant: int) -> Vector3:
+	return Vector3(4.6 + 0.4 * (variant % 3), 2.7 + 0.5 * (variant % 2), 5.2 + 0.5 * (variant % 4))
+
+
+## The village hall, with a bell tower that can be seen from the sea.
+static func hall() -> ArrayMesh:
+	var made := LowPoly.new(120)
+	_house(made, Transform3D.IDENTITY, Vector3(6.6, 3.6, 7.6), PLASTER, RED, false)
+	made.box(_at(0, 0.0, 4.6), Vector3(2.4, 0.35, 1.5), STONE)
+	var tower := Vector3(0, 0, -2.0)
+	made.box(_at(tower.x, 4.2, tower.z), Vector3(2.7, 8.4, 2.7), PLASTER)
+	made.box(_at(tower.x, 8.45, tower.z), Vector3(3.1, 0.25, 3.1), DARK_WOOD)
+	for x: float in [-1.15, 1.15]:
+		for z: float in [-1.15, 1.15]:
+			made.column(_at(x, 8.5, tower.z + z), 0.14, 0.14, 1.7, 4, DARK_WOOD)
+	made.column(_at(0, 8.95, tower.z), 0.5, 0.2, 0.75, 7, Color(0.75, 0.55, 0.25))
+	made.column(Transform3D(Basis(Vector3.UP, PI * 0.25), Vector3(0, 10.2, tower.z)), 2.4, 0.05, 2.3, 4, RED)
+	made.column(_at(0, 12.3, tower.z), 0.05, 0.03, 1.0, 4, SLATE)
+	made.box(_at(0, 7.0, tower.z + 1.36), Vector3(1.2, 1.2, 0.12), DARK_WOOD)
+	made.box(_at(0, 7.0, tower.z + 1.42), Vector3(0.95, 0.95, 0.1), LAMP, 1.0, true)
+	made.box(_at(0, 7.15, tower.z + 1.48), Vector3(0.09, 0.42, 0.08), DARK_WOOD)
+	made.box(_at(0.14, 7.0, tower.z + 1.48), Vector3(0.34, 0.09, 0.08), DARK_WOOD)
+	return made.build()
+
+
+static func well() -> ArrayMesh:
+	var made := LowPoly.new(121)
+	made.column(_at(0, -0.6, 0), 1.0, 0.95, 1.4, 9, STONE)
+	made.column(_at(0, 0.8, 0), 0.72, 0.72, 0.02, 9, Color(0.08, 0.2, 0.23))
+	for x: float in [-0.85, 0.85]:
+		made.column(_at(x, 0.5, 0), 0.08, 0.07, 1.9, 5, DARK_WOOD)
+	made.beam(Vector3(-0.85, 1.75, 0), Vector3(0.85, 1.75, 0), 0.09, WOOD)
+	made.roof(_at(0, 2.35, 0), Vector3(1.6, 0.7, 2.4), RED, DARK_WOOD)
+	made.column(_at(0.1, 1.15, 0), 0.16, 0.2, 0.3, 6, WOOD)
+	made.beam(Vector3(0.1, 1.45, 0), Vector3(0.1, 1.75, 0), 0.02, GREY_WOOD, -1.0, 4)
+	return made.build()
+
+
+static func market_stall(variant: int) -> ArrayMesh:
+	var made := LowPoly.new(variant + 122)
+	var stripe: Color = [RED, Color(0.22, 0.42, 0.44), Color(0.72, 0.52, 0.24)][variant % 3]
+	for x: float in [-1.25, 1.25]:
+		made.column(_at(x, -0.4, 0.75), 0.06, 0.06, 2.6, 5, DARK_WOOD)
+		made.column(_at(x, -0.4, -0.75), 0.06, 0.06, 3.1, 5, DARK_WOOD)
+	for i in 6:
+		made.box(Transform3D(Basis(Vector3.RIGHT, 0.32), Vector3(-1.25 + i * 0.5, 2.45, 0.05)), Vector3(0.5, 0.07, 2.0), stripe if i % 2 == 0 else PLASTER)
+	made.box(_at(0, 0.45, 0.3), Vector3(2.5, 0.9, 0.8), WOOD)
+	made.box(_at(0, 0.93, 0.3), Vector3(2.7, 0.08, 1.0), GREY_WOOD)
+	# Trays of fish.
+	for tray in 3:
+		var x := -0.85 + tray * 0.85
+		made.box(_at(x, 1.02, 0.35), Vector3(0.7, 0.12, 0.7), DARK_WOOD)
+		for i in 4:
+			_fish(made, Transform3D(Basis(Vector3.UP, 0.15 * (i % 2)), Vector3(x - 0.22 + i * 0.15, 1.13, 0.35)), 0.5, [Color(0.5, 0.6, 0.62), Color(0.72, 0.42, 0.3), Color(0.42, 0.5, 0.42)][(tray + variant) % 3])
+	_barrel(made, Vector3(1.8, 0, -0.2))
+	return made.build()
+
+
+## Two posts and rails with the catch hung up to dry.
+static func drying_rack() -> ArrayMesh:
+	var made := LowPoly.new(125)
+	for x: float in [-1.7, 1.7]:
+		for z: float in [-0.5, 0.5]:
+			made.beam(Vector3(x, -0.4, z), Vector3(x, 2.3, -z * 0.12), 0.07, DARK_WOOD, 0.05)
+	for y: float in [1.35, 2.15]:
+		made.beam(Vector3(-2.0, y, 0), Vector3(2.0, y, 0), 0.05, WOOD)
+		for i in 9:
+			_fish(made, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(-1.5 + i * 0.37, y - 0.33, 0)), 0.55, Color(0.55, 0.55, 0.5))
+	return made.build()
+
+
+## Pulled up on the beach, bow towards +Z.
+static func rowboat() -> ArrayMesh:
+	var made := LowPoly.new(126)
+	var ribs := [Vector3(-1.9, 0.55, 0.62), Vector3(-0.8, 0.75, 0.55), Vector3(0.6, 0.72, 0.56), Vector3(2.1, 0.06, 0.8)]
+	for i in 3:
+		var a: Vector3 = ribs[i]
+		var b: Vector3 = ribs[i + 1]
+		for side: float in [-1.0, 1.0]:
+			var top_a := Vector3(side * a.y, a.z, a.x)
+			var top_b := Vector3(side * b.y, b.z, b.x)
+			var low_a := Vector3(side * a.y * 0.55, 0.0, a.x * 0.93)
+			var low_b := Vector3(side * b.y * 0.55, 0.0 if i < 2 else 0.15, b.x * 0.93)
+			made.quad(low_a, low_b, top_b, top_a, RED, Vector3(side, -0.2, 0))
+			made.quad(low_a, low_b, top_b, top_a, WOOD, Vector3(-side, 0.2, 0))
+			made.beam(top_a, top_b, 0.05, PLASTER, -1.0, 4)
+			made.triangle(low_a, low_b, Vector3(0, 0, a.x * 0.93), WOOD, Vector3.UP)
+			made.triangle(low_b, Vector3(0, 0, a.x * 0.93), Vector3(0, low_b.y, b.x * 0.93), WOOD, Vector3.UP)
+	made.box(_at(0, 0.32, -1.85), Vector3(1.05, 0.62, 0.08), RED)
+	for z: float in [-0.9, 0.4]:
+		made.box(_at(0, 0.38, z), Vector3(1.4, 0.06, 0.28), GREY_WOOD)
+	made.beam(Vector3(0.35, 0.5, -1.7), Vector3(0.2, 0.62, 1.3), 0.035, WOOD)
+	return made.build()
+
+
+static func _fish(made: LowPoly, at: Transform3D, length: float, color: Color) -> void:
+	made.box(at * _at(0, 0, 0), Vector3(length * 0.2, length * 0.12, length * 0.7), color)
+	made.box(at * _at(0, 0, -length * 0.45), Vector3(length * 0.26, length * 0.05, length * 0.18), color * 0.8)
+
+
+static func _barrel(made: LowPoly, spot: Vector3) -> void:
+	made.column(_at(spot.x, spot.y - 0.1, spot.z), 0.32, 0.4, 0.5, 8, WOOD)
+	made.column(_at(spot.x, spot.y + 0.4, spot.z), 0.4, 0.32, 0.45, 8, WOOD)
+
+
 static func stone_circle() -> ArrayMesh:
 	var made := LowPoly.new(9)
 	var rng := _random(9)

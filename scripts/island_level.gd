@@ -6,7 +6,7 @@ extends Node3D
 @export var default_island: Island
 ## The player can wade in until the ground is this far below still water.
 @export var wading_depth := 0.9
-@export var boarding_distance := 5.0
+@export var boarding_distance := 7.5
 
 var island: Island
 var _terrain: IslandTerrain
@@ -79,5 +79,5 @@ func is_walkable(point: Vector3) -> bool:
 
 func is_on_jetty(point: Vector3) -> bool:
 	var spot := _jetty.affine_inverse() * point
-	return absf(spot.x) < IslandScenery.DECK_WIDTH * 0.5 and spot.z > 0.0 and spot.z < _jetty_length \
+	return absf(spot.x) < IslandScenery.DECK_WIDTH * Island.DOCK * 0.5 and spot.z > 0.0 and spot.z < _jetty_length \
 			and spot.y > -0.3

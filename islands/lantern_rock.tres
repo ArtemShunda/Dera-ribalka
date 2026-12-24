@@ -9,6 +9,7 @@ shape_seed = 4
 radius = 36.0
 peak = 17.0
 dock_angle = 65.0
+village = true
 landmark = 1
 landmark_spot = Vector2(-80, 0.6)
 second_sight = 4

@@ -18,6 +18,8 @@ extends CharacterBody3D
 
 ## Tied up at a jetty: it only floats, and ignores the controls.
 @export var moored := false
+## Size compared to the boat at sea.
+@export var size := 1.0
 
 var speed := 0.0
 var _turn := 0.0
@@ -28,6 +30,7 @@ var _turn := 0.0
 
 func _ready() -> void:
 	add_to_group("boat")
+	_grow()
 	if moored:
 		for part: Node in [$Hull/FishingRod, $Audio, $Wake]:
 			part.process_mode = Node.PROCESS_MODE_DISABLED
@@ -39,6 +42,20 @@ func _physics_process(delta: float) -> void:
 	if not moored:
 		_steer(delta)
 	_float(delta)
+
+
+## Physics bodies must not be scaled, so the parts are.
+func _grow() -> void:
+	if is_equal_approx(size, 1.0):
+		return
+	_hull.scale = Vector3.ONE * size
+	half_length *= size
+	half_width *= size
+	var collider: CollisionShape3D = $CollisionShape3D
+	var shape: BoxShape3D = collider.shape.duplicate()
+	shape.size *= size
+	collider.shape = shape
+	collider.position *= size
 
 
 func _steer(delta: float) -> void:
