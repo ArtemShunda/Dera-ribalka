@@ -10,13 +10,15 @@ group_uniforms colors;
 uniform vec3 deep_color : source_color = vec3(0.05, 0.22, 0.27);
 uniform vec3 middle_color : source_color = vec3(0.08, 0.29, 0.34);
 uniform vec3 light_color : source_color = vec3(0.13, 0.38, 0.41);
-uniform vec3 dash_color : source_color = vec3(0.27, 0.52, 0.52);
+uniform vec3 dash_color : source_color = vec3(0.2, 0.46, 0.48);
 uniform vec3 foam_color : source_color = vec3(0.86, 0.9, 0.83);
 uniform vec3 glint_color : source_color = vec3(1.0, 0.82, 0.58);
 
 group_uniforms surface;
 uniform sampler2D surface_noise : repeat_enable, filter_linear_mipmap_anisotropic;
-uniform float dash_amount : hint_range(0.0, 1.0) = 0.17;
+uniform float dash_amount : hint_range(0.0, 1.0) = 0.06;
+// How many sun flecks glitter on the water.
+uniform float glint_amount : hint_range(0.0, 1.0) = 0.3;
 // Foam line around anything touching the water. 0 turns it off.
 uniform float foam_width : hint_range(0.0, 3.0) = 0.0;
 
@@ -92,7 +94,7 @@ void light() {
 		float lit = smoothstep(0.45, 0.55, ATTENUATION);
 		DIFFUSE_LIGHT += vec3(0.4) * lit;
 		float shine = dot(NORMAL, normalize(LIGHT + VIEW));
-		float glint_edge = mix(1.012, 0.955, smoothstep(0.42, 0.85, glint_noise));
+		float glint_edge = mix(1.012, 0.955, smoothstep(0.42, 0.85, glint_noise - (1.0 - glint_amount) * 0.3));
 		SPECULAR_LIGHT += glint_color * smoothstep(glint_edge - 0.001, glint_edge + 0.001, shine) * lit * 0.8;
 	} else {
 		// Lamps make a soft-stepped pool of light.
