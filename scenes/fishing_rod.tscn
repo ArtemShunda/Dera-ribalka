@@ -115,15 +115,15 @@ initial_velocity_max = 3.2
 [node name="CastSound" type="AudioStreamPlayer" parent="."]
 stream = ExtResource("2_cast")
 volume_db = -8.0
-bus = &"Effects"
+bus = &"Fishing"
 
 [node name="SplashSound" type="AudioStreamPlayer3D" parent="Splash"]
 stream = ExtResource("3_splash")
 volume_db = -4.0
 unit_size = 25.0
-bus = &"Effects"
+bus = &"Fishing"
 
 [node name="ReelSound" type="AudioStreamPlayer" parent="."]
 stream = ExtResource("4_reel")
 volume_db = -12.0
-bus = &"Effects"
+bus = &"Fishing"

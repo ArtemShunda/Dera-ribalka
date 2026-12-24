@@ -73,8 +73,8 @@ script = ExtResource("6_audio")
 
 [node name="Engine" type="AudioStreamPlayer" parent="Audio"]
 stream = ExtResource("7_engine")
-bus = &"Effects"
+bus = &"Boat"
 
 [node name="HullWater" type="AudioStreamPlayer" parent="Audio"]
 stream = ExtResource("8_water")
-bus = &"Effects"
+bus = &"Boat"

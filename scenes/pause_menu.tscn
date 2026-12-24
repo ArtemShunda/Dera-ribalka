@@ -1,0 +1,102 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/pause_menu.gd" id="1_menu"]
+[ext_resource type="Script" path="res://scripts/audio_settings.gd" id="2_audio"]
+[ext_resource type="Theme" path="res://assets/ui/menu_theme.tres" id="3_theme"]
+[ext_resource type="AudioStream" path="res://assets/audio/engine.ogg" id="4_engine"]
+[ext_resource type="AudioStream" path="res://assets/audio/splash.ogg" id="5_splash"]
+
+[node name="PauseMenu" type="CanvasLayer"]
+process_mode = 3
+layer = 10
+script = ExtResource("1_menu")
+
+[node name="Dim" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.02, 0.06, 0.08, 0.6)
+
+[node name="MainPage" type="CenterContainer" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("3_theme")
+
+[node name="Panel" type="PanelContainer" parent="MainPage"]
+custom_minimum_size = Vector2(360, 0)
+
+[node name="Box" type="VBoxContainer" parent="MainPage/Panel"]
+theme_override_constants/separation = 14
+
+[node name="Title" type="Label" parent="MainPage/Panel/Box"]
+theme_override_font_sizes/font_size = 38
+text = "Paused"
+horizontal_alignment = 1
+
+[node name="Resume" type="Button" parent="MainPage/Panel/Box"]
+unique_name_in_owner = true
+text = "Resume"
+
+[node name="Settings" type="Button" parent="MainPage/Panel/Box"]
+unique_name_in_owner = true
+text = "Settings"
+
+[node name="Quit" type="Button" parent="MainPage/Panel/Box"]
+unique_name_in_owner = true
+text = "Quit"
+
+[node name="SettingsPage" type="CenterContainer" parent="."]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("3_theme")
+
+[node name="Panel" type="PanelContainer" parent="SettingsPage"]
+custom_minimum_size = Vector2(700, 0)
+
+[node name="Box" type="VBoxContainer" parent="SettingsPage/Panel"]
+theme_override_constants/separation = 18
+
+[node name="Title" type="Label" parent="SettingsPage/Panel/Box"]
+theme_override_font_sizes/font_size = 38
+text = "Settings"
+horizontal_alignment = 1
+
+[node name="Tabs" type="TabContainer" parent="SettingsPage/Panel/Box"]
+
+[node name="Audio" type="VBoxContainer" parent="SettingsPage/Panel/Box/Tabs"]
+theme_override_constants/separation = 20
+script = ExtResource("2_audio")
+
+[node name="Rows" type="VBoxContainer" parent="SettingsPage/Panel/Box/Tabs/Audio"]
+theme_override_constants/separation = 14
+
+[node name="Reset" type="Button" parent="SettingsPage/Panel/Box/Tabs/Audio"]
+unique_name_in_owner = true
+size_flags_horizontal = 8
+text = "Reset"
+
+[node name="BoatPreview" type="AudioStreamPlayer" parent="SettingsPage/Panel/Box/Tabs/Audio"]
+stream = ExtResource("4_engine")
+volume_db = -14.0
+bus = &"Boat"
+
+[node name="FishingPreview" type="AudioStreamPlayer" parent="SettingsPage/Panel/Box/Tabs/Audio"]
+stream = ExtResource("5_splash")
+volume_db = -6.0
+bus = &"Fishing"
+
+[node name="PreviewTimer" type="Timer" parent="SettingsPage/Panel/Box/Tabs/Audio"]
+one_shot = true
+
+[node name="Back" type="Button" parent="SettingsPage/Panel/Box"]
+unique_name_in_owner = true
+text = "Back"

@@ -2,7 +2,7 @@ extends Node
 ## Engine and hull sounds that follow the boat's speed. Silent when the boat is at rest.
 
 @export_range(0.0, 1.0) var engine_volume := 0.2
-@export_range(0.0, 1.0) var water_volume := 0.4
+@export_range(0.0, 1.0) var water_volume := 0.22
 ## Engine pitch at a standstill and at full speed.
 @export var idle_pitch := 0.75
 @export var full_pitch := 1.25

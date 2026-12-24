@@ -1,7 +1,7 @@
 class_name FollowCamera
 extends Camera3D
 ## Orbits the boat with the mouse and follows it smoothly.
-## The cursor is locked while playing: Esc frees it, a left click locks it again.
+## The cursor is locked while playing. The Esc menu frees it, see pause_menu.gd.
 
 @export var target: Node3D
 @export var distance := 11.8
@@ -44,8 +44,6 @@ func _input(event: InputEvent) -> void:
 	var locked := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	if event is InputEventMouseMotion and locked:
 		turn(event.screen_relative)
-	elif event.is_action_pressed("ui_cancel") and locked:
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event is InputEventMouseButton and event.pressed and not locked \
 			and event.button_index == MOUSE_BUTTON_LEFT:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
