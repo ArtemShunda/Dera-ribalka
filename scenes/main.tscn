@@ -7,18 +7,8 @@
 
 [ext_resource type="Shader" path="res://shaders/sky.gdshader" id="5_sky"]
 
-[sub_resource type="FastNoiseLite" id="Noise_clouds"]
-seed = 11
-frequency = 0.008
-fractal_octaves = 5
-
-[sub_resource type="NoiseTexture2D" id="NoiseTexture_clouds"]
-seamless = true
-noise = SubResource("Noise_clouds")
-
 [sub_resource type="ShaderMaterial" id="SkyMaterial_main"]
 shader = ExtResource("5_sky")
-shader_parameter/cloud_noise = SubResource("NoiseTexture_clouds")
 
 [sub_resource type="Sky" id="Sky_main"]
 sky_material = SubResource("SkyMaterial_main")
@@ -41,27 +31,15 @@ fog_sky_affect = 0.0
 
 [sub_resource type="FastNoiseLite" id="Noise_surface"]
 frequency = 0.012
-fractal_octaves = 3
+fractal_octaves = 2
 
 [sub_resource type="NoiseTexture2D" id="NoiseTexture_surface"]
 seamless = true
 noise = SubResource("Noise_surface")
 
-[sub_resource type="FastNoiseLite" id="Noise_ripple"]
-seed = 7
-frequency = 0.015
-fractal_octaves = 3
-
-[sub_resource type="NoiseTexture2D" id="NoiseTexture_ripple"]
-seamless = true
-as_normal_map = true
-bump_strength = 6.0
-noise = SubResource("Noise_ripple")
-
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_water"]
 shader = ExtResource("1_water")
 shader_parameter/surface_noise = SubResource("NoiseTexture_surface")
-shader_parameter/ripple_normal = SubResource("NoiseTexture_ripple")
 
 [sub_resource type="PlaneMesh" id="PlaneMesh_water"]
 material = SubResource("ShaderMaterial_water")
