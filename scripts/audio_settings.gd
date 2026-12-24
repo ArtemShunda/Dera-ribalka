@@ -9,6 +9,7 @@ const GROUPS := {
 	SoundGroups.SEA: "Sea and waves",
 	SoundGroups.BOAT: "Boat",
 	SoundGroups.FISHING: "Fishing",
+	SoundGroups.STEPS: "Footsteps",
 }
 const PREVIEW_TIME := 1.2
 
@@ -19,6 +20,7 @@ var _changed := false
 
 @onready var _boat_preview: AudioStreamPlayer = $BoatPreview
 @onready var _fishing_preview: AudioStreamPlayer = $FishingPreview
+@onready var _steps_preview: AudioStreamPlayer = $StepsPreview
 @onready var _preview_timer: Timer = $PreviewTimer
 
 
@@ -32,6 +34,7 @@ func _ready() -> void:
 		_apply(bus, value)
 	SoundGroups.assign(_boat_preview, SoundGroups.BOAT)
 	SoundGroups.assign(_fishing_preview, SoundGroups.FISHING)
+	SoundGroups.assign(_steps_preview, SoundGroups.STEPS)
 	%Reset.pressed.connect(_reset)
 	_preview_timer.timeout.connect(_boat_preview.stop)
 	visibility_changed.connect(_on_visibility_changed)
@@ -87,6 +90,8 @@ func _preview(bus: StringName) -> void:
 		_preview_timer.start(PREVIEW_TIME)
 	elif bus == &"Fishing" and not _fishing_preview.playing:
 		_fishing_preview.play()
+	elif bus == SoundGroups.STEPS and not _steps_preview.playing:
+		_steps_preview.play()
 
 
 func _reset() -> void:

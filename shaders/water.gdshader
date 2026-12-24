@@ -27,7 +27,7 @@ uniform float foam_opacity : hint_range(0.0, 1.0) = 0.55;
 uniform float dash_amount : hint_range(0.0, 1.0) = 0.06;
 // How many sun flecks glitter on the water.
 uniform float glint_amount : hint_range(0.0, 1.0) = 0.3;
-// Foam line around anything touching the water. 0 turns it off.
+// Foam where the ground is less than this many metres below the surface. 0 turns it off.
 uniform float foam_width : hint_range(0.0, 3.0) = 0.0;
 
 uniform sampler2D depth_texture : hint_depth_texture, repeat_disable, filter_nearest;
@@ -38,6 +38,8 @@ uniform float wave_time = 0.0;
 // Depth in metres for the whole world, centred on the origin.
 uniform sampler2D depth_map : repeat_disable, filter_linear;
 uniform float depth_map_size = 1.0;
+// No shore foam around the boat, which would look like an outline.
+uniform vec3 boat_position = vec3(0.0, -1000.0, 0.0);
 uniform vec3 level_depths = vec3(15.0, 40.0, 80.0);
 
 varying vec3 world_pos;
@@ -96,12 +98,14 @@ void fragment() {
 	lace *= smoothstep(0.0, 0.12, patch_mask) * (1.0 - smoothstep(60.0, 220.0, dist));
 	color = mix(color, foam_color, lace * foam_opacity);
 
-	// Foam wherever something solid is just below the surface (hull, later shores).
+	// Ragged foam along the shores.
 	float raw_depth = texture(depth_texture, SCREEN_UV).r;
 	vec4 behind = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, raw_depth, 1.0);
-	float gap = VERTEX.z - behind.z / behind.w;
+	float gap = world_pos.y - (INV_VIEW_MATRIX * vec4(behind.xyz / behind.w, 1.0)).y;
 	float foam = 1.0 - smoothstep(0.48, 0.52, gap / max(foam_width, 0.001) + (fine - 0.5) * 1.2);
-	foam *= step(0.001, foam_width);
+	// Edges of things in front of the water are not shores; foam there would outline them.
+	foam *= step(behind.z / behind.w, VERTEX.z) * step(0.0, gap);
+	foam *= step(0.001, foam_width) * smoothstep(3.2, 4.5, distance(world_pos, boat_position));
 	color = mix(color, foam_color, foam);
 
 	glint_noise = texture(surface_noise, uv * vec2(0.09, 0.09) + drift * 3.0).r;

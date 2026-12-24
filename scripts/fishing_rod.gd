@@ -102,7 +102,12 @@ func cast_to(point: Vector3) -> void:
 
 func _charge_up(delta: float) -> void:
 	_charge = minf(_charge + delta / charge_time, 1.0)
-	var target := global_position + _aim_direction() * lerpf(min_distance, max_distance, _charge)
+	var reach := lerpf(min_distance, max_distance, _charge)
+	var target := global_position + _aim_direction() * reach
+	# Never cast onto an island: stop at its shore.
+	while reach > 1.0 and _sea.is_land(target):
+		reach -= 0.5
+		target = global_position + _aim_direction() * reach
 	target.y = _sea.get_height(target)
 	_marker.global_position = target + Vector3.UP * 0.08
 	if not _marker.visible:

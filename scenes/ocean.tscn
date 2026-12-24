@@ -1,0 +1,148 @@
+[gd_scene format=4]
+
+[ext_resource type="Shader" uid="uid://bkri2o82wbs0d" path="res://shaders/water.gdshader" id="1_water"]
+[ext_resource type="Script" uid="uid://uonyonm4yi72" path="res://scripts/sea.gd" id="2_sea"]
+[ext_resource type="Shader" uid="uid://cbam6oxf4c6mf" path="res://shaders/sky.gdshader" id="5_sky"]
+[ext_resource type="Script" uid="uid://ks0wxgaxsn04" path="res://scripts/fade_in_player.gd" id="8_fade"]
+[ext_resource type="AudioStream" uid="uid://bmcu5u383jx4n" path="res://assets/audio/music_calm_sea.ogg" id="9_music"]
+[ext_resource type="AudioStream" uid="uid://dg5t8pop7fus" path="res://assets/audio/sea.ogg" id="10_sea"]
+
+[sub_resource type="FastNoiseLite" id="Noise_cloud_puffs"]
+noise_type = 2
+seed = 4
+frequency = 0.025
+fractal_type = 0
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture_cloud_puffs"]
+noise = SubResource("Noise_cloud_puffs")
+seamless = true
+
+[sub_resource type="FastNoiseLite" id="Noise_cloud_shapes"]
+seed = 11
+frequency = 0.009
+fractal_octaves = 2
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture_cloud_shapes"]
+noise = SubResource("Noise_cloud_shapes")
+seamless = true
+
+[sub_resource type="ShaderMaterial" id="SkyMaterial_main"]
+shader = ExtResource("5_sky")
+shader_parameter/top_color = Color(0.16, 0.29, 0.4, 1)
+shader_parameter/middle_color = Color(0.5, 0.52, 0.53, 1)
+shader_parameter/horizon_color = Color(0.9, 0.68, 0.49, 1)
+shader_parameter/below_color = Color(0.1, 0.17, 0.2, 1)
+shader_parameter/sun_core_color = Color(1, 0.95, 0.8, 1)
+shader_parameter/sun_rim_color = Color(1, 0.76, 0.42, 1)
+shader_parameter/glow_color = Color(1, 0.58, 0.28, 1)
+shader_parameter/sun_size_degrees = 2.6
+shader_parameter/glow_strength = 0.7
+shader_parameter/cloud_cover = 0.31
+shader_parameter/gloom = 0.0
+shader_parameter/storm_sky = Color(0.27, 0.32, 0.36, 1)
+shader_parameter/storm_cloud = Color(0.2, 0.23, 0.27, 1)
+shader_parameter/cloud_shapes = SubResource("NoiseTexture_cloud_shapes")
+shader_parameter/cloud_puffs = SubResource("NoiseTexture_cloud_puffs")
+shader_parameter/cloud_light = Color(1, 0.86, 0.68, 1)
+shader_parameter/cloud_body = Color(0.86, 0.68, 0.58, 1)
+shader_parameter/cloud_shade = Color(0.68, 0.55, 0.55, 1)
+shader_parameter/cloud_scale = 0.13
+shader_parameter/cloud_wind = Vector2(0.0016, 0.0006)
+
+[sub_resource type="Sky" id="Sky_main"]
+sky_material = SubResource("SkyMaterial_main")
+
+[sub_resource type="Environment" id="Environment_main"]
+background_mode = 2
+sky = SubResource("Sky_main")
+tonemap_mode = 2
+fog_enabled = true
+fog_mode = 1
+fog_light_color = Color(0.88, 0.66, 0.48, 1)
+fog_density = 1.0
+fog_aerial_perspective = 0.25
+fog_sky_affect = 0.0
+fog_depth_curve = 0.8
+fog_depth_begin = 25.0
+fog_depth_end = 330.0
+
+[sub_resource type="FastNoiseLite" id="Noise_cells"]
+noise_type = 2
+seed = 9
+frequency = 0.03
+fractal_type = 0
+cellular_return_type = 4
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture_cells"]
+noise = SubResource("Noise_cells")
+seamless = true
+
+[sub_resource type="FastNoiseLite" id="Noise_surface"]
+frequency = 0.012
+fractal_octaves = 2
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture_surface"]
+noise = SubResource("Noise_surface")
+seamless = true
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_water"]
+render_priority = 0
+shader = ExtResource("1_water")
+shader_parameter/shallow_color = Color(0.17, 0.46, 0.47, 1)
+shader_parameter/coast_color = Color(0.09, 0.33, 0.38, 1)
+shader_parameter/deep_color = Color(0.045, 0.2, 0.26, 1)
+shader_parameter/abyss_color = Color(0.02, 0.09, 0.13, 1)
+shader_parameter/border_softness = 0.15
+shader_parameter/foam_color = Color(0.86, 0.9, 0.83, 1)
+shader_parameter/glint_color = Color(1, 0.82, 0.58, 1)
+shader_parameter/surface_noise = SubResource("NoiseTexture_surface")
+shader_parameter/foam_cells = SubResource("NoiseTexture_cells")
+shader_parameter/foam_patches = 0.3
+shader_parameter/foam_opacity = 0.55
+shader_parameter/dash_amount = 0.06
+shader_parameter/glint_amount = 0.3
+shader_parameter/foam_width = 0.34
+shader_parameter/waves = PackedVector4Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+shader_parameter/wave_time = 0.0
+shader_parameter/depth_map_size = 1.0
+shader_parameter/level_depths = Vector3(15, 40, 80)
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_water"]
+material = SubResource("ShaderMaterial_water")
+size = Vector2(800, 800)
+subdivide_width = 319
+subdivide_depth = 319
+
+[node name="Ocean" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=1503616497]
+environment = SubResource("Environment_main")
+
+[node name="Sun" type="DirectionalLight3D" parent="." unique_id=691138308]
+transform = Transform3D(-0.76604444, -0.12264966, 0.6309778, 0, 0.98162717, 0.190809, -0.64278764, 0.14616817, -0.75197005, 0, 0, 0)
+light_color = Color(1, 0.83, 0.65, 1)
+light_energy = 1.3
+light_specular = 0.3
+shadow_enabled = true
+
+[node name="Water" type="MeshInstance3D" parent="." unique_id=1489093036]
+physics_interpolation_mode = 2
+extra_cull_margin = 5.0
+mesh = SubResource("PlaneMesh_water")
+script = ExtResource("2_sea")
+
+[node name="Music" type="AudioStreamPlayer" parent="." unique_id=947173873]
+process_mode = 3
+stream = ExtResource("9_music")
+volume_db = -9.0
+script = ExtResource("8_fade")
+sound_group = &"Music"
+fade_time = 8.0
+
+[node name="SeaAmbience" type="AudioStreamPlayer" parent="." unique_id=1939145854]
+process_mode = 3
+stream = ExtResource("10_sea")
+volume_db = -20.0
+script = ExtResource("8_fade")
+sound_group = &"Sea"
+fade_time = 3.0

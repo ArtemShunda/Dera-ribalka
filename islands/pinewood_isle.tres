@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="Island" format=3]
+
+[ext_resource type="Script" path="res://scripts/island.gd" id="1_island"]
+
+[resource]
+script = ExtResource("1_island")
+title = "Pinewood Isle"
+shape_seed = 12
+radius = 44.0
+peak = 15.0
+ragged_coast = 0.38
+terraces = 0.5
+sea_stacks = 4
+dock_angle = 140.0
+landmark = 2
+landmark_spot = Vector2(-120, 0.3)
+second_sight = 5
+second_spot = Vector2(75, 0.55)
+forest = 1.0
+dead_trees = 0.04
+grass_color = Color(0.3, 0.38, 0.21, 1)
+tree_color = Color(0.14, 0.28, 0.2, 1)

@@ -1,0 +1,36 @@
+class_name Hud
+extends CanvasLayer
+## Plain white text over the game: what the player can do here, and the names of places.
+
+@onready var _prompt: Label = $Prompt
+@onready var _title: Label = $Title
+
+
+func _ready() -> void:
+	add_to_group("hud")
+	GameInput.ensure()
+	_prompt.modulate.a = 0.0
+	_title.modulate.a = 0.0
+
+
+func show_prompt(action: StringName, text: String) -> void:
+	_prompt.text = "%s  –  %s" % [GameInput.key_name(action), text]
+	_fade(_prompt, 1.0, 0.2)
+
+
+func hide_prompt() -> void:
+	_fade(_prompt, 0.0, 0.2)
+
+
+## Shows the name of a place for a moment.
+func announce(text: String) -> void:
+	_title.text = text
+	var tween := create_tween()
+	tween.tween_interval(0.5)
+	tween.tween_property(_title, "modulate:a", 1.0, 1.0)
+	tween.tween_interval(2.5)
+	tween.tween_property(_title, "modulate:a", 0.0, 1.5)
+
+
+func _fade(label: Label, alpha: float, time: float) -> void:
+	create_tween().tween_property(label, "modulate:a", alpha, time)

@@ -64,6 +64,11 @@ func _process(_delta: float) -> void:
 		var center := camera.global_position.snappedf(GRID_STEP)
 		global_position = Vector3(center.x, global_position.y, center.z)
 
+	# Shores get a foam line, but the boat's hull should not.
+	var boat := get_tree().get_first_node_in_group("boat") as Node3D
+	if boat:
+		_material.set_shader_parameter("boat_position", boat.get_global_transform_interpolated().origin)
+
 
 ## World-space height of the surface at a point (only x and z are used).
 ## Use this for gameplay in _physics_process.
@@ -74,6 +79,13 @@ func get_height(point: Vector3) -> float:
 ## Same as get_height, but for the moment currently on screen. Use this for visuals in _process.
 func get_drawn_height(point: Vector3) -> float:
 	return _height_at(point, _drawn_time())
+
+
+func is_land(point: Vector3) -> bool:
+	for island: SeaIsland in get_tree().get_nodes_in_group("islands"):
+		if island.contains(point):
+			return true
+	return false
 
 
 ## Depth of the water in metres at a point (only x and z are used).

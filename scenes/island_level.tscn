@@ -1,0 +1,24 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/island_level.gd" id="1_level"]
+[ext_resource type="PackedScene" path="res://scenes/ocean.tscn" id="2_ocean"]
+[ext_resource type="PackedScene" path="res://scenes/boat.tscn" id="3_boat"]
+[ext_resource type="PackedScene" path="res://scenes/explorer.tscn" id="4_explorer"]
+[ext_resource type="PackedScene" path="res://scenes/pause_menu.tscn" id="5_menu"]
+[ext_resource type="PackedScene" path="res://scenes/hud.tscn" id="6_hud"]
+[ext_resource type="Resource" path="res://islands/lantern_rock.tres" id="7_island"]
+
+[node name="IslandLevel" type="Node3D"]
+script = ExtResource("1_level")
+default_island = ExtResource("7_island")
+
+[node name="Ocean" parent="." instance=ExtResource("2_ocean")]
+
+[node name="Boat" parent="." instance=ExtResource("3_boat")]
+moored = true
+
+[node name="Explorer" parent="." instance=ExtResource("4_explorer")]
+
+[node name="PauseMenu" parent="." instance=ExtResource("5_menu")]
+
+[node name="Hud" parent="." instance=ExtResource("6_hud")]

@@ -24,7 +24,7 @@ func _input(event: InputEvent) -> void:
 		(_back if _settings_page.visible else _resume).grab_focus()
 		get_viewport().set_input_as_handled()
 		return
-	if not event.is_action_pressed("ui_cancel"):
+	if SceneChange.busy or not event.is_action_pressed("ui_cancel"):
 		return
 	get_viewport().set_input_as_handled()
 	if not visible:

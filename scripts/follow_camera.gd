@@ -78,5 +78,15 @@ func _target_speed() -> float:
 
 func _place() -> void:
 	var look_at_point := _focus + Vector3.UP * look_height
-	global_position = look_at_point + Basis.from_euler(Vector3(-_pitch, _yaw, 0.0)) * Vector3(0.0, 0.0, distance)
+	var wanted := look_at_point + Basis.from_euler(Vector3(-_pitch, _yaw, 0.0)) * Vector3(0.0, 0.0, distance)
+	global_position = _keep_out_of_hills(look_at_point, wanted)
 	look_at(look_at_point)
+
+
+## Moves closer to the boat when an island is in the way.
+func _keep_out_of_hills(from: Vector3, to: Vector3) -> Vector3:
+	var ray := PhysicsRayQueryParameters3D.create(from, to, SeaIsland.CAMERA_LAYER)
+	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+	if hit.is_empty():
+		return to
+	return from + (hit.position - from) * 0.88

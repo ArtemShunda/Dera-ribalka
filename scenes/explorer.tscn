@@ -1,0 +1,32 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/explorer.gd" id="1_explorer"]
+[ext_resource type="AudioStream" path="res://assets/audio/step_soft.ogg" id="2_soft"]
+[ext_resource type="AudioStream" path="res://assets/audio/step_wood.ogg" id="3_wood"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
+radius = 0.35
+height = 1.8
+
+[node name="Explorer" type="CharacterBody3D"]
+floor_max_angle = 0.87
+floor_snap_length = 0.5
+script = ExtResource("1_explorer")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.9, 0)
+shape = SubResource("CapsuleShape3D_body")
+
+[node name="Camera" type="Camera3D" parent="."]
+physics_interpolation_mode = 2
+top_level = true
+current = true
+fov = 72.0
+
+[node name="SoftStep" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("2_soft")
+volume_db = -16.0
+
+[node name="WoodStep" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("3_wood")
+volume_db = -15.0

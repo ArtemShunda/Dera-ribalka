@@ -1,0 +1,147 @@
+class_name LowPoly
+extends RefCounted
+## Builds flat-shaded, vertex-coloured meshes out of simple solids.
+
+const SOLID := preload("res://assets/materials/low_poly.tres")
+const GLOW := preload("res://assets/materials/glow.tres")
+
+## Random brightness difference between faces, for a hand-painted look.
+var shade_variation := 0.06
+
+var _rng := RandomNumberGenerator.new()
+var _solid: Array = _new_arrays()
+var _glow: Array = _new_arrays()
+
+
+func _init(random_seed := 1) -> void:
+	_rng.seed = random_seed
+
+
+func build() -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	for part: Array in [[_solid, SOLID], [_glow, GLOW]]:
+		var arrays: Array = part[0]
+		if arrays[0].is_empty():
+			continue
+		var surface := []
+		surface.resize(Mesh.ARRAY_MAX)
+		surface[Mesh.ARRAY_VERTEX] = arrays[0]
+		surface[Mesh.ARRAY_NORMAL] = arrays[1]
+		surface[Mesh.ARRAY_COLOR] = arrays[2]
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, surface)
+		mesh.surface_set_material(mesh.get_surface_count() - 1, part[1])
+	return mesh
+
+
+## Adds a triangle whose front faces roughly towards "outward".
+func triangle(a: Vector3, b: Vector3, c: Vector3, color: Color, outward: Vector3, glow := false) -> void:
+	var normal := (b - a).cross(c - a)
+	if normal.is_zero_approx():
+		return
+	# Godot's front faces are clockwise.
+	if normal.dot(outward) > 0.0:
+		var swap := b
+		b = c
+		c = swap
+	else:
+		normal = -normal
+	normal = normal.normalized()
+	if not glow:
+		var shade := 1.0 + _rng.randf_range(-shade_variation, shade_variation)
+		color = Color(color.r * shade, color.g * shade, color.b * shade)
+	var arrays := _glow if glow else _solid
+	for corner: Vector3 in [a, b, c]:
+		arrays[0].append(corner)
+		arrays[1].append(normal)
+		arrays[2].append(color)
+
+
+func quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color, outward: Vector3, glow := false) -> void:
+	triangle(a, b, c, color, outward, glow)
+	triangle(a, c, d, color, outward, glow)
+
+
+## A box centred on the transform. "taper" scales its top.
+func box(at: Transform3D, size: Vector3, color: Color, taper := 1.0, glow := false) -> void:
+	var h := size * 0.5
+	var ring := [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]
+	var low := PackedVector3Array()
+	var high := PackedVector3Array()
+	for corner: Vector2 in ring:
+		low.append(at * Vector3(corner.x * h.x, -h.y, corner.y * h.z))
+		high.append(at * Vector3(corner.x * h.x * taper, h.y, corner.y * h.z * taper))
+	_shell(at.origin, low, high, color, color, glow)
+
+
+## A round-ish column standing on the transform's origin. A top radius of 0 makes a cone.
+func column(at: Transform3D, bottom: float, top: float, height: float, sides: int, color: Color, glow := false) -> void:
+	var low := PackedVector3Array()
+	var high := PackedVector3Array()
+	for i in sides:
+		var spoke := Vector2.from_angle(TAU * i / sides)
+		low.append(at * Vector3(spoke.x * bottom, 0.0, spoke.y * bottom))
+		high.append(at * Vector3(spoke.x * top, height, spoke.y * top))
+	_shell(at * Vector3(0.0, height * 0.5, 0.0), low, high, color, color, glow)
+
+
+## A pitched roof: a triangular prism whose ridge runs along the transform's Z axis.
+func roof(at: Transform3D, size: Vector3, color: Color, gable: Color) -> void:
+	var w := size.x * 0.5
+	var d := size.z * 0.5
+	var ends := []
+	for z: float in [-d, d]:
+		ends.append([at * Vector3(-w, 0, z), at * Vector3(w, 0, z), at * Vector3(0, size.y, z)])
+	var back: Array = ends[0]
+	var front: Array = ends[1]
+	triangle(back[0], back[1], back[2], gable, -at.basis.z)
+	triangle(front[0], front[1], front[2], gable, at.basis.z)
+	quad(back[0], front[0], front[2], back[2], color, at.basis * Vector3(-size.y, w, 0))
+	quad(back[1], front[1], front[2], back[2], color, at.basis * Vector3(size.y, w, 0))
+	quad(back[0], back[1], front[1], front[0], gable, -at.basis.y)
+
+
+## A beam between two points.
+func beam(from: Vector3, to: Vector3, thickness: float, color: Color, end_thickness := -1.0, sides := 5) -> void:
+	var up := (to - from).normalized()
+	var side := up.cross(Vector3.RIGHT if absf(up.x) < 0.9 else Vector3.BACK).normalized()
+	var basis := Basis(side, up, side.cross(up))
+	var end := thickness if end_thickness < 0.0 else end_thickness
+	column(Transform3D(basis, from), thickness, end, from.distance_to(to), sides, color)
+
+
+## An uneven boulder around the transform's origin.
+func boulder(at: Transform3D, size: Vector3, color: Color, roughness := 0.25) -> void:
+	var rings := []
+	for level: Vector2 in [Vector2(-0.55, 0.8), Vector2(0.1, 1.0), Vector2(0.7, 0.62)]:
+		var ring := PackedVector3Array()
+		for i in 7:
+			var spoke := Vector2.from_angle(TAU * (i + _rng.randf_range(-0.25, 0.25)) / 7.0) * level.y
+			var bump := 1.0 + _rng.randf_range(-roughness, roughness)
+			ring.append(at * (Vector3(spoke.x * bump, level.x * (1.0 + _rng.randf_range(-0.2, 0.2)), spoke.y * bump) * size))
+		rings.append(ring)
+	var top := at * (Vector3(_rng.randf_range(-0.2, 0.2), 0.95, _rng.randf_range(-0.2, 0.2)) * size)
+	for r in 2:
+		_shell(at.origin, rings[r], rings[r + 1], color, color, false, false)
+	for i in 7:
+		var a: Vector3 = rings[2][i]
+		var b: Vector3 = rings[2][(i + 1) % 7]
+		triangle(a, b, top, color, (a + b + top) / 3.0 - at.origin)
+
+
+func _shell(center: Vector3, low: PackedVector3Array, high: PackedVector3Array, color: Color, cap: Color, glow: bool, capped := true) -> void:
+	var count := low.size()
+	var low_center := Vector3.ZERO
+	var high_center := Vector3.ZERO
+	for i in count:
+		low_center += low[i] / count
+		high_center += high[i] / count
+	for i in count:
+		var j := (i + 1) % count
+		quad(low[i], low[j], high[j], high[i], color, (low[i] + low[j] + high[i] + high[j]) / 4.0 - center, glow)
+		if capped:
+			triangle(low[i], low[j], low_center, cap, low_center - high_center, glow)
+			triangle(high[i], high[j], high_center, cap, high_center - low_center, glow)
+
+
+func _new_arrays() -> Array:
+	return [PackedVector3Array(), PackedVector3Array(), PackedColorArray()]

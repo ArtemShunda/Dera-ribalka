@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="Island" format=3]
+
+[ext_resource type="Script" path="res://scripts/island.gd" id="1_island"]
+
+[resource]
+script = ExtResource("1_island")
+title = "Lantern Rock"
+shape_seed = 4
+radius = 36.0
+peak = 17.0
+dock_angle = 65.0
+landmark = 1
+landmark_spot = Vector2(-80, 0.6)
+second_sight = 4
+second_spot = Vector2(33, 0.9)
+forest = 0.6
+dead_trees = 0.12

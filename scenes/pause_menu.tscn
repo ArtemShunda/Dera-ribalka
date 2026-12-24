@@ -5,6 +5,7 @@
 [ext_resource type="Theme" path="res://assets/ui/menu_theme.tres" id="3_theme"]
 [ext_resource type="AudioStream" path="res://assets/audio/engine.ogg" id="4_engine"]
 [ext_resource type="AudioStream" path="res://assets/audio/splash.ogg" id="5_splash"]
+[ext_resource type="AudioStream" path="res://assets/audio/step_wood.ogg" id="10_step"]
 [ext_resource type="Script" path="res://scripts/text_button.gd" id="6_button"]
 [ext_resource type="Theme" path="res://assets/ui/book_theme.tres" id="7_book"]
 [ext_resource type="Script" path="res://scripts/settings_book.gd" id="8_book"]
@@ -168,6 +169,10 @@ bus = &"Boat"
 stream = ExtResource("5_splash")
 volume_db = -6.0
 bus = &"Fishing"
+
+[node name="StepsPreview" type="AudioStreamPlayer" parent="SettingsPage/Book/Pages/Audio"]
+stream = ExtResource("10_step")
+volume_db = -15.0
 
 [node name="PreviewTimer" type="Timer" parent="SettingsPage/Book/Pages/Audio"]
 one_shot = true

@@ -16,6 +16,9 @@ extends CharacterBody3D
 @export var half_length := 2.2
 @export var half_width := 1.0
 
+## Tied up at a jetty: it only floats, and ignores the controls.
+@export var moored := false
+
 var speed := 0.0
 var _turn := 0.0
 
@@ -23,8 +26,18 @@ var _turn := 0.0
 @onready var _sea: Sea = get_tree().get_first_node_in_group("sea")
 
 
+func _ready() -> void:
+	add_to_group("boat")
+	if moored:
+		for part: Node in [$Hull/FishingRod, $Audio, $Wake]:
+			part.process_mode = Node.PROCESS_MODE_DISABLED
+	else:
+		Voyage.place_boat(self)
+
+
 func _physics_process(delta: float) -> void:
-	_steer(delta)
+	if not moored:
+		_steer(delta)
 	_float(delta)
 
 
@@ -43,7 +56,8 @@ func _steer(delta: float) -> void:
 	move_and_slide()
 	# After hitting something, keep only the speed that is left.
 	if get_slide_collision_count() > 0:
-		speed = velocity.dot(-global_basis.z)
+		var left := get_real_velocity().dot(-global_basis.z)
+		speed = clampf(left, minf(speed, 0.0), maxf(speed, 0.0))
 
 
 func _float(delta: float) -> void:

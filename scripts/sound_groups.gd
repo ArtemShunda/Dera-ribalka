@@ -8,6 +8,7 @@ const MUSIC := &"Music"
 const SEA := &"Sea"
 const BOAT := &"Boat"
 const FISHING := &"Fishing"
+const STEPS := &"Steps"
 
 
 ## Puts an AudioStreamPlayer (plain, 2D or 3D) into a group.

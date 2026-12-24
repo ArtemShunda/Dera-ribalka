@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="Island" format=3]
+
+[ext_resource type="Script" path="res://scripts/island.gd" id="1_island"]
+
+[resource]
+script = ExtResource("1_island")
+title = "The Hollow Stones"
+shape_seed = 23
+radius = 34.0
+peak = 22.0
+ragged_coast = 0.26
+terraces = 1.0
+sea_stacks = 10
+dock_angle = 20.0
+landmark = 3
+landmark_spot = Vector2(170, 0.2)
+second_sight = 4
+second_spot = Vector2(-32, 0.9)
+forest = 0.22
+dead_trees = 0.75
+grass_color = Color(0.36, 0.35, 0.27, 1)
+rock_color = Color(0.33, 0.34, 0.38, 1)
+sand_color = Color(0.5, 0.47, 0.42, 1)
