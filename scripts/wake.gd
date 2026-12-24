@@ -5,12 +5,12 @@ const COLUMNS := [-1.0, -0.6, -0.2, 0.2, 0.6, 1.0]
 
 @export var material: Material
 ## Seconds before foam disappears.
-@export var lifetime := 5.0
+@export var lifetime := 6.0
 ## Metres travelled between trail points.
 @export var spacing := 0.6
 @export var start_width := 0.7
-## How fast each side spreads, in metres per second.
-@export var spread := 0.65
+## How far each side has spread after one second. Spreading slows down with age.
+@export var spread := 1.5
 ## Distance from the boat's centre back to the stern.
 @export var stern_offset := 2.4
 ## Speed at which the wake reaches full strength.
@@ -91,7 +91,7 @@ func _rebuild(head: TrailPoint) -> void:
 
 
 func _cross_section(point: TrailPoint) -> PackedVector3Array:
-	var half_width := start_width + spread * point.age
+	var half_width := start_width + spread * pow(point.age, 0.75)
 	var row := PackedVector3Array()
 	for column: float in COLUMNS:
 		var spot := point.position + point.right * column * half_width
