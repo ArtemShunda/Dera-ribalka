@@ -20,17 +20,20 @@ const GRID_STEP := 2.5
 @export_group("Depth")
 ## Depth in metres where the coast, the deep and the abyss begin.
 @export var level_depths := Vector3(15.0, 40.0, 80.0)
-@export var start_depth := 5.0
+@export var start_depth := 22.0
+## Nothing is shallower than this, so the default sea is COAST water. The light SHALLOWS
+## water is reserved for special places such as a future tropical area.
+@export var min_depth := 18.0
 @export var max_depth := 120.0
 ## Distance from the world's centre at which the abyss begins, on average.
-@export var abyss_distance := 400.0
+@export var abyss_distance := 800.0
 ## How uneven the seabed is: 0 gives perfect rings.
 @export_range(0.0, 1.0) var unevenness := 0.55
 @export var seabed_seed := 21
 ## Side of the mapped square in metres. Everything beyond it continues at the edge's depth.
-@export var map_size := 1600.0
+@export var map_size := 2400.0
 
-const MAP_PIXELS := 256
+const MAP_PIXELS := 384
 
 var _depths := PackedFloat32Array()
 var _time := 0.0
@@ -107,9 +110,9 @@ func _build_depth_map() -> void:
 	for y in MAP_PIXELS:
 		for x in MAP_PIXELS:
 			var spot := (Vector2(x + 0.5, y + 0.5) / MAP_PIXELS - Vector2(0.5, 0.5)) * map_size
-			var slope := pow(spot.length() / abyss_distance, 1.3) * (level_depths.z - start_depth)
+			var slope := pow(spot.length() / abyss_distance, 2.0) * (level_depths.z - start_depth)
 			var depth := (start_depth + slope) * (1.0 + noise.get_noise_2dv(spot) * unevenness)
-			_depths[y * MAP_PIXELS + x] = clampf(depth, 1.0, max_depth)
+			_depths[y * MAP_PIXELS + x] = clampf(depth, min_depth, max_depth)
 	var image := Image.create_from_data(MAP_PIXELS, MAP_PIXELS, false, Image.FORMAT_RF, _depths.to_byte_array())
 	_material.set_shader_parameter("depth_map", ImageTexture.create_from_image(image))
 	_material.set_shader_parameter("depth_map_size", map_size)

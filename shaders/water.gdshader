@@ -7,6 +7,7 @@ render_mode ambient_light_disabled;
 const int WAVE_COUNT = 4;
 
 group_uniforms colors;
+// Reserved for special places (a tropical area); the default sea starts at coast_color.
 uniform vec3 shallow_color : source_color = vec3(0.17, 0.46, 0.47);
 uniform vec3 coast_color : source_color = vec3(0.09, 0.33, 0.38);
 uniform vec3 deep_color : source_color = vec3(0.045, 0.2, 0.26);
