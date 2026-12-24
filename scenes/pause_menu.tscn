@@ -5,6 +5,7 @@
 [ext_resource type="Theme" path="res://assets/ui/menu_theme.tres" id="3_theme"]
 [ext_resource type="AudioStream" path="res://assets/audio/engine.ogg" id="4_engine"]
 [ext_resource type="AudioStream" path="res://assets/audio/splash.ogg" id="5_splash"]
+[ext_resource type="Script" path="res://scripts/text_button.gd" id="6_button"]
 
 [node name="PauseMenu" type="CanvasLayer"]
 process_mode = 3
@@ -17,9 +18,9 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.02, 0.06, 0.08, 0.6)
+color = Color(0, 0.02, 0.04, 0.4)
 
-[node name="MainPage" type="CenterContainer" parent="."]
+[node name="MainPage" type="Control" parent="."]
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
@@ -27,30 +28,48 @@ grow_horizontal = 2
 grow_vertical = 2
 theme = ExtResource("3_theme")
 
-[node name="Panel" type="PanelContainer" parent="MainPage"]
-custom_minimum_size = Vector2(360, 0)
+[node name="Buttons" type="VBoxContainer" parent="MainPage"]
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -72.0
+offset_top = -52.0
+offset_right = -72.0
+offset_bottom = -52.0
+grow_horizontal = 0
+grow_vertical = 0
+theme_override_constants/separation = 6
 
-[node name="Box" type="VBoxContainer" parent="MainPage/Panel"]
-theme_override_constants/separation = 14
-
-[node name="Title" type="Label" parent="MainPage/Panel/Box"]
-theme_override_font_sizes/font_size = 38
-text = "Paused"
-horizontal_alignment = 1
-
-[node name="Resume" type="Button" parent="MainPage/Panel/Box"]
+[node name="Resume" type="Button" parent="MainPage/Buttons"]
 unique_name_in_owner = true
+theme_override_constants/shadow_offset_x = 2
+theme_override_constants/shadow_offset_y = 2
+theme_override_font_sizes/font_size = 48
 text = "Resume"
+alignment = 2
+script = ExtResource("6_button")
 
-[node name="Settings" type="Button" parent="MainPage/Panel/Box"]
+[node name="Settings" type="Button" parent="MainPage/Buttons"]
 unique_name_in_owner = true
+theme_override_constants/shadow_offset_x = 2
+theme_override_constants/shadow_offset_y = 2
+theme_override_font_sizes/font_size = 48
 text = "Settings"
+alignment = 2
+script = ExtResource("6_button")
 
-[node name="Quit" type="Button" parent="MainPage/Panel/Box"]
+[node name="Quit" type="Button" parent="MainPage/Buttons"]
 unique_name_in_owner = true
+theme_override_constants/shadow_offset_x = 2
+theme_override_constants/shadow_offset_y = 2
+theme_override_font_sizes/font_size = 48
 text = "Quit"
+alignment = 2
+script = ExtResource("6_button")
 
-[node name="SettingsPage" type="CenterContainer" parent="."]
+[node name="SettingsPage" type="Control" parent="."]
 visible = false
 anchors_preset = 15
 anchor_right = 1.0
@@ -59,44 +78,66 @@ grow_horizontal = 2
 grow_vertical = 2
 theme = ExtResource("3_theme")
 
-[node name="Panel" type="PanelContainer" parent="SettingsPage"]
-custom_minimum_size = Vector2(700, 0)
+[node name="Center" type="CenterContainer" parent="SettingsPage"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 
-[node name="Box" type="VBoxContainer" parent="SettingsPage/Panel"]
-theme_override_constants/separation = 18
+[node name="Panel" type="PanelContainer" parent="SettingsPage/Center"]
+custom_minimum_size = Vector2(720, 0)
 
-[node name="Title" type="Label" parent="SettingsPage/Panel/Box"]
-theme_override_font_sizes/font_size = 38
-text = "Settings"
-horizontal_alignment = 1
+[node name="Tabs" type="TabContainer" parent="SettingsPage/Center/Panel"]
 
-[node name="Tabs" type="TabContainer" parent="SettingsPage/Panel/Box"]
-
-[node name="Audio" type="VBoxContainer" parent="SettingsPage/Panel/Box/Tabs"]
+[node name="Audio" type="VBoxContainer" parent="SettingsPage/Center/Panel/Tabs"]
 theme_override_constants/separation = 20
 script = ExtResource("2_audio")
 
-[node name="Rows" type="VBoxContainer" parent="SettingsPage/Panel/Box/Tabs/Audio"]
-theme_override_constants/separation = 14
+[node name="Rows" type="VBoxContainer" parent="SettingsPage/Center/Panel/Tabs/Audio"]
+theme_override_constants/separation = 16
 
-[node name="Reset" type="Button" parent="SettingsPage/Panel/Box/Tabs/Audio"]
+[node name="Reset" type="Button" parent="SettingsPage/Center/Panel/Tabs/Audio"]
 unique_name_in_owner = true
 size_flags_horizontal = 8
+theme_override_constants/shadow_offset_x = 2
+theme_override_constants/shadow_offset_y = 2
+theme_override_font_sizes/font_size = 24
 text = "Reset"
+alignment = 2
+script = ExtResource("6_button")
 
-[node name="BoatPreview" type="AudioStreamPlayer" parent="SettingsPage/Panel/Box/Tabs/Audio"]
+[node name="BoatPreview" type="AudioStreamPlayer" parent="SettingsPage/Center/Panel/Tabs/Audio"]
 stream = ExtResource("4_engine")
 volume_db = -14.0
 bus = &"Boat"
 
-[node name="FishingPreview" type="AudioStreamPlayer" parent="SettingsPage/Panel/Box/Tabs/Audio"]
+[node name="FishingPreview" type="AudioStreamPlayer" parent="SettingsPage/Center/Panel/Tabs/Audio"]
 stream = ExtResource("5_splash")
 volume_db = -6.0
 bus = &"Fishing"
 
-[node name="PreviewTimer" type="Timer" parent="SettingsPage/Panel/Box/Tabs/Audio"]
+[node name="PreviewTimer" type="Timer" parent="SettingsPage/Center/Panel/Tabs/Audio"]
 one_shot = true
 
-[node name="Back" type="Button" parent="SettingsPage/Panel/Box"]
+[node name="BackCorner" type="VBoxContainer" parent="SettingsPage"]
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -72.0
+offset_top = -52.0
+offset_right = -72.0
+offset_bottom = -52.0
+grow_horizontal = 0
+grow_vertical = 0
+
+[node name="Back" type="Button" parent="SettingsPage/BackCorner"]
 unique_name_in_owner = true
+theme_override_constants/shadow_offset_x = 2
+theme_override_constants/shadow_offset_y = 2
+theme_override_font_sizes/font_size = 48
 text = "Back"
+alignment = 2
+script = ExtResource("6_button")

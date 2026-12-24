@@ -19,6 +19,11 @@ func _ready() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if visible and _starts_navigation(event):
+		# Nothing is selected until the keyboard is used, so begin at the top.
+		(_back if _settings_page.visible else _resume).grab_focus()
+		get_viewport().set_input_as_handled()
+		return
 	if not event.is_action_pressed("ui_cancel"):
 		return
 	get_viewport().set_input_as_handled()
@@ -37,7 +42,6 @@ func open() -> void:
 	show()
 	_settings_page.hide()
 	_main_page.show()
-	_resume.grab_focus()
 
 
 func close() -> void:
@@ -50,10 +54,15 @@ func close() -> void:
 func _show_settings() -> void:
 	_main_page.hide()
 	_settings_page.show()
-	_back.grab_focus()
 
 
 func _show_main() -> void:
 	_settings_page.hide()
 	_main_page.show()
-	_settings.grab_focus()
+
+
+func _starts_navigation(event: InputEvent) -> bool:
+	if get_viewport().gui_get_focus_owner() != null:
+		return false
+	return event.is_action_pressed("ui_down") or event.is_action_pressed("ui_up") \
+			or event.is_action_pressed("ui_focus_next")
