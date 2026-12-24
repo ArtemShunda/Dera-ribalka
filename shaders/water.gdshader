@@ -17,7 +17,8 @@ uniform vec3 glint_color : source_color = vec3(1.0, 0.82, 0.58);
 group_uniforms surface;
 uniform sampler2D surface_noise : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform float dash_amount : hint_range(0.0, 1.0) = 0.17;
-uniform float foam_width = 0.7;
+// Foam line around anything touching the water. 0 turns it off.
+uniform float foam_width : hint_range(0.0, 3.0) = 0.0;
 
 uniform sampler2D depth_texture : hint_depth_texture, repeat_disable, filter_nearest;
 
@@ -72,7 +73,8 @@ void fragment() {
 	float raw_depth = texture(depth_texture, SCREEN_UV).r;
 	vec4 behind = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, raw_depth, 1.0);
 	float gap = VERTEX.z - behind.z / behind.w;
-	float foam = 1.0 - smoothstep(0.48, 0.52, gap / foam_width + (fine - 0.5) * 1.2);
+	float foam = 1.0 - smoothstep(0.48, 0.52, gap / max(foam_width, 0.001) + (fine - 0.5) * 1.2);
+	foam *= step(0.001, foam_width);
 	color = mix(color, foam_color, foam);
 
 	glint_noise = texture(surface_noise, uv * vec2(0.09, 0.09) + drift * 3.0).r;
