@@ -1,7 +1,7 @@
 shader_type sky;
 
-// Evening sky: soft gradient and a low glowing sun. The sun follows the scene's
-// DirectionalLight3D. Clouds are separate 3D models, see clouds.gd.
+// Evening sky: soft gradient, a low glowing sun and flat 2D clouds in a few solid tones.
+// The sun follows the scene's DirectionalLight3D. Weather is driven by cloud_cover and gloom.
 
 group_uniforms gradient;
 uniform vec3 top_color : source_color = vec3(0.16, 0.29, 0.4);
@@ -16,6 +16,54 @@ uniform vec3 glow_color : source_color = vec3(1.0, 0.58, 0.28);
 uniform float sun_size_degrees = 2.6;
 uniform float glow_strength : hint_range(0.0, 2.0) = 0.7;
 
+group_uniforms weather;
+// 0 is a clear sky, 1 is fully overcast.
+uniform float cloud_cover : hint_range(0.0, 1.0) = 0.31;
+// 0 is fair weather, 1 is a dark storm.
+uniform float gloom : hint_range(0.0, 1.0) = 0.0;
+uniform vec3 storm_sky : source_color = vec3(0.27, 0.32, 0.36);
+uniform vec3 storm_cloud : source_color = vec3(0.2, 0.23, 0.27);
+
+group_uniforms clouds;
+// Broad cloud shapes, and round cells that give them a puffy outline.
+uniform sampler2D cloud_shapes : repeat_enable, filter_linear;
+uniform sampler2D cloud_puffs : repeat_enable, filter_linear;
+uniform vec3 cloud_light : source_color = vec3(1.0, 0.86, 0.68);
+uniform vec3 cloud_body : source_color = vec3(0.86, 0.68, 0.58);
+uniform vec3 cloud_shade : source_color = vec3(0.68, 0.55, 0.55);
+uniform float cloud_scale = 0.13;
+uniform vec2 cloud_wind = vec2(0.0016, 0.0006);
+
+float cloud_density(vec2 uv) {
+	float shape = textureLod(cloud_shapes, uv, 0.0).r;
+	float puffs = 1.0 - textureLod(cloud_puffs, uv * 2.3, 0.0).r;
+	return shape * 0.78 + puffs * 0.22;
+}
+
+// A flat sheet of clouds overhead, cut into solid tones.
+vec3 cloud_layer(vec3 color, vec3 dir, vec3 to_sun, float scale, float cover, vec2 offset) {
+	vec2 uv = dir.xz / (dir.y + 0.22) * scale + offset + cloud_wind * TIME * scale / cloud_scale;
+	float edge = mix(0.86, 0.12, cover);
+	// In fair weather the clouds leave a gap around the sun.
+	edge += 0.2 * smoothstep(0.95, 0.995, dot(dir, to_sun)) * (1.0 - smoothstep(0.35, 0.7, cover));
+	float density = cloud_density(uv);
+	float soft = 0.006;
+	float inside = smoothstep(edge - soft, edge + soft, density);
+	// Less cloud on the sun's side means this part catches the light.
+	vec2 sunward = normalize(to_sun.xz + vec2(0.0001)) * 0.028 * scale / cloud_scale;
+	float lit = 1.0 - smoothstep(edge + 0.02 - soft, edge + 0.02 + soft, cloud_density(uv + sunward));
+	float thick = smoothstep(edge + 0.13 - soft, edge + 0.13 + soft, density);
+
+	vec3 tone = mix(cloud_body, cloud_shade, thick);
+	tone = mix(tone, cloud_light, lit);
+	vec3 storm_tone = storm_cloud * mix(mix(1.25, 0.9, thick), 1.6, lit);
+	tone = mix(tone, storm_tone, gloom);
+	// Clouds sink into the haze at the horizon.
+	vec3 haze = mix(horizon_color, storm_sky, gloom);
+	tone = mix(haze, tone, smoothstep(0.0, 0.22, dir.y));
+	return mix(color, tone, inside * smoothstep(0.015, 0.07, dir.y));
+}
+
 void sky() {
 	vec3 dir = EYEDIR;
 	float up = max(dir.y, 0.0);
@@ -25,16 +73,24 @@ void sky() {
 	vec3 color = mix(horizon_color, middle_color, smoothstep(0.0, 0.32, up));
 	color = mix(color, top_color, smoothstep(0.2, 0.85, up));
 
+	color = mix(color, storm_sky * mix(1.1, 0.75, up), gloom);
+	float sun_strength = 1.0 - gloom;
+
 	// Tight glow around the disc, and a wide one that hugs the horizon.
 	float tight = exp(-max(from_sun - sun_size_degrees, 0.0) / 4.5);
 	float wide = exp(-from_sun / 24.0) * (1.0 - smoothstep(0.1, 0.6, up));
-	color = mix(color, glow_color, clamp(wide * 0.6 * glow_strength, 0.0, 1.0));
-	color += sun_rim_color * tight * 0.45 * glow_strength;
+	color = mix(color, glow_color, clamp(wide * 0.6 * glow_strength, 0.0, 1.0) * sun_strength);
+	color += sun_rim_color * tight * 0.45 * glow_strength * sun_strength;
 
 	// Bright core that warms towards a slightly soft edge.
 	float disc = 1.0 - smoothstep(sun_size_degrees - 0.2, sun_size_degrees + 0.15, from_sun);
 	vec3 sun = mix(sun_core_color * 1.7, sun_rim_color * 1.4, pow(clamp(from_sun / sun_size_degrees, 0.0, 1.0), 3.0));
-	color = mix(color, sun, disc);
+	color = mix(color, sun, disc * sun_strength);
+
+	if (dir.y > 0.0) {
+		color = cloud_layer(color, dir, to_sun, cloud_scale * 1.7, cloud_cover * 0.85, vec2(0.37, 0.61));
+		color = cloud_layer(color, dir, to_sun, cloud_scale, cloud_cover, vec2(0.0));
+	}
 
 	COLOR = mix(color, below_color, smoothstep(0.0, 0.25, -dir.y));
 }
