@@ -3,6 +3,24 @@
 [ext_resource type="Script" path="res://scripts/boat.gd" id="1_script"]
 [ext_resource type="ArrayMesh" path="res://assets/boat/boat.obj" id="2_mesh"]
 
+[ext_resource type="Script" path="res://scripts/wake.gd" id="3_wake"]
+[ext_resource type="Shader" path="res://shaders/wake.gdshader" id="4_wake"]
+[ext_resource type="PackedScene" path="res://scenes/fishing_rod.tscn" id="5_rod"]
+
+[sub_resource type="FastNoiseLite" id="Noise_foam"]
+seed = 3
+frequency = 0.02
+fractal_octaves = 4
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture_foam"]
+seamless = true
+noise = SubResource("Noise_foam")
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_wake"]
+render_priority = 1
+shader = ExtResource("4_wake")
+shader_parameter/foam_noise = SubResource("NoiseTexture_foam")
+
 [sub_resource type="BoxShape3D" id="BoxShape3D_hull"]
 size = Vector3(2.2, 1.8, 5.4)
 
@@ -24,3 +42,13 @@ position = Vector3(0, 2.3, -1.4)
 light_color = Color(1, 0.75, 0.42, 1)
 light_energy = 1.5
 omni_range = 7.0
+
+[node name="FishingRod" parent="Hull" instance=ExtResource("5_rod")]
+position = Vector3(0.95, 0.85, 0.95)
+
+[node name="Wake" type="MeshInstance3D" parent="."]
+physics_interpolation_mode = 2
+top_level = true
+cast_shadow = 0
+script = ExtResource("3_wake")
+material = SubResource("ShaderMaterial_wake")

@@ -34,9 +34,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(_delta: float) -> void:
-	# Draw the moment that physics interpolation is showing, so floating things match the water.
-	var behind := (1.0 - Engine.get_physics_interpolation_fraction()) / Engine.physics_ticks_per_second
-	_material.set_shader_parameter("wave_time", _time - behind)
+	_material.set_shader_parameter("wave_time", _drawn_time())
 
 	# Keep the sea centred on the camera so it never ends.
 	var camera := get_viewport().get_camera_3d()
@@ -46,9 +44,24 @@ func _process(_delta: float) -> void:
 
 
 ## World-space height of the surface at a point (only x and z are used).
+## Use this for gameplay in _physics_process.
 func get_height(point: Vector3) -> float:
+	return _height_at(point, _time)
+
+
+## Same as get_height, but for the moment currently on screen. Use this for visuals in _process.
+func get_drawn_height(point: Vector3) -> float:
+	return _height_at(point, _drawn_time())
+
+
+## Physics interpolation shows the world slightly in the past; the water has to match it.
+func _drawn_time() -> float:
+	return _time - (1.0 - Engine.get_physics_interpolation_fraction()) / Engine.physics_ticks_per_second
+
+
+func _height_at(point: Vector3, time: float) -> float:
 	var height := global_position.y
 	for wave in waves:
 		var k := TAU / wave.z
-		height += wave.w * sin((wave.x * point.x + wave.y * point.z) * k - sqrt(GRAVITY * k) * _time)
+		height += wave.w * sin((wave.x * point.x + wave.y * point.z) * k - sqrt(GRAVITY * k) * time)
 	return height

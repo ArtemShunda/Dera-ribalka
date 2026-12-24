@@ -1,0 +1,185 @@
+class_name FishingRod
+extends Node3D
+## Hold "cast" to charge, release to throw the bobber towards the mouse, press again to reel in.
+
+## The bobber has landed on the water and is ready for fish.
+signal landed(position: Vector3)
+## The bobber is back at the rod.
+signal reeled_in
+
+enum State { IDLE, CHARGING, FLYING, FLOATING, REELING }
+
+@export var min_distance := 4.0
+@export var max_distance := 18.0
+## Seconds to reach a full-power cast.
+@export var charge_time := 1.2
+@export var throw_speed := 14.0
+@export var reel_speed := 9.0
+## The boat drags the bobber along when it gets further away than this.
+@export var line_length := 22.0
+
+const REST_ANGLE := deg_to_rad(-40.0)
+const CHARGE_ANGLE := deg_to_rad(35.0)
+const THROW_ANGLE := deg_to_rad(-75.0)
+const LINE_SEGMENTS := 16
+
+var state := State.IDLE
+var _charge := 0.0
+var _flight := 0.0
+var _flight_time := 1.0
+var _from := Vector3.ZERO
+var _to := Vector3.ZERO
+var _line_mesh := ImmediateMesh.new()
+
+@onready var _pivot: Node3D = $Pivot
+@onready var _tip: Node3D = $Pivot/Tip
+@onready var _bobber: Node3D = $Bobber
+@onready var _marker: Node3D = $Marker
+@onready var _line: MeshInstance3D = $Line
+@onready var _splash: CPUParticles3D = $Splash
+@onready var _sea: Sea = get_tree().get_first_node_in_group("sea")
+
+
+func _ready() -> void:
+	_line.mesh = _line_mesh
+	_line.global_transform = Transform3D.IDENTITY
+	_pivot.rotation.x = REST_ANGLE
+	_bobber.hide()
+	_marker.hide()
+
+
+func _physics_process(delta: float) -> void:
+	if _sea == null:
+		return
+	match state:
+		State.IDLE:
+			if Input.is_action_just_pressed("cast"):
+				_charge = 0.0
+				state = State.CHARGING
+		State.CHARGING:
+			_charge_up(delta)
+		State.FLYING:
+			_fly(delta)
+		State.FLOATING:
+			_drift()
+			if Input.is_action_just_pressed("cast"):
+				state = State.REELING
+		State.REELING:
+			_reel(delta)
+	_pose_rod(delta)
+
+
+func _process(_delta: float) -> void:
+	_draw_line()
+
+
+## Throws the bobber so that it lands at a point on the sea.
+func cast_to(point: Vector3) -> void:
+	_from = _tip.global_position
+	_to = point
+	_flight = 0.0
+	_flight_time = maxf(_from.distance_to(point) / throw_speed, 0.35)
+	_bobber.global_position = _from
+	_bobber.reset_physics_interpolation()
+	_bobber.show()
+	_marker.hide()
+	state = State.FLYING
+
+
+func _charge_up(delta: float) -> void:
+	_charge = minf(_charge + delta / charge_time, 1.0)
+	var target := global_position + _aim_direction(get_viewport().get_mouse_position()) * lerpf(min_distance, max_distance, _charge)
+	target.y = _sea.get_height(target)
+	_marker.global_position = target + Vector3.UP * 0.08
+	if not _marker.visible:
+		_marker.show()
+		_marker.reset_physics_interpolation()
+	if not Input.is_action_pressed("cast"):
+		cast_to(target)
+
+
+## Flat direction from the rod to the spot on the sea under a screen position.
+func _aim_direction(mouse: Vector2) -> Vector3:
+	var camera := get_viewport().get_camera_3d()
+	var ray := camera.project_ray_normal(mouse)
+	var direction := ray
+	var hit: Variant = Plane(Vector3.UP, 0.0).intersects_ray(camera.project_ray_origin(mouse), ray)
+	if hit != null:
+		direction = (hit as Vector3) - global_position
+	direction.y = 0.0
+	if direction.length_squared() < 0.01:
+		direction = global_basis.x * Vector3(1.0, 0.0, 1.0)
+	return direction.normalized()
+
+
+func _fly(delta: float) -> void:
+	_flight = minf(_flight + delta / _flight_time, 1.0)
+	_to.y = _sea.get_height(_to)
+	var spot := _from.lerp(_to, _flight)
+	spot.y += 4.0 * _flight * (1.0 - _flight) * (0.8 + _from.distance_to(_to) * 0.12)
+	_bobber.global_position = spot
+	if _flight >= 1.0:
+		state = State.FLOATING
+		_splash.global_position = _to
+		_splash.restart()
+		landed.emit(_to)
+
+
+func _drift() -> void:
+	var spot := _bobber.global_position
+	var away := spot - global_position
+	away.y = 0.0
+	if away.length() > line_length:
+		away = away.normalized() * line_length
+		spot = global_position + away
+	spot.y = _sea.get_height(spot)
+	_bobber.global_position = spot
+
+
+func _reel(delta: float) -> void:
+	var tip := _tip.global_position
+	var spot := _bobber.global_position.move_toward(tip, reel_speed * delta)
+	# Skim along the water, then lift out next to the boat.
+	var flat_distance := Vector2(tip.x - spot.x, tip.z - spot.z).length()
+	if flat_distance > 1.5:
+		spot.y = _sea.get_height(spot)
+	_bobber.global_position = spot
+	if spot.distance_to(tip) < 0.3:
+		_bobber.hide()
+		state = State.IDLE
+		reeled_in.emit()
+
+
+func _pose_rod(delta: float) -> void:
+	var angle := REST_ANGLE
+	var response := 8.0
+	match state:
+		State.CHARGING:
+			angle = lerpf(REST_ANGLE, CHARGE_ANGLE, _charge)
+		State.FLYING:
+			angle = THROW_ANGLE
+			response = 18.0
+	_pivot.rotation.x = lerp_angle(_pivot.rotation.x, angle, 1.0 - exp(-response * delta))
+
+	# Point the rod at the marker or bobber; at rest it leans out over the stern.
+	var yaw := PI
+	if state != State.IDLE:
+		var focus := _marker.global_position if state == State.CHARGING else _bobber.global_position
+		var local := to_local(focus)
+		if Vector2(local.x, local.z).length() > 0.5:
+			yaw = atan2(-local.x, -local.z)
+	_pivot.rotation.y = lerp_angle(_pivot.rotation.y, yaw, 1.0 - exp(-10.0 * delta))
+
+
+func _draw_line() -> void:
+	_line_mesh.clear_surfaces()
+	if not _bobber.visible:
+		return
+	var start := _tip.get_global_transform_interpolated().origin
+	var end := _bobber.get_global_transform_interpolated().origin + Vector3.UP * 0.18
+	var sag := 0.15 if state == State.REELING else minf(start.distance_to(end) * 0.08, 1.2)
+	_line_mesh.surface_begin(Mesh.PRIMITIVE_LINE_STRIP)
+	for i in LINE_SEGMENTS + 1:
+		var t := float(i) / LINE_SEGMENTS
+		_line_mesh.surface_add_vertex(start.lerp(end, t) + Vector3.DOWN * sag * 4.0 * t * (1.0 - t))
+	_line_mesh.surface_end()
