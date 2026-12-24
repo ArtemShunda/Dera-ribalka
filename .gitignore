@@ -1,0 +1,15 @@
+# Godot
+.godot/
+.import/
+*.translation
+
+# Exports
+/build/
+/android/
+export_credentials.cfg
+
+# OS / editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
