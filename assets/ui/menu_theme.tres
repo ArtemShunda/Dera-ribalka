@@ -1,8 +1,11 @@
 [gd_resource type="Theme" format=3 uid="uid://wjwait5l6cdm"]
 
+[ext_resource type="FontVariation" path="res://assets/fonts/game_font.tres" id="1_font"]
+
 [sub_resource type="StyleBoxEmpty" id="empty"]
 
 [resource]
+default_font = ExtResource("1_font")
 default_font_size = 24
 Button/colors/font_color = Color(1, 1, 1, 1)
 Button/colors/font_focus_color = Color(1, 1, 1, 1)

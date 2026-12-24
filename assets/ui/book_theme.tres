@@ -2,13 +2,7 @@
 
 [ext_resource type="Texture2D" path="res://assets/ui/slider_knob.svg" id="1_knob"]
 [ext_resource type="Texture2D" path="res://assets/ui/slider_knob_hover.svg" id="2_knob"]
-[ext_resource type="FontFile" path="res://assets/fonts/Oswald.ttf" id="3_font"]
-
-[sub_resource type="FontVariation" id="font"]
-base_font = ExtResource("3_font")
-variation_opentype = {
-2003265652: 600
-}
+[ext_resource type="FontVariation" path="res://assets/fonts/game_font.tres" id="3_font"]
 
 [sub_resource type="StyleBoxEmpty" id="empty"]
 
@@ -23,7 +17,7 @@ content_margin_bottom = 3.0
 bg_color = Color(0.48, 0.29, 0.17, 1)
 
 [resource]
-default_font = SubResource("font")
+default_font = ExtResource("3_font")
 default_font_size = 21
 Button/colors/font_color = Color(0.23, 0.14, 0.09, 1)
 Button/colors/font_focus_color = Color(0.23, 0.14, 0.09, 1)

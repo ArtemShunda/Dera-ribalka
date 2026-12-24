@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://cmkilgbsl4vuf"
-path="res://.godot/imported/Oswald.ttf-21ccfc9bbc99b8cd8a6c6854a6536fe9.fontdata"
+uid="uid://daaonpykxfokd"
+path="res://.godot/imported/AlegreyaSansSC-ExtraBold.ttf-67ed14465bb8eccf9e2b7a60a30b6f11.fontdata"
 
 [deps]
 
-source_file="res://assets/fonts/Oswald.ttf"
-dest_files=["res://.godot/imported/Oswald.ttf-21ccfc9bbc99b8cd8a6c6854a6536fe9.fontdata"]
+source_file="res://assets/fonts/AlegreyaSansSC-ExtraBold.ttf"
+dest_files=["res://.godot/imported/AlegreyaSansSC-ExtraBold.ttf-67ed14465bb8eccf9e2b7a60a30b6f11.fontdata"]
 
 [params]
 
