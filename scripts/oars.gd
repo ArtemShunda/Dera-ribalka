@@ -32,7 +32,7 @@ const HANDLE_DISTANCE := 0.48
 ## Seconds without rowing before the oars are laid along the boat.
 @export var stow_delay := 2.5
 ## Recorded oar strokes, see assets/audio/CREDITS.md.
-@export_range(0.0, 1.0) var water_volume := 0.3
+@export_range(0.0, 1.0) var water_volume := 0.08
 
 var _oars: Array[MeshInstance3D] = []
 var _drops: Array[CPUParticles3D] = []
