@@ -6,6 +6,10 @@
 [resource]
 script = ExtResource("1_script")
 title = "Harbour tug"
+max_speed = 8.5
+acceleration = 3.6
+turn_speed = 1.3
+hold = 34
 mesh = ExtResource("2_mesh")
 hull_size = Vector3(2.8, 2.0, 5.7)
 hull_middle = -0.15

@@ -19,7 +19,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	var throttle := absf(Input.get_axis("move_back", "move_forward"))
-	var pace := clampf(absf(_boat.speed) / _boat.max_speed, 0.0, 1.0)
+	var pace := clampf(absf(_boat.speed) / _boat.model.max_speed, 0.0, 1.0)
 	# Running under throttle, and winding down while the boat glides to a stop.
 	var effort := maxf(throttle * 0.6, smoothstep(0.0, 0.3, pace) * 0.5) + pace * 0.4
 	var weight := 1.0 - exp(-response * delta)

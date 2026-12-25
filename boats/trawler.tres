@@ -6,6 +6,10 @@
 [resource]
 script = ExtResource("1_script")
 title = "Trawler"
+max_speed = 8.5
+acceleration = 1.8
+turn_speed = 0.75
+hold = 60
 mesh = ExtResource("2_mesh")
 hull_size = Vector3(2.9, 2.2, 7.8)
 hull_middle = -0.05

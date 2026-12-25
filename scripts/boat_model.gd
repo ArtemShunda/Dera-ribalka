@@ -1,8 +1,19 @@
 class_name BoatModel
 extends Resource
-## One boat of the fleet: its looks, and where things sit on it.
+## One boat of the fleet: its looks, how it sails, and where things sit on it.
 
 @export var title := "Boat"
+
+@export_group("Stats")
+## Metres per second at full throttle.
+@export var max_speed := 9.0
+@export var acceleration := 3.0
+## Radians per second with the rudder hard over.
+@export var turn_speed := 1.1
+## How many crates fit on board. Nothing uses it until there is an inventory.
+@export var hold := 16
+
+@export_group("Shape")
 @export var mesh: Mesh
 ## Size of the box that bumps into shores and jetties.
 @export var hull_size := Vector3(2.2, 1.8, 5.4)

@@ -6,6 +6,10 @@
 [resource]
 script = ExtResource("1_script")
 title = "Skiff"
+max_speed = 8.0
+acceleration = 4.0
+turn_speed = 1.5
+hold = 8
 mesh = ExtResource("2_mesh")
 hull_size = Vector3(1.7, 1.4, 3.9)
 hull_middle = -0.05

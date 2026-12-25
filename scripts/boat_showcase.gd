@@ -3,6 +3,8 @@ extends Node3D
 
 const BOAT := preload("res://scenes/boat.tscn")
 const GAP := 14.0
+## Knots in a metre per second.
+const KNOTS := 1.944
 
 @export var fleet: Array[BoatModel] = []
 
@@ -12,6 +14,7 @@ var _shore_foam := 0.0
 
 @onready var _camera: FollowCamera = $Camera3D
 @onready var _hud: Hud = $Hud
+@onready var _stats: Label = $Hud/Stats
 @onready var _water: ShaderMaterial = ($Ocean/Water as MeshInstance3D).mesh.surface_get_material(0)
 
 
@@ -54,4 +57,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _show(index: int) -> void:
 	_shown = posmod(index, _boats.size())
 	_camera.target = _boats[_shown]
-	_hud.announce(fleet[_shown].title)
+	var model := fleet[_shown]
+	_hud.announce(model.title)
+	_stats.text = "Speed %d kn        Turning %d° a second        Hold %d crates" % [
+			roundi(model.max_speed * KNOTS), roundi(rad_to_deg(model.turn_speed)), model.hold]

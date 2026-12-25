@@ -6,6 +6,10 @@
 [resource]
 script = ExtResource("1_script")
 title = "Crab boat"
+max_speed = 9.5
+acceleration = 2.6
+turn_speed = 1.0
+hold = 28
 mesh = ExtResource("2_mesh")
 hull_size = Vector3(2.5, 1.8, 6.1)
 hull_middle = -0.1

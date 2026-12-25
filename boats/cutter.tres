@@ -6,6 +6,10 @@
 [resource]
 script = ExtResource("1_script")
 title = "Fishing cutter"
+max_speed = 9.0
+acceleration = 3.0
+turn_speed = 1.1
+hold = 16
 mesh = ExtResource("2_mesh")
 hull_size = Vector3(2.2, 1.8, 5.4)
 hull_middle = -0.2
