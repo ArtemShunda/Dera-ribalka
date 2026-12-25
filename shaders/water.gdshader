@@ -41,6 +41,9 @@ uniform float depth_map_size = 1.0;
 // No shore foam around the boat, which would look like an outline.
 uniform vec3 boat_position = vec3(0.0, -1000.0, 0.0);
 uniform float boat_size = 1.0;
+// The same for the nearest floating things: x, z and size.
+uniform vec3 floating_things[16];
+uniform int floating_count = 0;
 uniform vec3 level_depths = vec3(15.0, 40.0, 80.0);
 
 varying vec3 world_pos;
@@ -107,6 +110,11 @@ void fragment() {
 	// Edges of things in front of the water are not shores; foam there would outline them.
 	foam *= step(behind.z / behind.w, VERTEX.z) * step(0.0, gap);
 	foam *= step(0.001, foam_width) * smoothstep(3.2, 4.5, distance(world_pos, boat_position) / boat_size);
+	if (foam > 0.0) {
+		for (int i = 0; i < floating_count; i++) {
+			foam *= smoothstep(1.6, 1.9, distance(world_pos.xz, floating_things[i].xy) / floating_things[i].z);
+		}
+	}
 	color = mix(color, foam_color, foam);
 
 	glint_noise = texture(surface_noise, uv * vec2(0.09, 0.09) + drift * 3.0).r;

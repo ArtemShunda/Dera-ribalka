@@ -26,6 +26,9 @@ var _before := BodyPose.new()
 var _shown := BodyPose.new()
 var _blend := 1.0
 var _reeled := 0.0
+## Thrown off balance by a crash: how far, and how fast.
+var _sway := Vector2.ZERO
+var _sway_speed := Vector2.ZERO
 ## Seconds spent on the same thing.
 var _waited := 0.0
 
@@ -96,6 +99,7 @@ func act(delta: float, throttle: float, rudder: float) -> void:
 	pose = BodyPose.mix(_before, pose, smoothstep(0.0, 1.0, _blend))
 	if _rod_in_hand > 0.0:
 		_hold_rod(pose, delta)
+	_keep_balance(pose, delta)
 	_shown = pose
 	_body.apply(pose)
 
@@ -106,6 +110,25 @@ func _wait_pose(delta: float) -> BodyPose:
 	var wait := fmod(_waited, 11.0)
 	var fidget := smoothstep(6.0, 6.6, wait) * (1.0 - smoothstep(9.8, 10.6, wait))
 	return BodyPose.mix(BodyPose.stand(_time), BodyPose.gesture(int(_waited / 11.0) % BodyPose.GESTURES, _time), fidget)
+
+
+## The boat stops, the body does not.
+func stagger(_strength: float, _point: Vector3, blow: Vector3, _is_solid: bool) -> void:
+	var local := Basis(Vector3.UP, -rotation.y) * blow
+	_sway_speed += Vector2(-local.z, local.x) * 0.55
+
+
+func _keep_balance(pose: BodyPose, delta: float) -> void:
+	_sway_speed += (-_sway * 38.0 - _sway_speed * 5.0) * delta
+	_sway = (_sway + _sway_speed * delta).limit_length(0.7)
+	pose.spine += Vector3(_sway.x, 0, _sway.y)
+	pose.head.x -= _sway.x * 0.4
+	# Hands that hold nothing fly out for balance.
+	var is_free := _rod_in_hand <= 0.0 and (_doing != &"helm" or _model.oar == null and _model.tiller == Vector3.ZERO)
+	if is_free:
+		var fright := smoothstep(0.05, 0.4, _sway.length())
+		pose.hands[0] = pose.hands[0].lerp(Vector3(-0.58, 1.3, -0.12), fright)
+		pose.hands[1] = pose.hands[1].lerp(Vector3(0.58, 1.3, -0.12), fright)
 
 
 func _helm_pose() -> BodyPose:

@@ -2,6 +2,14 @@ class_name Boat
 extends CharacterBody3D
 ## Player boat. The body moves flat across the sea; the Hull child bobs and tilts on the waves.
 
+## The boat ran into something. "strength" goes from 0 to 1, and "blow" is the push the boat
+## got, seen from the boat. Not solid means that the thing gave way.
+signal crashed(strength: float, point: Vector3, blow: Vector3, is_solid: bool)
+
+## Slower touches than this are not a crash.
+const SOFT_TOUCH := 1.1
+const HARDEST_CRASH := 9.0
+
 ## Which boat of the fleet this is.
 @export var model: BoatModel
 @export var reverse_speed := 3.0
@@ -21,6 +29,16 @@ extends CharacterBody3D
 
 var speed := 0.0
 var _turn := 0.0
+## Where the waves put the hull, before the jolts of a crash.
+var _lift := 0.0
+var _pitch := 0.0
+var _roll := 0.0
+## Being thrown back, spun and rocked by a crash. All of it dies down again.
+var _shove := Vector3.ZERO
+var _spin := 0.0
+var _jolt := Vector2.ZERO
+var _jolt_speed := Vector2.ZERO
+var _calm_time := 0.0
 ## Hull points used to sample the waves.
 var _half_length := 2.2
 var _half_width := 1.0
@@ -40,6 +58,7 @@ func _ready() -> void:
 		for part: Node in [$Hull/FishingRod, $Audio, $Wake]:
 			part.process_mode = Node.PROCESS_MODE_DISABLED
 	else:
+		crashed.connect(_crew.stagger)
 		_crew.set_up(model, $Hull/FishingRod, _oars)
 		Voyage.place_boat(self)
 
@@ -90,12 +109,59 @@ func _steer(delta: float) -> void:
 	rotate_y(_turn * model.turn_speed * delta)
 
 	_crew.act(delta, throttle, rudder)
-	velocity = -global_basis.z * speed
+	_shove *= exp(-2.6 * delta)
+	_spin *= exp(-3.0 * delta)
+	_calm_time -= delta
+	rotate_y(_spin * delta)
+	velocity = -global_basis.z * speed + _shove
+	var before := velocity
+	var speed_before := speed
 	move_and_slide()
 	# After hitting something, keep only the speed that is left.
 	if get_slide_collision_count() > 0:
 		var left := get_real_velocity().dot(-global_basis.z)
 		speed = clampf(left, minf(speed, 0.0), maxf(speed, 0.0))
+		_feel_collisions(before, speed_before)
+
+
+func _feel_collisions(before: Vector3, speed_before: float) -> void:
+	for i in get_slide_collision_count():
+		var hit := get_slide_collision(i)
+		var normal := (hit.get_normal() * Vector3(1, 0, 1)).normalized()
+		var closing := -before.dot(normal)
+		var thing := hit.get_collider() as FloatingThing
+		if thing and closing > 0.0:
+			# Light things give way, and heavy boats hardly notice them.
+			var loss := clampf(thing.weight / _heaviness(), 0.0, 0.9)
+			speed = speed_before * (1.0 - loss * closing / maxf(before.length(), 0.1))
+			# It slips off to the side it was on, instead of being carried along by the bow.
+			var offset := (thing.global_position - global_position).dot(global_basis.x)
+			var aside := global_basis.x * (1.0 if offset >= 0.0 else -1.0)
+			thing.push((aside * 0.6 - normal * 0.8) * closing)
+			_crash(closing * loss, closing, normal, hit.get_position(), false)
+		elif closing > SOFT_TOUCH:
+			_crash(closing, closing, normal, hit.get_position(), true)
+
+
+## "force" throws the boat about, "closing" is how fast the two met.
+func _crash(force: float, closing: float, normal: Vector3, point: Vector3, is_solid: bool) -> void:
+	if closing < SOFT_TOUCH or _calm_time > 0.0:
+		return
+	_calm_time = 0.35
+	var strength := clampf(closing / HARDEST_CRASH, 0.0, 1.0)
+	force /= sqrt(_heaviness())
+	if is_solid:
+		_shove = normal * force * 0.5
+	_spin += clampf((point - global_position).cross(normal).y * force * 0.09, -1.4, 1.4)
+	# The hull tips towards what it hit, then rocks back.
+	var blow := global_basis.inverse() * normal * force
+	_jolt_speed += Vector2(-blow.z, blow.x) * 0.24
+	crashed.emit(strength, point, blow, is_solid)
+
+
+## Weight compared to the fishing cutter.
+func _heaviness() -> float:
+	return model.hull_size.x * model.hull_size.z / 11.9
 
 
 func _float(delta: float) -> void:
@@ -113,6 +179,11 @@ func _float(delta: float) -> void:
 	var roll := atan2(starboard - port, _half_width * 2.0) + _turn * turn_lean
 
 	var weight := 1.0 - exp(-float_response * delta)
-	_hull.position.y = lerpf(_hull.position.y, height, weight)
-	_hull.rotation.x = lerp_angle(_hull.rotation.x, pitch, weight)
-	_hull.rotation.z = lerp_angle(_hull.rotation.z, roll, weight)
+	_lift = lerpf(_lift, height, weight)
+	_pitch = lerp_angle(_pitch, pitch, weight)
+	_roll = lerp_angle(_roll, roll, weight)
+	_jolt_speed += (-_jolt * 45.0 - _jolt_speed * 4.5) * delta
+	_jolt = (_jolt + _jolt_speed * delta).limit_length(0.45)
+	_hull.position.y = _lift
+	_hull.rotation.x = _pitch + _jolt.x
+	_hull.rotation.z = _roll + _jolt.y

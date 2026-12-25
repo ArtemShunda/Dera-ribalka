@@ -35,6 +35,10 @@ const GRID_STEP := 2.5
 
 const MAP_PIXELS := 384
 
+## As many as the water shader has room for.
+const MAX_FLOATING := 16
+
+var _floating: Array[Node] = []
 var _depths := PackedFloat32Array()
 var _time := 0.0
 var _material: ShaderMaterial
@@ -69,6 +73,7 @@ func _process(_delta: float) -> void:
 	if boat:
 		_material.set_shader_parameter("boat_position", boat.get_global_transform_interpolated().origin)
 		_material.set_shader_parameter("boat_size", boat.reach())
+	_show_floating_things()
 
 
 ## World-space height of the surface at a point (only x and z are used).
@@ -82,9 +87,13 @@ func get_drawn_height(point: Vector3) -> float:
 	return _height_at(point, _drawn_time())
 
 
+## Whether something solid stands out of the water here: an island, a rock or a wreck.
 func is_land(point: Vector3) -> bool:
 	for island: SeaIsland in get_tree().get_nodes_in_group("islands"):
 		if island.contains(point):
+			return true
+	for obstacles: SeaObstacles in get_tree().get_nodes_in_group("obstacles"):
+		if obstacles.contains(point):
 			return true
 	return false
 
@@ -143,3 +152,23 @@ func _height_at(point: Vector3, time: float) -> float:
 		var k := TAU / wave.z
 		height += wave.w * sin((wave.x * point.x + wave.y * point.z) * k - sqrt(GRAVITY * k) * time)
 	return height
+
+
+## Tells the water where floating things are, because shore foam would outline them.
+func _show_floating_things() -> void:
+	var camera := get_viewport().get_camera_3d()
+	if camera == null:
+		return
+	if Engine.get_process_frames() % 20 == 0:
+		var eye := camera.global_position
+		_floating = get_tree().get_nodes_in_group("floating")
+		_floating.sort_custom(func(a: Node3D, b: Node3D) -> bool:
+			return a.global_position.distance_squared_to(eye) < b.global_position.distance_squared_to(eye))
+		_floating.resize(mini(_floating.size(), MAX_FLOATING))
+	var spots := PackedVector3Array()
+	for thing: FloatingThing in _floating:
+		var spot := thing.get_global_transform_interpolated().origin
+		spots.append(Vector3(spot.x, spot.z, thing.size))
+	_material.set_shader_parameter("floating_count", spots.size())
+	spots.resize(MAX_FLOATING)
+	_material.set_shader_parameter("floating_things", spots)

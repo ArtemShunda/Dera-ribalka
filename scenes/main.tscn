@@ -9,6 +9,7 @@
 [ext_resource type="Resource" path="res://islands/lantern_rock.tres" id="15_lantern"]
 [ext_resource type="Resource" path="res://islands/pinewood_isle.tres" id="16_pinewood"]
 [ext_resource type="Resource" path="res://islands/hollow_stones.tres" id="17_stones"]
+[ext_resource type="Script" path="res://scripts/sea_obstacles.gd" id="18_obstacles"]
 
 [node name="Main" type="Node3D" unique_id=22086838]
 
@@ -30,6 +31,9 @@ island = ExtResource("16_pinewood")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -270, 0, -330)
 script = ExtResource("14_island")
 island = ExtResource("17_stones")
+
+[node name="Obstacles" type="Node3D" parent="."]
+script = ExtResource("18_obstacles")
 
 [node name="Boat" parent="." unique_id=1411842731 instance=ExtResource("3_boat")]
 

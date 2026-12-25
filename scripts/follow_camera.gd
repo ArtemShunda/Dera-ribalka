@@ -10,6 +10,9 @@ extends Camera3D
 @export var move_smoothing := 6.0
 @export var capture_on_start := true
 
+## How far a hard crash shakes the view, in radians.
+@export var max_shake := 0.022
+
 @export_group("Mouse")
 ## Degrees turned per pixel of mouse movement.
 @export var sensitivity := 0.15
@@ -29,6 +32,8 @@ var _yaw := 0.0
 var _pitch := deg_to_rad(21.0)
 var _idle_time := 0.0
 var _focus := Vector3.ZERO
+var _shake := 0.0
+var _shake_time := 0.0
 
 
 ## Turns the camera at once. The angle is the heading it looks along.
@@ -42,6 +47,8 @@ func _ready() -> void:
 	_idle_time = center_delay
 	_focus = target.global_position
 	_place()
+	if target is Boat:
+		target.crashed.connect(_on_crashed)
 	if capture_on_start:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -64,6 +71,8 @@ func _process(delta: float) -> void:
 	if auto_center and _idle_time >= center_delay and _target_speed() >= center_min_speed:
 		var behind := target_transform.basis.get_euler().y
 		_yaw = lerp_angle(_yaw, behind, 1.0 - exp(-center_smoothing * delta))
+	_shake = move_toward(_shake, 0.0, delta * 1.9)
+	_shake_time += delta
 	_focus = _focus.lerp(target_transform.origin, 1.0 - exp(-move_smoothing * delta))
 	_place()
 
@@ -87,6 +96,14 @@ func _place() -> void:
 	var wanted := look_at_point + Basis.from_euler(Vector3(-_pitch, _yaw, 0.0)) * Vector3(0.0, 0.0, distance)
 	global_position = _keep_out_of_hills(look_at_point, wanted)
 	look_at(look_at_point)
+	if _shake > 0.0:
+		var amount := _shake * _shake * max_shake
+		rotate_object_local(Vector3.RIGHT, sin(_shake_time * 47.0) * amount)
+		rotate_object_local(Vector3.BACK, sin(_shake_time * 39.0 + 1.0) * amount)
+
+
+func _on_crashed(strength: float, _point: Vector3, _blow: Vector3, is_solid: bool) -> void:
+	_shake = maxf(_shake, strength * (1.0 if is_solid else 0.35))
 
 
 ## Moves closer to the boat when an island is in the way.

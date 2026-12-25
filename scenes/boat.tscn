@@ -11,6 +11,7 @@
 
 [ext_resource type="Script" path="res://scripts/oars.gd" id="9_oars"]
 [ext_resource type="Script" path="res://scripts/crew.gd" id="10_crew"]
+[ext_resource type="Script" path="res://scripts/boat_crash.gd" id="11_crash"]
 [ext_resource type="Resource" path="res://boats/skiff.tres" id="8_model"]
 
 [sub_resource type="FastNoiseLite" id="Noise_foam"]
@@ -77,6 +78,9 @@ top_level = true
 cast_shadow = 0
 script = ExtResource("3_wake")
 material = SubResource("ShaderMaterial_wake")
+
+[node name="Crash" type="Node" parent="."]
+script = ExtResource("11_crash")
 
 [node name="Audio" type="Node" parent="."]
 script = ExtResource("6_audio")

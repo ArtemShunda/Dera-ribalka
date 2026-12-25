@@ -51,6 +51,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		Voyage.go_ashore(self, island, _berth)
 
 
+## Where the boat lies at the jetty.
+func berth() -> Transform3D:
+	return _berth
+
+
 ## Whether a point (only x and z are used) is on this island.
 func contains(point: Vector3) -> bool:
 	var spot := to_local(point)
