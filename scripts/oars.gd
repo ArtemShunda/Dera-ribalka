@@ -2,27 +2,34 @@ class_name Oars
 extends Node3D
 ## Rows the boat: moves a pair of oars through the water and gives the boat its rhythm.
 
-const SPLASH := preload("res://assets/audio/splash.ogg")
+const WATER := [
+	preload("res://assets/audio/row_1.ogg"),
+	preload("res://assets/audio/row_2.ogg"),
+	preload("res://assets/audio/row_3.ogg"),
+]
 ## Angles in radians. Sweep is towards the bow, dip is down towards the water.
-const CATCH_SWEEP := 0.62
-const FINISH_SWEEP := -0.55
-const PULL_DIP := 0.5
-const LIFTED_DIP := 0.2
-const REST_DIP := 0.24
+const CATCH_SWEEP := 0.4
+const FINISH_SWEEP := -0.45
+const PULL_DIP := 0.43
+const LIFTED_DIP := 0.18
+const REST_DIP := 0.2
 const STOWED_SWEEP := 1.42
 const STOWED_DIP := 0.0
 const FLAT_BLADE := 1.4
 ## The part of a stroke in which the blades are in the water.
 const PULL_PART := 0.45
 ## Distance from the oarlock to the middle of the blade.
-const BLADE_DISTANCE := 1.62
+const BLADE_DISTANCE := 1.85
+## Distance from the oarlock to the hand.
+const HANDLE_DISTANCE := 0.48
 
 @export var strokes_per_second := 0.6
 ## How much the boat surges with every stroke.
 @export var surge := 0.14
 ## Seconds without rowing before the oars are laid along the boat.
 @export var stow_delay := 2.5
-@export_range(0.0, 1.0) var splash_volume := 0.1
+## The soft sound of water being pushed aside.
+@export_range(0.0, 1.0) var water_volume := 0.12
 
 var _oars: Array[MeshInstance3D] = []
 var _drops: Array[CPUParticles3D] = []
@@ -48,7 +55,6 @@ func set_up(mesh: Mesh, lock: Vector3, tied_up: bool) -> void:
 		var drops := _make_drops()
 		add_child(drops)
 		_drops.append(drops)
-	_sound.stream = SPLASH
 	SoundGroups.assign(_sound, SoundGroups.BOAT)
 	add_child(_sound)
 	_pose()
@@ -80,6 +86,16 @@ func row(delta: float, throttle: float, rudder: float, is_moving: bool) -> void:
 		# While gliding, holding one blade in the water turns the boat.
 		_holding[i] = move_toward(_holding[i], 1.0 if is_holding and rudder * side < 0.0 else 0.0, delta * 3.0)
 	_pose()
+
+
+## Where an oar is held, seen from the hull: 0 is port, 1 is starboard.
+func handle(side: int) -> Vector3:
+	return transform * _oars[side].transform * Vector3(-HANDLE_DISTANCE, 0, 0)
+
+
+## 0 while the oars are out, 1 when they lie along the boat.
+func stowed() -> float:
+	return smoothstep(0.0, 1.0, _stowed)
 
 
 ## How hard the oars push right now, around 1 on average.
@@ -123,8 +139,9 @@ func _splash() -> void:
 			continue
 		_drops[i].global_position = _oars[i].to_global(Vector3(BLADE_DISTANCE, 0, 0))
 		_drops[i].restart()
-	_sound.volume_linear = splash_volume
-	_sound.pitch_scale = randf_range(0.7, 0.85)
+	_sound.stream = WATER.pick_random()
+	_sound.volume_linear = water_volume
+	_sound.pitch_scale = randf_range(0.9, 1.1)
 	_sound.play()
 
 

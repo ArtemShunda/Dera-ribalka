@@ -86,6 +86,21 @@ func _process(_delta: float) -> void:
 	_draw_line()
 
 
+## The way the rod points, seen from the hull.
+func facing() -> float:
+	return _pivot.rotation.y
+
+
+## How far the rod leans back; negative is forward.
+func lean() -> float:
+	return _pivot.rotation.x
+
+
+## A point on the rod, this far up from its end, seen from this node.
+func grip(distance: float) -> Vector3:
+	return _pivot.transform * Vector3(0, distance, 0)
+
+
 ## Throws the bobber so that it lands at a point on the sea.
 func cast_to(point: Vector3) -> void:
 	_from = _tip.global_position

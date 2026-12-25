@@ -10,6 +10,7 @@
 [ext_resource type="AudioStream" path="res://assets/audio/engine.ogg" id="7_engine"]
 
 [ext_resource type="Script" path="res://scripts/oars.gd" id="9_oars"]
+[ext_resource type="Script" path="res://scripts/crew.gd" id="10_crew"]
 [ext_resource type="Resource" path="res://boats/skiff.tres" id="8_model"]
 
 [sub_resource type="FastNoiseLite" id="Noise_foam"]
@@ -63,6 +64,9 @@ omni_range = 7.0
 
 [node name="FishingRod" parent="Hull" instance=ExtResource("5_rod")]
 position = Vector3(0.95, 0.85, 0.95)
+
+[node name="Crew" type="Node3D" parent="Hull"]
+script = ExtResource("10_crew")
 
 [node name="Oars" type="Node3D" parent="Hull"]
 script = ExtResource("9_oars")

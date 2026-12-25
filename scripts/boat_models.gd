@@ -60,9 +60,9 @@ static func skiff() -> ArrayMesh:
 			made.beam(Vector3(s * (wide.x - 0.13), 0.35, z), Vector3(s * (wide.x - 0.1), wide.y, z), 0.035, B.WOOD, -1.0, 4)
 	# Oarlocks. The oars themselves move, see skiff_oar().
 	for s: float in [-1.0, 1.0]:
-		made.beam(Vector3(s * 0.85, 0.58, 0), Vector3(s * 0.88, 0.68, 0), 0.03, B.IRON, -1.0, 4)
+		made.beam(Vector3(s * 0.8, 0.58, -0.35), Vector3(s * 0.86, 0.68, -0.35), 0.03, B.IRON, -1.0, 4)
 		for z: float in [-0.05, 0.05]:
-			made.beam(Vector3(s * 0.88, 0.67, z), Vector3(s * 0.88, 0.78, z * 1.3), 0.014, B.IRON, -1.0, 4)
+			made.beam(Vector3(s * 0.86, 0.67, z - 0.35), Vector3(s * 0.86, 0.78, z * 1.3 - 0.35), 0.014, B.IRON, -1.0, 4)
 	# A lantern on a crooked pole at the bow.
 	made.beam(Vector3(0, 0.6, -1.5), Vector3(0, 1.55, -1.62), 0.035, B.DARK_WOOD, 0.028)
 	made.beam(Vector3(0, 1.52, -1.61), Vector3(0, 1.62, -1.95), 0.025, B.DARK_WOOD)
@@ -73,19 +73,19 @@ static func skiff() -> ArrayMesh:
 	made.beam(Vector3(0.28, 0.62, 0.85), Vector3(0.44, 0.62, 0.85), 0.018, B.BRASS, -1.0, 4)
 	made.bucket(Vector3(-0.42, 0.34, 0.88), B.RED)
 	made.rope_coil(0.0, 0.34, -1.12, 0.14)
-	made.crate(Transform3D(Basis(Vector3.UP, 0.2), Vector3(-0.1, 0.34, -0.2)), Vector3(0.5, 0.2, 0.36), true)
-	made.buoy(Vector3(0.52, 0.34, -0.25), B.RED, 0.9)
+	made.crate(Transform3D(Basis(Vector3.UP, 0.2), Vector3(-0.12, 0.555, 1.36)), Vector3(0.5, 0.2, 0.32), true)
+	made.buoy(Vector3(0.36, 0.34, -1.05), B.RED, 0.9)
 	return made.build()
 
 
 ## An oar that points to starboard, with its oarlock at the origin.
 static func skiff_oar() -> ArrayMesh:
 	var made := _start(7)
-	made.beam(Vector3(-0.74, 0, 0), Vector3(-0.5, 0, 0), 0.022, B.DARK_WOOD, -1.0, 6)
-	made.beam(Vector3(-0.5, 0, 0), Vector3(1.4, 0, 0), 0.03, B.PALE_WOOD, 0.024, 6)
+	made.beam(Vector3(-0.56, 0, 0), Vector3(-0.36, 0, 0), 0.022, B.DARK_WOOD, -1.0, 6)
+	made.beam(Vector3(-0.36, 0, 0), Vector3(1.62, 0, 0), 0.03, B.PALE_WOOD, 0.024, 6)
 	made.beam(Vector3(-0.09, 0, 0), Vector3(0.09, 0, 0), 0.038, B.ROPE, -1.0, 6)
-	made.box(_at(1.62, 0, 0), Vector3(0.52, 0.17, 0.03), B.RED)
-	made.box(_at(1.84, 0, 0), Vector3(0.1, 0.174, 0.034), B.CREAM)
+	made.box(_at(1.85, 0, 0), Vector3(0.52, 0.17, 0.03), B.RED)
+	made.box(_at(2.07, 0, 0), Vector3(0.1, 0.174, 0.034), B.CREAM)
 	return made.build()
 
 

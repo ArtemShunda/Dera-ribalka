@@ -14,5 +14,6 @@ mesh = ExtResource("2_mesh")
 hull_size = Vector3(2.9, 2.2, 7.8)
 hull_middle = -0.05
 lamp = Vector3(0, 3.55, -2.0)
-rod = Vector3(1.4, 1.0, 1.6)
+rod = Vector3(1.4, 1.0, 0.75)
 stern = 3.8
+crew_path = PackedVector3Array(1.0, 0.55, 0.65, 0, 0.55, 0.45)

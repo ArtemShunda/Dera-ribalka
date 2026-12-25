@@ -10,10 +10,21 @@ albedo_color = Color(0.36, 0.22, 0.13, 1)
 
 [sub_resource type="CylinderMesh" id="CylinderMesh_rod"]
 material = SubResource("Material_rod")
-top_radius = 0.012
-bottom_radius = 0.04
+top_radius = 0.008
+bottom_radius = 0.02
 height = 2.4
 radial_segments = 6
+rings = 1
+
+[sub_resource type="StandardMaterial3D" id="Material_reel"]
+albedo_color = Color(0.74, 0.55, 0.25, 1)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_reel"]
+material = SubResource("Material_reel")
+top_radius = 0.035
+bottom_radius = 0.035
+height = 0.035
+radial_segments = 8
 rings = 1
 
 [sub_resource type="StandardMaterial3D" id="Material_red"]
@@ -73,6 +84,10 @@ script = ExtResource("1_rod")
 [node name="Rod" type="MeshInstance3D" parent="Pivot"]
 position = Vector3(0, 1.1, 0)
 mesh = SubResource("CylinderMesh_rod")
+
+[node name="Reel" type="MeshInstance3D" parent="Pivot"]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, -0.03, 0.16, 0)
+mesh = SubResource("CylinderMesh_reel")
 
 [node name="Tip" type="Marker3D" parent="Pivot"]
 position = Vector3(0, 2.3, 0)

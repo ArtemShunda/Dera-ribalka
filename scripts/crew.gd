@@ -1,0 +1,163 @@
+class_name Crew
+extends Node3D
+## The player on board: rows or steers, walks to the rod, casts and reels in.
+
+## The boat at sea is smaller than the one ashore, and so are the people on it.
+const PERSON_SCALE := 1.0 / Island.DOCK
+const WALK_SPEED := 1.7
+const STEP := 0.42
+const BLEND_TIME := 0.28
+## Where the end of the rod is held, seen from the body.
+const ROD_HOLD := Vector3(0.13, 0.98, -0.27)
+
+var _model: BoatModel
+var _rod: FishingRod
+var _oars: Oars
+var _body := PlayerBody.new()
+var _path := PackedVector3Array()
+var _path_length := 0.0
+## Distance walked from the fishing spot towards the helm.
+var _along := 0.0
+var _goes_to_helm := false
+var _time := 0.0
+var _rod_in_hand := 0.0
+var _doing := &""
+var _before := BodyPose.new()
+var _shown := BodyPose.new()
+var _blend := 1.0
+var _reeled := 0.0
+
+
+func set_up(model: BoatModel, rod: FishingRod, oars: Oars) -> void:
+	_model = model
+	_rod = rod
+	_oars = oars
+	_path = model.crew_path
+	for i in _path.size() - 1:
+		_path_length += _path[i].distance_to(_path[i + 1])
+	scale = Vector3.ONE * PERSON_SCALE
+	add_child(_body)
+	# Cabins are entered when the boat sets off; at an open helm there is a seat.
+	_goes_to_helm = model.helm == BoatModel.Helm.SEAT
+	_along = _path_length if _goes_to_helm else 0.0
+	position = _spot(_along)
+	rotation.y = model.helm_yaw
+
+
+func act(delta: float, throttle: float, rudder: float) -> void:
+	_time += delta
+	var is_driving := not is_zero_approx(throttle) or not is_zero_approx(rudder)
+	# With the line out, the rod goes back into its holder while the boat is under way.
+	var is_fishing := _rod.state != FishingRod.State.IDLE \
+			and not (_rod.state == FishingRod.State.FLOATING and is_driving)
+	if is_fishing:
+		_goes_to_helm = false
+	elif is_driving or _model.helm == BoatModel.Helm.SEAT:
+		_goes_to_helm = true
+
+	var goal := _path_length if _goes_to_helm else 0.0
+	var is_walking := not is_equal_approx(_along, goal)
+	_along = move_toward(_along, goal, WALK_SPEED * delta)
+	var next := _spot(_along)
+	var way := next - position
+	position = next
+	visible = _model.helm == BoatModel.Helm.SEAT or _along < _path_length
+
+	var yaw := rotation.y
+	if is_fishing:
+		yaw = _rod.facing()
+	elif is_walking and Vector2(way.x, way.z).length() > 0.0001:
+		yaw = atan2(-way.x, -way.z)
+	elif _goes_to_helm:
+		yaw = _model.helm_yaw
+	rotation.y = lerp_angle(rotation.y, yaw, 1.0 - exp(-11.0 * delta))
+	scale = Vector3.ONE * PERSON_SCALE
+
+	_rod_in_hand = move_toward(_rod_in_hand, 1.0 if is_fishing else 0.0, delta * 4.5)
+	_rod.position = _model.rod.lerp(transform * ROD_HOLD, smoothstep(0.0, 1.0, _rod_in_hand))
+
+	var doing := &"stand"
+	if is_walking:
+		doing = &"walk"
+	elif is_fishing:
+		doing = &"fish"
+	elif _goes_to_helm:
+		doing = &"helm"
+	if doing != _doing:
+		_doing = doing
+		_before = _shown
+		_blend = 0.0
+	_blend = minf(_blend + delta / BLEND_TIME, 1.0)
+	var pose := _helm_pose() if doing == &"helm" else BodyPose.walk(_along / STEP, 0.2) if doing == &"walk" else BodyPose.stand(_time)
+	pose = BodyPose.mix(_before, pose, smoothstep(0.0, 1.0, _blend))
+	if _rod_in_hand > 0.0:
+		_hold_rod(pose, delta)
+	_shown = pose
+	_body.apply(pose)
+
+
+func _helm_pose() -> BodyPose:
+	var pose := BodyPose.sit(_model.seat_height / PERSON_SCALE, _time)
+	if _model.oar:
+		_row(pose)
+	elif _model.tiller != Vector3.ZERO:
+		pose.hands[1] = transform.affine_inverse() * _model.tiller
+		pose.spine = Vector3(-0.08, -0.12, 0)
+	return pose
+
+
+## Rowers face the stern: they reach forward with a bent back, and lean back to pull.
+func _row(pose: BodyPose) -> void:
+	var grip := 1.0 - _oars.stowed()
+	if grip <= 0.0:
+		return
+	var to_body := transform.affine_inverse()
+	var handles: Array[Vector3] = [to_body * _oars.handle(1), to_body * _oars.handle(0)]
+	var ahead := -(handles[0].z + handles[1].z) * 0.5
+	var rowing := pose.spine
+	rowing.x = remap(ahead, 0.15, 0.8, 0.2, -0.8)
+	rowing.y = clampf((handles[0].z - handles[1].z) * -0.35, -0.25, 0.25)
+	pose.spine = pose.spine.lerp(rowing, grip)
+	pose.hips.z += rowing.x * 0.14 * grip
+	pose.feet[0] = pose.feet[0].lerp(Vector3(-0.15, 0.03, -0.64), grip)
+	pose.feet[1] = pose.feet[1].lerp(Vector3(0.15, 0.03, -0.64), grip)
+	# Every few strokes, a look over the shoulder to see where the boat is heading.
+	pose.head.y = lerpf(pose.head.y, -1.15 * smoothstep(0.75, 0.95, sin(_time * 0.8)), grip)
+	for i in 2:
+		pose.hands[i] = pose.hands[i].lerp(handles[i], grip)
+
+
+func _hold_rod(pose: BodyPose, delta: float) -> void:
+	var amount := smoothstep(0.0, 1.0, _rod_in_hand)
+	var to_body := transform.affine_inverse() * _rod.transform
+	var grips: Array[Vector3] = [to_body * _rod.grip(0.24), to_body * _rod.grip(0.02)]
+	if _rod.state == FishingRod.State.REELING:
+		# The left hand winds the reel.
+		_reeled += delta * 11.0
+		grips[0] = to_body * (_rod.grip(0.16) + Vector3(0, sin(_reeled), cos(_reeled)) * 0.035)
+	# The back goes along with the throw.
+	pose.spine.x += _rod.lean() * 0.22 * amount
+	pose.spine.y += 0.12 * amount
+	pose.hips.y -= 0.045 * amount
+	pose.head.y *= 1.0 - amount
+	pose.feet[0] = pose.feet[0].lerp(Vector3(-0.13, 0, -0.16), amount)
+	pose.feet[1] = pose.feet[1].lerp(Vector3(0.15, 0, 0.14), amount)
+	for i in 2:
+		pose.hands[i] = pose.hands[i].lerp(grips[i], amount)
+
+
+## The largest distance between a hand and the thing it should hold, in metres. For tests.
+func grip_error() -> float:
+	var worst := 0.0
+	for i in 2:
+		worst = maxf(worst, _body.palm(i).distance_to(_shown.hands[i]))
+	return worst
+
+
+func _spot(distance: float) -> Vector3:
+	for i in _path.size() - 1:
+		var length := _path[i].distance_to(_path[i + 1])
+		if distance <= length:
+			return _path[i].lerp(_path[i + 1], distance / length)
+		distance -= length
+	return _path[-1]

@@ -26,6 +26,7 @@ var _half_length := 2.2
 var _half_width := 1.0
 
 @onready var _hull: Node3D = $Hull
+@onready var _crew: Crew = $Hull/Crew
 @onready var _oars: Oars = $Hull/Oars
 @onready var _sea: Sea = get_tree().get_first_node_in_group("sea")
 
@@ -39,6 +40,7 @@ func _ready() -> void:
 		for part: Node in [$Hull/FishingRod, $Audio, $Wake]:
 			part.process_mode = Node.PROCESS_MODE_DISABLED
 	else:
+		_crew.set_up(model, $Hull/FishingRod, _oars)
 		Voyage.place_boat(self)
 
 
@@ -87,6 +89,7 @@ func _steer(delta: float) -> void:
 	_turn = lerpf(_turn, rudder * bite, 1.0 - exp(-3.0 * delta))
 	rotate_y(_turn * model.turn_speed * delta)
 
+	_crew.act(delta, throttle, rudder)
 	velocity = -global_basis.z * speed
 	move_and_slide()
 	# After hitting something, keep only the speed that is left.

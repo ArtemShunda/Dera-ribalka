@@ -2,6 +2,9 @@ class_name BoatModel
 extends Resource
 ## One boat of the fleet: its looks, how it sails, and where things sit on it.
 
+## Steering from inside a cabin, or from a seat in the open.
+enum Helm { CABIN, SEAT }
+
 @export var title := "Boat"
 
 @export_group("Stats")
@@ -28,4 +31,15 @@ extends Resource
 ## A boat with oars is rowed and has no engine sound.
 @export var oar: Mesh
 ## The starboard oarlock.
-@export var oarlock := Vector3(0.88, 0.72, 0)
+@export var oarlock := Vector3(0.86, 0.72, -0.35)
+
+@export_group("Crew")
+@export var helm := Helm.CABIN
+## The way across the deck, from the place to fish to the helm.
+@export var crew_path := PackedVector3Array([Vector3(0.55, 0.5, 0.95), Vector3(0, 0.5, 0.62)])
+## The way the player faces at the helm. PI is towards the stern.
+@export var helm_yaw := 0.0
+## Height of the seat above the deck.
+@export var seat_height := 0.215
+## Where the tiller is held. Zero for a boat without one.
+@export var tiller := Vector3.ZERO

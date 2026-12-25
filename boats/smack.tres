@@ -16,3 +16,7 @@ hull_middle = -0.05
 lamp = Vector3(-0.4, 1.3, 0.12)
 rod = Vector3(-1.1, 0.8, 1.3)
 stern = 2.9
+helm = 1
+crew_path = PackedVector3Array(-0.3, 0.46, 1.25, -0.2, 0.46, 2.45)
+seat_height = 0.225
+tiller = Vector3(0.1, 1.063, 2.2)
