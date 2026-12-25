@@ -15,6 +15,8 @@ var _clock := Label.new()
 var _weather: Label
 var _pace: Label
 var _light: Label
+var _place: Label
+var _visited := 0
 
 
 func _ready() -> void:
@@ -39,6 +41,12 @@ func _ready() -> void:
 		var boat := _boat()
 		if boat:
 			boat.set_light_level(posmod(boat.light_level() + step, boat.model.light_reach.size())))
+	_place = _add_choice("Go to", func(step: int) -> void:
+		var level := get_tree().current_scene as IslandLevel
+		if level:
+			var places := level.landmarks()
+			_visited = posmod(_visited + step, places.size())
+			level.visit(places.values()[_visited]))
 	visibility_changed.connect(_refresh)
 	_refresh()
 
@@ -91,4 +99,6 @@ func _refresh() -> void:
 	_pace.text = PACES.find_key(Climate.pace)
 	var boat := _boat()
 	_light.text = "%d of %d" % [boat.light_level() + 1, boat.model.light_reach.size()] if boat else "No boat"
+	var level := get_tree().current_scene as IslandLevel
+	_place.text = level.landmarks().keys()[_visited % level.landmarks().size()] if level else "Only ashore"
 	get_tree().call_group("sky_weather", "refresh")

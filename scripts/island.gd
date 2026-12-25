@@ -6,7 +6,7 @@ extends Resource
 ## All positions and sizes here are in "sea size" metres. Ashore everything is stretched
 ## by ACROSS and UP, and the dock by DOCK.
 
-enum Sight { NONE, LIGHTHOUSE, CABIN, STONE_CIRCLE, WRECK, CAMP }
+enum Sight { NONE, LIGHTHOUSE, CABIN, STONE_CIRCLE, WRECK, CAMP, LAKE }
 
 ## How many times wider and higher the island is when walking on it.
 const ACROSS := 2.75
@@ -25,9 +25,8 @@ const PATH_STEPS := 18
 const LONG_TRAIL := 55.0
 ## How trodden the open ground around a landmark is: too much for trees, but grass grows.
 const CLEARING := 0.4
-## Sizes of a village: its square, and the level ground for the houses.
+## Size of a village's square.
 const SQUARE_RADIUS := 3.7
-const VILLAGE_RADIUS := 11.5
 ## Half the width and depth of the largest house with everything beside it.
 const HOUSE_HALF := Vector2(1.75, 1.5)
 ## Free space kept in front of every house.
@@ -35,8 +34,6 @@ const YARD := 0.9
 ## From the middle of the square, and of a road, to the middle of a house.
 const SQUARE_SETBACK := 5.7
 const ROAD_SETBACK := 2.75
-## Directions of the side streets, in degrees from the hall.
-const VILLAGE_LANES: Array[float] = [-68.0, 88.0]
 ## Level ground around the landmark.
 const LANDMARK_RADIUS := 4.6
 ## The keeper's house stands beside the lighthouse and needs more.
@@ -44,6 +41,14 @@ const LIGHTHOUSE_RADIUS := 6.2
 const SIGHT_RADIUS := 2.8
 ## Level ground under a shed: half its width and depth, with the yard in front.
 const SHED_HALF := Vector2(1.3, 1.6)
+## Level ground on the beach for a shipyard: half its width and depth.
+const YARD_HALF := Vector2(3.6, 3.0)
+## Depth in the middle of a lake, how far the ground around lies above the water, and how wide that bank is.
+const LAKE_DEPTH := 2.5
+const LAKE_BANK := 0.3
+const LAKE_BANK_WIDTH := 2.6
+## How far the pier at a lake reaches over the water.
+const LAKE_PIER := 4.6
 ## Over this distance the level ground of a building turns into the land around it.
 const FLOOR_EDGE := 1.7
 
@@ -76,8 +81,21 @@ const FLOOR_EDGE := 1.7
 ## Islands with the same archipelago share this name on the map.
 @export var archipelago := ""
 
+@export_group("Village")
 ## Houses around a square, just inland from the jetty.
 @export var village := false
+## The level ground for the houses.
+@export var village_radius := 11.5
+## Directions of the side streets, in degrees from the hall.
+@export var village_lanes := PackedFloat32Array([-68.0, 88.0])
+## One of the houses on the square sells fish, and can be entered.
+@export var fish_shop := false
+## Where on the beach boats are built, in degrees from the jetty. 0 for no shipyard.
+@export var shipyard_angle := 0.0
+
+@export_group("Lake")
+## A lake lies where a Sight.LAKE is. This is how far its shore is from its middle, on average.
+@export var lake_radius := 10.0
 
 @export_group("Nature")
 ## Share of the island covered by trees.
@@ -96,6 +114,9 @@ var _pads := PackedVector3Array()
 var _dock_paths := PackedInt32Array()
 var _square := Vector3.ZERO
 var _houses := PackedVector3Array()
+## The middle of the lake, at the height of its water, and where its trail meets the pier.
+var _lake := Vector3.INF
+var _lake_landing := Vector3.ZERO
 ## Where the shed of each jetty stands.
 var _sheds := PackedVector2Array()
 ## Level ground under single buildings: where its middle is, and the front (x, z) and half size (y, w).
@@ -115,7 +136,7 @@ func sample(point: Vector2) -> Vector2:
 	# Level ground under the landmarks, then the trails that lead to them.
 	if village:
 		var from_square := point.distance_to(Vector2(_square.x, _square.z))
-		var level := (1.0 - smoothstep(VILLAGE_RADIUS, VILLAGE_RADIUS * 1.45, from_square)) * dry
+		var level := (1.0 - smoothstep(village_radius, village_radius * 1.45, from_square)) * dry
 		ground = lerpf(ground, _square.y, level)
 		trodden = maxf(level * CLEARING, (1.0 - smoothstep(SQUARE_RADIUS, SQUARE_RADIUS + 0.8, from_square)) * dry)
 	for path in _paths:
@@ -123,10 +144,21 @@ func sample(point: Vector2) -> Vector2:
 		if nearest.x < 3.4:
 			ground = lerpf(ground, nearest.y, (1.0 - smoothstep(1.0, 3.4, nearest.x)) * dry)
 			trodden = maxf(trodden, (1.0 - smoothstep(0.45, 0.85, nearest.x)) * dry)
+	if has_lake():
+		var bank := lake_shore_distance(point)
+		if bank < LAKE_BANK_WIDTH * 2.5:
+			# The bank is level all around, so the water never ends in the air. The bed slopes down from it.
+			var weight := (1.0 - smoothstep(LAKE_BANK_WIDTH, LAKE_BANK_WIDTH * 2.5, bank)) * dry
+			ground = lerpf(ground, _lake.y + LAKE_BANK * smoothstep(0.0, 0.8, bank), weight)
+			if bank < 0.0:
+				ground = _lake.y - LAKE_DEPTH * smoothstep(0.0, lake_radius * 0.62, -bank)
+				trodden = 0.0
 	# After the trails, or they would cut ramps through the ground that buildings stand on.
 	for i in _pads.size():
 		var pad := _pads[i]
 		var pad_radius := _pad_radius(i)
+		if _kind_of(i) == Sight.LAKE:
+			continue
 		var away := point.distance_to(Vector2(pad.x, pad.z))
 		if away < pad_radius + 3.3:
 			var weight := (1.0 - smoothstep(pad_radius, pad_radius + 3.3, away)) * dry
@@ -134,9 +166,9 @@ func sample(point: Vector2) -> Vector2:
 			trodden = maxf(trodden, weight * CLEARING)
 	for i in _floors.size():
 		var off := point - Vector2(_floors[i].x, _floors[i].z)
-		if off.length_squared() > 30.0:
-			continue
 		var shape := _floor_shapes[i]
+		if off.length() > shape.y + shape.w + FLOOR_EDGE:
+			continue
 		var front := Vector2(shape.x, shape.z)
 		var beyond := Vector2(maxf(absf(off.dot(front.orthogonal())) - shape.y, 0.0), maxf(absf(off.dot(front)) - shape.w, 0.0)).length()
 		var weight := (1.0 - smoothstep(0.0, FLOOR_EDGE, beyond)) * dry
@@ -181,6 +213,72 @@ func beach_width() -> float:
 	return minf(BEACH_WIDTH, WIDEST_BEACH / radius)
 
 
+func has_lake() -> bool:
+	return _lake.is_finite()
+
+
+## The middle of the lake, at the height of its water.
+func lake_place() -> Vector3:
+	_prepare()
+	return _lake
+
+
+## Distance to the lake's shore: below 0 in the water. Only right close to the lake.
+func lake_shore_distance(point: Vector2) -> float:
+	var away := point - Vector2(_lake.x, _lake.z)
+	return away.length() - lake_shore(away.angle())
+
+
+## Distance from the middle of the lake to its shore in a direction (radians).
+func lake_shore(angle: float) -> float:
+	var on_circle := Vector2.from_angle(angle)
+	var broad := _noise.get_noise_2dv(on_circle * 75.0 + Vector2(0.0, 1300.0))
+	var fine := _noise.get_noise_2dv(on_circle * 210.0 + Vector2(1700.0, 0.0))
+	return lake_radius * (1.0 + 0.45 * broad + 0.14 * fine)
+
+
+## Metres of water at a point of the lake, or below 0 beside it.
+func lake_depth(point: Vector2) -> float:
+	if not has_lake() or lake_shore_distance(point) > 0.0:
+		return -1.0
+	return _lake.y - sample(point).x
+
+
+## Where the lake's pier begins, on its bank.
+func lake_landing() -> Vector3:
+	_prepare()
+	return _lake_landing
+
+
+## Where the shipyard stands on the beach (x and z), and the direction of its slipway in radians.
+func shipyard_place() -> Vector3:
+	var out := Vector2.from_angle(deg_to_rad(dock_angle + shipyard_angle))
+	# Across the beach, which does not always run at right angles to the way from the middle.
+	var a := Vector2.from_angle(out.angle() - 0.07)
+	var b := Vector2.from_angle(out.angle() + 0.07)
+	var along := (b * shore_radius(b.angle()) - a * shore_radius(a.angle())).normalized()
+	var sea := along.orthogonal()
+	if sea.dot(out) < 0.0:
+		sea = -sea
+	var spot := out * shore_radius(out.angle()) - sea * (YARD_HALF.y + 2.4)
+	return Vector3(spot.x, spot.y, atan2(sea.x, sea.y))
+
+
+## Which house is the fish shop, or -1. It is the one nearest to the jetty, but never the hall.
+func shop_index() -> int:
+	var best := -1
+	if village and fish_shop:
+		var houses := house_places()
+		for i in range(1, houses.size()):
+			if best < 0 or _way_from_jetty(houses[i]) < _way_from_jetty(houses[best]):
+				best = i
+	return best
+
+
+func _way_from_jetty(house: Vector3) -> float:
+	return dock_shore().distance_to(Vector2(house.x, house.y))
+
+
 ## Every sight as its Sight, its place on the ground, and the trail that leads there.
 func sights() -> Array[Array]:
 	_prepare()
@@ -202,12 +300,12 @@ func dock_path(dock: int) -> PackedVector3Array:
 ## The side streets of the village.
 func lanes() -> Array[PackedVector3Array]:
 	_prepare()
-	return _paths.slice(2, 2 + VILLAGE_LANES.size()) if village else []
+	return _paths.slice(2, 2 + village_lanes.size()) if village else []
 
 
 ## Trails as points on the ground. The first one leads from the jetty to the landmark,
-## the second to the other sight. The streets of a village follow, then the trails from the other
-## jetties, and those to further sights.
+## the second to the other sight. The streets of a village follow, then the way to the shipyard, the trails
+## from the other jetties, and those to further sights.
 func paths() -> Array[PackedVector3Array]:
 	_prepare()
 	return _paths
@@ -249,10 +347,13 @@ func _find_shed(dock: int) -> Vector2:
 
 
 func _pad_radius(index: int) -> float:
-	var kind := landmark if index == 0 else second_sight if index == 1 else int(more_sights[index - 2].z) as Sight
-	if kind == Sight.LIGHTHOUSE:
+	if _kind_of(index) == Sight.LIGHTHOUSE:
 		return LIGHTHOUSE_RADIUS
 	return LANDMARK_RADIUS if index == 0 else SIGHT_RADIUS
+
+
+func _kind_of(pad: int) -> Sight:
+	return landmark if pad == 0 else second_sight if pad == 1 else int(more_sights[pad - 2].z) as Sight
 
 
 ## Levels the ground under every shed and house, once it is known where they stand.
@@ -265,6 +366,10 @@ func _add_floors() -> void:
 		var out := dock_direction(dock)
 		places.append(Vector3(spot.x, sample(spot).x, spot.y))
 		shapes.append(Vector4(out.x, SHED_HALF.x, out.y, SHED_HALF.y))
+	if shipyard_angle != 0.0:
+		var yard := shipyard_place()
+		places.append(Vector3(yard.x, BEACH_HEIGHT, yard.y))
+		shapes.append(Vector4(sin(yard.z), YARD_HALF.x, cos(yard.z), YARD_HALF.y))
 	for house in house_places():
 		var spot := Vector2(house.x, house.y)
 		var front := Vector2(sin(house.z), cos(house.z))
@@ -304,7 +409,7 @@ func house_places() -> PackedVector3Array:
 			while walked + step.length() > next:
 				var spot := here + step.normalized() * (next - walked)
 				# Not before the trail has passed the square.
-				if spot.distance_to(center) > SQUARE_RADIUS + 1.5 and spot.distance_to(center) < VILLAGE_RADIUS:
+				if spot.distance_to(center) > SQUARE_RADIUS + 1.5 and spot.distance_to(center) < village_radius:
 					var side := step.normalized().orthogonal()
 					for way: Vector2 in [side, -side]:
 						_try_house(spot + way * ROAD_SETBACK, -way)
@@ -331,6 +436,8 @@ func _try_house(spot: Vector2, front: Vector2) -> void:
 	var out := dock_direction()
 	# The waterfront stays open: a roof there would hide the boat when it leaves.
 	if (spot - Vector2(_square.x, _square.z)).dot(out) > 6.0 or spot.distance_to(shed_place(0)) < 4.2:
+		return
+	if shipyard_angle != 0.0 and spot.distance_to(Vector2(shipyard_place().x, shipyard_place().y)) < YARD_HALF.length() + 2.2:
 		return
 	var side := front.orthogonal()
 	for x: float in [-1.0, 0.0, 1.0]:
@@ -395,9 +502,17 @@ func _prepare() -> void:
 		_paths.append(_make_path(stops, _pads[-1], _pad_radius(_pads.size() - 1)))
 	if village:
 		# Side streets, left and right of the square.
-		for turn: float in VILLAGE_LANES:
-			var end := -dock_direction().rotated(deg_to_rad(turn)) * VILLAGE_RADIUS
+		for turn: float in village_lanes:
+			var end := -dock_direction().rotated(deg_to_rad(turn)) * village_radius
 			_paths.append(_make_path(PackedVector3Array([_square]), _square + Vector3(end.x, 0, end.y)))
+	if shipyard_angle != 0.0:
+		var yard := shipyard_place()
+		# To the side of the yard that is nearer to the jetty.
+		var aside := Vector2(cos(yard.z), -sin(yard.z))
+		if aside.dot(Vector2(stops[0].x, stops[0].z) - Vector2(yard.x, yard.y)) < 0.0:
+			aside = -aside
+		var gate := Vector2(yard.x, yard.y) + aside * YARD_HALF.x * 0.8
+		_paths.append(_make_path(PackedVector3Array([stops[0]]), Vector3(gate.x, BEACH_HEIGHT, gate.y)))
 	_dock_paths.append(0)
 	for i in range(1, dock_count()):
 		_dock_paths.append(_paths.size())
@@ -406,6 +521,9 @@ func _prepare() -> void:
 		var angle := dock + deg_to_rad(sight.x)
 		var place := Vector2.from_angle(angle) * shore_radius(angle) * sight.y
 		_pads.append(Vector3(place.x, _wild_height(place), place.y))
+		if int(sight.z) == Sight.LAKE:
+			_dig_lake(_pads.size() - 1)
+			continue
 		# From the nearest jetty, but not through the village.
 		var nearest := _trail_start(0)
 		for i in range(1, dock_count()):
@@ -414,6 +532,27 @@ func _prepare() -> void:
 				nearest = other
 		_paths.append(_make_path(PackedVector3Array([nearest]), _pads[-1], _pad_radius(_pads.size() - 1)))
 	_add_floors()
+
+
+## Fills the lake up to a height that suits the land around it, and leads a trail to it from the
+## nearest street or jetty.
+func _dig_lake(pad: int) -> void:
+	_lake = _pads[pad]
+	var rim := 0.0
+	for i in 24:
+		var angle := TAU * i / 24.0
+		rim += _wild_height(Vector2(_lake.x, _lake.z) + Vector2.from_angle(angle) * lake_shore(angle)) / 24.0
+	# The bed stays above the sea, or the sea would show in it.
+	_lake.y = maxf(rim - LAKE_BANK, LAKE_DEPTH + 0.6)
+	_pads[pad] = _lake
+	var from := _trail_start(0)
+	for street in lanes():
+		if street[-1].distance_to(_lake) < from.distance_to(_lake):
+			from = street[-1]
+	var way := Vector2(from.x - _lake.x, from.z - _lake.z).angle()
+	var landing := Vector2(_lake.x, _lake.z) + Vector2.from_angle(way) * (lake_shore(way) + 0.9)
+	_lake_landing = Vector3(landing.x, _lake.y + LAKE_BANK, landing.y)
+	_paths.append(_make_path(PackedVector3Array([from]), _lake_landing, 1.5))
 
 
 ## Where a trail leaves the beach at a jetty.

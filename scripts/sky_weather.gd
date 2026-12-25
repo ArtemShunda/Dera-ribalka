@@ -178,6 +178,7 @@ func refresh() -> void:
 	# The sun and moon only glitter on the water while they show through the clouds.
 	var glitter: Color = colors.light * (1.0 - smoothstep(0.25, 0.6, gloom))
 	_water.show_weather(Climate.rain, glitter, strength * lerpf(1.0, 0.0, gloom))
+	get_tree().call_group("lakes", "show_weather", Climate.rain, glitter, strength * lerpf(1.0, 0.0, gloom))
 	Climate.apply_daylight(tint)
 	_show_lamps(colors.lamps + gloom * 0.3)
 
@@ -222,6 +223,8 @@ func _make_rain() -> void:
 	fall.initial_velocity_min = 15.0
 	fall.initial_velocity_max = 19.0
 	fall.particle_flag_align_y = true
+	# Rain stops at the roofs of buildings that can be entered (see IslandScenery).
+	fall.collision_mode = ParticleProcessMaterial.COLLISION_HIDE_ON_CONTACT
 	_rain.process_material = fall
 	_rain.draw_pass_1 = streak
 	_rain.amount = DROPS

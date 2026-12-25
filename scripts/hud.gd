@@ -4,9 +4,11 @@ extends CanvasLayer
 ## It also brings the map along, see SeaMap.
 
 var _title_fade: Tween
+var _speech_fade: Tween
 
 @onready var _prompt: Label = $Prompt
 @onready var _title: Label = $Title
+@onready var _speech: Label = $Speech
 
 
 func _ready() -> void:
@@ -14,6 +16,7 @@ func _ready() -> void:
 	GameInput.ensure()
 	_prompt.modulate.a = 0.0
 	_title.modulate.a = 0.0
+	_speech.modulate.a = 0.0
 	add_child(SeaMap.new())
 
 
@@ -37,6 +40,25 @@ func announce(text: String) -> void:
 	tween.tween_property(_title, "modulate:a", 1.0, 1.0)
 	tween.tween_interval(2.5)
 	tween.tween_property(_title, "modulate:a", 0.0, 1.5)
+
+
+## Shows what somebody says to the player, until it has been read.
+func say(text: String) -> void:
+	_speech.text = text
+	if _speech_fade:
+		_speech_fade.kill()
+	_speech_fade = create_tween()
+	_speech_fade.tween_property(_speech, "modulate:a", 1.0, 0.25)
+	_speech_fade.tween_interval(1.6 + text.length() * 0.055)
+	_speech_fade.tween_property(_speech, "modulate:a", 0.0, 0.5)
+
+
+## The other one is no longer near enough to be heard.
+func hush() -> void:
+	if _speech_fade:
+		_speech_fade.kill()
+	_speech_fade = create_tween()
+	_speech_fade.tween_property(_speech, "modulate:a", 0.0, 0.3)
 
 
 func _fade(label: Label, alpha: float, time: float) -> void:

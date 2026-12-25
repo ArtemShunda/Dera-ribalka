@@ -20,6 +20,12 @@ const LOOKS: Array[Dictionary] = [
 	{ "length": 0.8, "height": 0.22, "back": Color(0.1, 0.17, 0.22), "belly": Color(0.7, 0.76, 0.72), "speed": 2.1, "depth": 5.5 },
 	# Larger loners
 	{ "length": 1.25, "height": 0.4, "back": Color(0.46, 0.34, 0.25), "belly": Color(0.75, 0.6, 0.44), "speed": 1.0, "depth": 6.5 },
+	# Roach, only in lakes
+	{ "length": 0.34, "height": 0.13, "back": Color(0.45, 0.55, 0.5), "belly": Color(0.86, 0.8, 0.66), "speed": 0.6, "depth": 0.7 },
+	# Perch, only in lakes
+	{ "length": 0.52, "height": 0.2, "back": Color(0.4, 0.42, 0.16), "belly": Color(0.86, 0.5, 0.22), "speed": 0.45, "depth": 1.0 },
+	# Carp, only in lakes
+	{ "length": 0.85, "height": 0.32, "back": Color(0.5, 0.34, 0.16), "belly": Color(0.82, 0.62, 0.32), "speed": 0.3, "depth": 1.3 },
 ]
 
 var _size := 1.0
@@ -66,6 +72,18 @@ func add_school(school: SeaChart.School, middle: Vector3, is_land: Callable) -> 
 	var highest := TOP + half.z
 	var depth := clampf(look.depth, highest, lowest)
 
+	_release(school, half, middle, depth, lowest - depth)
+	return true
+
+
+## Adds a school to a lake: "middle" is at the height of its water.
+func add_to_lake(school: SeaChart.School, half: Vector3, middle: Vector3) -> void:
+	_release(school, half, middle, LOOKS[school.kind].depth, 0.0)
+
+
+## "half" is half the size of the school, and "room" how much deeper it can dive.
+func _release(school: SeaChart.School, half: Vector3, middle: Vector3, depth: float, room: float) -> void:
+	var look := LOOKS[school.kind]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = school.luck
 	var many := MultiMesh.new()
@@ -90,8 +108,7 @@ func add_school(school: SeaChart.School, middle: Vector3, is_land: Callable) -> 
 	add_child(node)
 	var pace: float = look.speed / school.radius * (1.0 if school.luck % 2 == 0 else -1.0)
 	node.set_instance_shader_parameter("way", Vector4(school.radius, school.bends.x, school.bends.y, pace))
-	node.set_instance_shader_parameter("start_and_room", Vector2(rng.randf() * TAU, lowest - depth))
-	return true
+	node.set_instance_shader_parameter("start_and_room", Vector2(rng.randf() * TAU, room))
 
 
 func _process(_delta: float) -> void:

@@ -212,7 +212,7 @@ func _step(distance: float) -> void:
 		return
 	_walked = fmod(_walked, step_length)
 	_steps += 1
-	var on_wood := level != null and level.is_on_jetty(global_position)
+	var on_wood := level != null and level.is_on_wood(global_position)
 	var player := _wood_step if on_wood else _soft_step
 	player.pitch_scale = randf_range(0.88, 1.12)
 	player.play()

@@ -13,6 +13,7 @@ const NAMES := {
 	Island.Sight.STONE_CIRCLE: "Standing stones",
 	Island.Sight.WRECK: "Old wreck",
 	Island.Sight.CAMP: "Camp",
+	Island.Sight.LAKE: "Lake",
 }
 
 var _land: SeaChart.Land
@@ -71,6 +72,7 @@ func _draw() -> void:
 				_label(land.island.title, on_paper(land.center) + Vector2(0, land.island.radius * _scale * 0.5))
 	_draw_ground()
 	_draw_trails()
+	_draw_lake(_land)
 	_draw_things()
 	_draw_ornaments()
 	_draw_waves()
@@ -252,11 +254,28 @@ func _draw_things() -> void:
 		if sight[0] != Island.Sight.NONE:
 			var foot := _here(Vector2(sight[1].x, sight[1].z))
 			var large := maxf(size, 1.1)
+			if sight[0] == Island.Sight.LAKE:
+				labels.append([NAMES[sight[0]], foot])
+				continue
+			if sight[0] == Island.Sight.LIGHTHOUSE:
+				var beside := IslandScenery.home_place(Transform3D(Basis(Vector3.UP, IslandScenery.facing(sight[1], sight[2])), Vector3.ZERO), 1.0).origin
+				# Far enough from the tower to see both.
+				var home := foot + Vector2(beside.x, beside.z).normalized() * 17.0 * large
+				things.append([home, 5.0 * size, size, _draw_house.bind(false)])
+				labels.append(["Home", home + Vector2(0, 11.0)])
 			things.append([foot, 9.0 * large, large, _draw_sight.bind(sight[0])])
 			labels.append([NAMES[sight[0]], foot + Vector2(0, 11.0 + 3.0 * large)])
 	var houses := _island.house_places()
 	for i in houses.size():
 		things.append([_here(Vector2(houses[i].x, houses[i].y)), 5.0 * size, size, _draw_house.bind(i == 0)])
+	if _island.shop_index() >= 0:
+		var shop := houses[_island.shop_index()]
+		labels.append(["Fish shop", _here(Vector2(shop.x, shop.y)) + Vector2(0, 9.0)])
+	if _island.shipyard_angle != 0.0:
+		var yard := _island.shipyard_place()
+		var foot := _here(Vector2(yard.x, yard.y))
+		things.append([foot, 9.0 * size, size, _draw_shipyard])
+		labels.append(["Shipyard", foot + Vector2(0, 13.0)])
 	for dock in _island.dock_count():
 		things.append([_here(_island.shed_place(dock)), 5.0 * size, size * 0.85, _draw_house.bind(false)])
 	# On a large island there are fewer than in truth, so that the trails can still be seen.
@@ -264,7 +283,8 @@ func _draw_things() -> void:
 	for i in mini(int(_island.radius * _island.radius * 0.8), 2400):
 		var spot := Vector2.from_angle(_pen.chance() * TAU) * sqrt(_pen.chance()) * _island.radius * 1.2
 		var inland := 1.0 - spot.length() / _island.shore_radius(spot.angle())
-		if inland > _island.beach_width() * 1.4 and _island.is_wooded(spot) and _island.trail_distance(spot) > maxf(2.0, 9.0 / _scale):
+		if inland > _island.beach_width() * 1.4 and _island.is_wooded(spot) and _island.trail_distance(spot) > maxf(2.0, 9.0 / _scale) \
+				and not (_island.has_lake() and _island.lake_shore_distance(spot) < 2.0):
 			add.call(_here(spot), (2.7 if _scale > 2.5 else 4.6) * tree, tree, _draw_tree.bind(_pen.chance() < _island.dead_trees, _island.tree_color))
 	things.sort_custom(func(a: Array, b: Array) -> bool: return a[0].y < b[0].y)
 	for thing in things:

@@ -284,6 +284,8 @@ func _draw_island(land: SeaChart.Land) -> void:
 			way.append(on_paper(land.center + Vector2(spot.x, spot.z)))
 		_pen.dashes(way, 3.0, 3.0, 1.2, Color(MapPen.INK, 0.8))
 
+	_draw_lake(land)
+
 	# What stands on the island, from the back to the front: where, how much room it needs, and how to draw it.
 	var things: Array[Array] = []
 	var add := func(spot: Vector2, room: float, draw: Callable) -> bool:
@@ -294,7 +296,10 @@ func _draw_island(land: SeaChart.Land) -> void:
 		return true
 	var place := func(spot: Vector3) -> Vector2: return on_paper(land.center + Vector2(spot.x, spot.z))
 	for sight in island.sights():
-		if sight[0] != Island.Sight.NONE:
+		if sight[0] == Island.Sight.LAKE:
+			# Nothing may be drawn on the water.
+			things.append([place.call(sight[1]), island.lake_radius * grow, func(_spot: Vector2) -> void: pass])
+		elif sight[0] != Island.Sight.NONE:
 			add.call(place.call(sight[1]), 9.0, _draw_sight.bind(sight[0]))
 	if island.village:
 		var houses := 0
@@ -314,6 +319,30 @@ func _draw_island(land: SeaChart.Land) -> void:
 	things.sort_custom(func(a: Array, b: Array) -> bool: return a[0].y < b[0].y)
 	for thing in things:
 		thing[2].call(thing[0])
+
+
+func _draw_lake(land: SeaChart.Land) -> void:
+	var island := land.island
+	if not island.has_lake():
+		return
+	var middle := Vector2(island.lake_place().x, island.lake_place().z)
+	var shore := PackedVector2Array()
+	for i in 40:
+		var angle := TAU * i / 40.0
+		shore.append(on_paper(land.center + middle + Vector2.from_angle(angle) * island.lake_shore(angle)))
+	_pen.area(shore, MapPen.PAPER)
+	_pen.wash(shore, Color(SEA, 0.75), 1.0)
+	_pen.line(shore, 1.4, MapPen.INK, 0.5, true)
+
+
+## A boat on a slipway.
+func _draw_shipyard(foot: Vector2) -> void:
+	_draw_house(foot + Vector2(-5, -3), false)
+	var hull := PackedVector2Array([foot + Vector2(0, -5), foot + Vector2(12, -5.5), foot + Vector2(9.5, 0), foot + Vector2(2, 0)])
+	_pen.area(hull, MapPen.PAPER.lightened(0.25))
+	_pen.line(hull, 1.3, MapPen.INK, 0.3, true)
+	_pen.line([foot + Vector2(6, -5), foot + Vector2(6, -13)], 1.1, MapPen.INK, 0.2)
+	_pen.line([foot + Vector2(-1, 2), foot + Vector2(14, 2)], 1.1, MapPen.INK, 0.3)
 
 
 ## The highest places, at least "apart" metres from each other: x, z and height.

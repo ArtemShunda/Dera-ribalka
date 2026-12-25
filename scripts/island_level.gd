@@ -16,6 +16,8 @@ var _jetty_length := 0.0
 ## All jetties, each with the transform that leads onto it and its length.
 var _jetties: Array[Array] = []
 var _can_board := false
+## Somebody close enough to talk to.
+var _neighbour: Villager
 var _scenery: IslandScenery
 var _obstacles: SeaObstacles
 
@@ -56,7 +58,10 @@ func _ready() -> void:
 
 	var dock := Voyage.dock if Voyage.island and Voyage.dock < island.dock_count() else 0
 	for i in island.dock_count():
-		_jetties.append([IslandScenery.jetty_transform(island, true, i).affine_inverse(), IslandScenery.jetty_length(island, true, i)])
+		_jetties.append([IslandScenery.jetty_transform(island, true, i).affine_inverse(), IslandScenery.jetty_length(island, true, i),
+				IslandScenery.DECK_WIDTH * Island.DOCK])
+	if island.has_lake():
+		_jetties.append([IslandScenery.lake_pier(island, true).affine_inverse(), IslandScenery.lake_pier_length(true), IslandScenery.PIER_WIDTH])
 	_jetty = IslandScenery.jetty_transform(island, true, dock)
 	_jetty_length = IslandScenery.jetty_length(island, true, dock)
 	_boat.global_transform = IslandScenery.berth(island, true, dock)
@@ -73,17 +78,30 @@ func _ready() -> void:
 func _physics_process(_delta: float) -> void:
 	var away := _explorer.global_position - _boat.global_position
 	var is_close := Vector2(away.x, away.z).length() < boarding_distance
-	if is_close == _can_board:
+	var neighbour: Villager = null
+	for villager in _scenery.villagers:
+		villager.notice(_explorer.global_position)
+		if villager.global_position.distance_to(_explorer.global_position) < Villager.TALKING_DISTANCE:
+			neighbour = villager
+	if is_close == _can_board and neighbour == _neighbour:
 		return
+	if _neighbour and neighbour == null:
+		_hud.hush()
 	_can_board = is_close
-	if _can_board:
+	_neighbour = neighbour
+	if _neighbour:
+		_hud.show_prompt(GameInput.INTERACT, "Talk to the " + _neighbour.title)
+	elif _can_board:
 		_hud.show_prompt(GameInput.INTERACT, "Set sail")
 	else:
 		_hud.hide_prompt()
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _can_board and event.is_action_pressed(GameInput.INTERACT):
+	if _neighbour and event.is_action_pressed(GameInput.INTERACT):
+		get_viewport().set_input_as_handled()
+		_hud.say(_neighbour.next_line())
+	elif _can_board and event.is_action_pressed(GameInput.INTERACT):
 		get_viewport().set_input_as_handled()
 		Voyage.set_sail(self)
 
@@ -107,12 +125,39 @@ func _calm_radius() -> float:
 
 ## Whether the player may be at a point: on land, in shallow water or on the jetty.
 func is_walkable(point: Vector3) -> bool:
-	return is_on_jetty(point) or _terrain.sample(point.x, point.z).x > -wading_depth
+	if is_on_jetty(point):
+		return true
+	var ground := _terrain.sample(point.x, point.z).x
+	if island.has_lake() and island.lake_depth(Vector2(point.x, point.z) / Island.ACROSS) > 0.0:
+		return ground > island.lake_place().y * Island.UP - wading_depth
+	return ground > -wading_depth
+
+
+## Whether steps sound like wood here.
+func is_on_wood(point: Vector3) -> bool:
+	return is_on_jetty(point) or _scenery.is_on_floorboards(point)
+
+
+## Places worth a visit: a name, and where one stands to look at it. For trying things out.
+func landmarks() -> Dictionary:
+	var places := { "The jetty": _jetty * Transform3D(Basis.IDENTITY, Vector3(0, 0.1, _jetty_length - 3.0)) }
+	if _scenery.home != null:
+		places["Home"] = _scenery.home
+	for villager in _scenery.villagers:
+		places["The " + villager.title] = villager.global_transform * Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0.1, -2.9))
+	if island.has_lake():
+		places["The lake"] = IslandScenery.lake_pier(island, true) * Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0.1, 1.0))
+	return places
+
+
+## Takes the player to one of the landmarks.
+func visit(place: Transform3D) -> void:
+	_explorer.place(place.origin, place.basis.get_euler().y)
 
 
 func is_on_jetty(point: Vector3) -> bool:
 	for jetty in _jetties:
 		var spot: Vector3 = jetty[0] * point
-		if absf(spot.x) < IslandScenery.DECK_WIDTH * Island.DOCK * 0.5 and spot.z > 0.0 and spot.z < jetty[1] and spot.y > -0.3:
+		if absf(spot.x) < jetty[2] * 0.5 and spot.z > 0.0 and spot.z < jetty[1] and spot.y > -0.3:
 			return true
 	return false

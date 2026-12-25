@@ -8,6 +8,10 @@ const SEA_PROP_SCALE := 0.42
 const SEA_LANDMARK_SCALE := 0.62
 const JETTY_REACH_AT_SEA := 7.5
 const DECK_WIDTH := 2.4
+## Width of the pier on a lake, in real metres.
+const PIER_WIDTH := 2.2
+## The boat that is for sale on the slipway.
+const FOR_SALE: BoatModel = preload("res://boats/cutter.tres")
 ## Even the largest island gets no more plants than this many usual ones.
 const MOST_PLENTY := 4.5
 
@@ -20,6 +24,12 @@ var _prop_scale := SEA_PROP_SCALE
 var _dock := 1.0
 var _rng := RandomNumberGenerator.new()
 var _body: StaticBody3D
+## The people who live here. Only ashore.
+var villagers: Array[Villager] = []
+## In front of the player's home, looking away from the door. Null if the player does not live here.
+var home: Variant = null
+## Wooden floors to walk on: the transform that leads into each room, and the floor there.
+var _wooden_floors: Array[Array] = []
 ## Outlines of the structures, each with the transform that leads into it.
 var _taken: Array[Array] = []
 ## How much larger the land is than on the first islands, for the number of plants.
@@ -50,6 +60,7 @@ func _init(terrain: IslandTerrain, ashore: bool) -> void:
 		_add_shed(dock)
 		_add_jetty(dock)
 	_add_village()
+	_add_shipyard()
 	_add_stacks()
 	_add_nature()
 
@@ -92,11 +103,12 @@ func _add_shed(dock: int) -> void:
 func _add_sight(kind: Island.Sight, place: Vector3, path: PackedVector3Array) -> void:
 	if kind == Island.Sight.NONE:
 		return
-	# The front faces the trail.
-	var arrival := path[-3] - place
+	if kind == Island.Sight.LAKE:
+		_add_lake()
+		return
 	# The wreck is best seen from its side.
 	var turn := 1.1 if kind == Island.Sight.WRECK else 0.0
-	var at := Transform3D(Basis(Vector3.UP, atan2(arrival.x, arrival.z) + turn), place * Vector3(_across, _up, _across))
+	var at := Transform3D(Basis(Vector3.UP, facing(place, path) + turn), place * Vector3(_across, _up, _across))
 	var size := 1.0 if _ashore else (SEA_LANDMARK_SCALE if kind == Island.Sight.LIGHTHOUSE else SEA_PROP_SCALE)
 	_add_structure(IslandProps.sight.bind(kind), at, size)
 	var glow := IslandProps.light_of(kind)
@@ -104,9 +116,125 @@ func _add_sight(kind: Island.Sight, place: Vector3, path: PackedVector3Array) ->
 		var color := IslandProps.RUNE if kind == Island.Sight.STONE_CIRCLE else IslandProps.LAMP
 		_add_light(at * (Vector3(glow.x, glow.y, glow.z) * size), glow.w * (1.0 if _ashore else 0.6), color)
 	if kind == Island.Sight.LIGHTHOUSE:
+		_add_home(at, size)
 		var beam := LighthouseBeam.new(240.0 if _ashore else 150.0, 0.8 * size)
 		beam.position = at * (IslandProps.LIGHTHOUSE_LAMP * size)
 		add_child(beam)
+
+
+## Where the player's home stands, near the lighthouse, on flat ground.
+static func home_place(lighthouse: Transform3D, size: float) -> Transform3D:
+	return lighthouse * Transform3D(IslandProps.HOME_PLACE.basis.orthonormalized(), IslandProps.HOME_PLACE.origin * size)
+
+
+## Which way a sight is turned: its front faces the trail.
+static func facing(place: Vector3, path: PackedVector3Array) -> float:
+	var arrival := path[-3] - place
+	return atan2(arrival.x, arrival.z)
+
+
+func _add_home(lighthouse: Transform3D, size: float) -> void:
+	var at := home_place(lighthouse, size)
+	at.origin.y = _terrain.surface_height(at.origin.x, at.origin.z)
+	_add_structure(Houses.home, at, size)
+	_add_smoke(at * (Houses.chimney_top(Houses.home_plan()) * size))
+	_add_light(at * (Vector3(0.86, 1.9, 3.4) * size), 7.0 * size, IslandProps.LAMP)
+	home = at * Transform3D(Basis(Vector3.UP, PI), Houses.HOME_DOORSTEP * size)
+
+
+## Boats are built and sold here. The one on the slipway is the first that the player can afford.
+func _add_shipyard() -> void:
+	if _island.shipyard_angle == 0.0:
+		return
+	var place := _island.shipyard_place()
+	var at := _on_ground(Vector2(place.x, place.y), place.z)
+	_add_structure(Houses.shipyard, at, _prop_scale)
+	_add_light(at * (Houses.YARD_LAMP * _prop_scale), 9.0 * (1.0 if _ashore else 0.6), IslandProps.LAMP)
+	var boat := FOR_SALE.mesh
+	var berth := at * Transform3D(Basis.IDENTITY, Houses.SLIP_BOAT * _prop_scale)
+	berth = berth.scaled_local(Vector3.ONE * Island.DOCK * _prop_scale)
+	_show(boat, berth)
+	if _ashore:
+		_collide(boat.create_trimesh_shape(), berth)
+		var spot := at * Houses.BUILDER
+		_add_villager(Villager.builder(), Transform3D(at.basis * Basis(Vector3.UP, PI), spot))
+
+
+func _add_villager(who: Villager, at: Transform3D) -> void:
+	who.transform = at
+	villagers.append(who)
+	add_child(who)
+	_collide_post(at.origin, 0.3, 1.8)
+
+
+## Whether the ground at a point is a wooden floor.
+func is_on_floorboards(point: Vector3) -> bool:
+	for room in _wooden_floors:
+		if (room[1] as AABB).has_point(room[0] * point):
+			return true
+	return false
+
+
+## The lake with its pier, reeds and water lilies.
+func _add_lake() -> void:
+	add_child(Lake.new(_island, _across, _up, _dock))
+	var middle := _island.lake_place()
+	var landing := _island.lake_landing()
+	var ahead := (middle - landing) * Vector3(1, 0, 1)
+	var pier := lake_pier(_island, _ashore)
+	var length := lake_pier_length(_ashore)
+	var width := PIER_WIDTH * _prop_scale
+	_show(IslandProps.jetty(length, width, 3.2 * _up), pier)
+	var deck := BoxShape3D.new()
+	deck.size = Vector3(width, 0.3, length)
+	_collide(deck, pier * Transform3D(Basis.IDENTITY, Vector3(0, -0.15, length * 0.5)))
+	# Nothing grows on the pier, or where one steps onto it.
+	_taken.append([pier.affine_inverse(), AABB(Vector3(-width * 0.5, -1.0, -3.0 * _prop_scale), Vector3(width, 2.0, length))])
+	_add_lantern(pier * Transform3D(Basis.IDENTITY, Vector3(-width * 0.42, 0, length - 0.4 * _prop_scale)))
+	# A bench on the bank, looking over the water.
+	var aside := ahead.normalized().cross(Vector3.UP)
+	var seat := landing + aside * 2.3 - ahead.normalized() * 0.3
+	_add_structure(Houses.bench, _on_ground(Vector2(seat.x, seat.z), atan2(ahead.x, ahead.z)), _prop_scale)
+	var boat := landing - aside * 2.6 - ahead.normalized() * 0.2
+	_add_structure(IslandProps.rowboat, _on_ground(Vector2(boat.x, boat.z), atan2(ahead.x, ahead.z) + 0.5), _prop_scale)
+
+	var reeds: Array[Mesh] = [_model(IslandProps.reeds, _island.grass_color, 0), _model(IslandProps.reeds, _island.grass_color, 1)]
+	var lilies: Array[Mesh] = [IslandProps.water_lilies(0), IslandProps.water_lilies(1)]
+	var reed_places: Array[Array] = [[], []]
+	var lily_places: Array[Array] = [[], []]
+	var way_in := Vector2(-ahead.x, -ahead.z).angle()
+	for i in 150:
+		var angle := _rng.randf() * TAU
+		var is_open := absf(angle_difference(angle, way_in)) < 0.62
+		# They grow in stretches, with open water in between.
+		var out := Vector2.from_angle(angle)
+		if is_open or sin(angle * 5.0 + _island.shape_seed) + 0.5 * sin(angle * 11.0) < -0.1:
+			continue
+		var is_lily := i % 4 == 0
+		var off := _rng.randf_range(-2.6, -1.3) if is_lily else _rng.randf_range(-0.85, 0.25)
+		var spot := out * (_island.lake_shore(angle) + off)
+		var place := Vector3((middle.x + spot.x) * _across, middle.y * _up, (middle.z + spot.y) * _across)
+		if not is_lily:
+			place.y = _terrain.surface_height(place.x, place.z)
+		var size := _rng.randf_range(0.8, 1.25) * _prop_scale
+		(lily_places if is_lily else reed_places)[i / 4 % 2].append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU), place).scaled_local(Vector3.ONE * size))
+	for i in 2:
+		_show_many(reeds[i], reed_places[i])
+		_show_many(lilies[i], lily_places[i])
+
+
+## The inner end of the pier on the lake, looking over the water along +Z.
+static func lake_pier(island: Island, ashore: bool) -> Transform3D:
+	var across := Island.ACROSS if ashore else 1.0
+	var up := Island.UP if ashore else 1.0
+	var landing := island.lake_landing()
+	var ahead := ((island.lake_place() - landing) * Vector3(1, 0, 1)).normalized()
+	var spot := landing - ahead * 0.35
+	return Transform3D(Basis(Vector3.UP.cross(ahead), Vector3.UP, ahead), Vector3(spot.x * across, (landing.y + 0.06) * up, spot.z * across))
+
+
+static func lake_pier_length(ashore: bool) -> float:
+	return (Island.LAKE_PIER + 1.2) * (Island.ACROSS if ashore else 1.0)
 
 
 func _add_jetty(dock: int) -> void:
@@ -142,9 +270,12 @@ func _add_village() -> void:
 		return
 	for i in houses.size():
 		var at := _on_ground(Vector2(houses[i].x, houses[i].y), houses[i].z)
-		_add_structure(IslandProps.hall if i == 0 else IslandProps.village_house.bind(i), at, _prop_scale)
+		if i == _island.shop_index():
+			_add_fish_shop(at)
+			continue
+		_add_structure(Houses.hall if i == 0 else Houses.village_house.bind(i), at, _prop_scale)
 		if i % 3 == 1:
-			_add_smoke(at * (IslandProps.village_chimney(i) * _prop_scale))
+			_add_smoke(at * (Houses.chimney_top(Houses.village_plan(i)) * _prop_scale))
 
 	# Smaller things go around the square and on the beach, wherever the trails leave room.
 	var out := _island.dock_direction()
@@ -182,6 +313,21 @@ func _add_village() -> void:
 	_add_structure(IslandProps.drying_rack, _on_ground(beach + across * 6.6 - out * 0.7, toward_sea + 0.3), _prop_scale)
 	_add_structure(IslandProps.rowboat, _on_ground(beach + across * 5.4 + out * 1.7, toward_sea + 0.35), _prop_scale)
 	_add_structure(IslandProps.rowboat, _on_ground(beach - across * 6.4 + out * 1.0, toward_sea - 0.4), _prop_scale)
+
+
+func _add_fish_shop(at: Transform3D) -> void:
+	_add_structure(Houses.fish_shop, at, _prop_scale)
+	_add_light(at * (Houses.SHOP_LAMP * _prop_scale), 7.5 * (1.0 if _ashore else 0.6), IslandProps.LAMP)
+	if not _ashore:
+		return
+	_add_villager(Villager.fishmonger(), at * Transform3D(Basis(Vector3.UP, PI), Houses.SHOPKEEPER))
+	var room := Houses.SHOP
+	_wooden_floors.append([at.affine_inverse(), AABB(Vector3(-room.x * 0.5, 0.0, -room.z * 0.5), room)])
+	# It must not rain into the room.
+	var roof := GPUParticlesCollisionBox3D.new()
+	roof.size = room + Vector3(0.6, 0.4, 0.6)
+	roof.transform = at * Transform3D(Basis.IDENTITY, Vector3(0, Houses.FLOOR + room.y * 0.5, 0))
+	add_child(roof)
 
 
 ## A transform on the ground at a sea-size position, with its front turned to a direction.
@@ -336,17 +482,21 @@ func _scatter(meshes: Array[Mesh], amount: int, sizes: Vector2, allowed: Callabl
 		elif solid > 0.0:
 			_collide_post(at.origin, solid * size, 4.0)
 	for i in meshes.size():
-		if places[i].is_empty():
-			continue
-		var crowd := MultiMesh.new()
-		crowd.transform_format = MultiMesh.TRANSFORM_3D
-		crowd.mesh = meshes[i]
-		crowd.instance_count = places[i].size()
-		for j in places[i].size():
-			crowd.set_instance_transform(j, places[i][j])
-		var node := MultiMeshInstance3D.new()
-		node.multimesh = crowd
-		add_child(node)
+		_show_many(meshes[i], places[i])
+
+
+func _show_many(mesh: Mesh, places: Array) -> void:
+	if places.is_empty():
+		return
+	var crowd := MultiMesh.new()
+	crowd.transform_format = MultiMesh.TRANSFORM_3D
+	crowd.mesh = mesh
+	crowd.instance_count = places.size()
+	for i in places.size():
+		crowd.set_instance_transform(i, places[i])
+	var node := MultiMeshInstance3D.new()
+	node.multimesh = crowd
+	add_child(node)
 
 
 func _is_taken(x: float, z: float, margin := 0.8) -> bool:
@@ -381,6 +531,8 @@ func _is_beach(x: float, z: float, height: float) -> bool:
 
 ## Boulders gather along the shore, a few lie further up.
 func _is_rocky(x: float, z: float, height: float) -> bool:
+	if _island.has_lake() and _island.lake_shore_distance(Vector2(x, z) / _across) < 0.8:
+		return false
 	var in_cove := _island.wildness(Vector2(x, z).angle()) < 0.4
 	return not (in_cove and height < 1.2) and (height < 1.0 or _rng.randf() < 0.25) \
 			and _terrain.flatness(x, z) > (0.77 if _ashore else 0.56)
