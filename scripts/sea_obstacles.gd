@@ -12,6 +12,8 @@ extends Node3D
 @export var logs := 16
 ## Rows of net floats off the village.
 @export var nets := 3
+## Schools of fish, besides the one near every harbour.
+@export var fish_schools := 44
 ## Shoals lie within this distance of the start.
 @export var spread := 480.0
 ## Open water around the place where the game starts.
@@ -106,6 +108,7 @@ func _plan(islands: Array[Node]) -> SeaChart:
 	chart.plan_harbours()
 	chart.plan_logs(logs)
 	chart.plan_nets(nets)
+	chart.plan_fish(fish_schools)
 	return chart
 
 
@@ -148,6 +151,7 @@ func _raise_seabed() -> void:
 	if sea == null:
 		return
 	_build_seabed(sea)
+	_add_fish(sea)
 	if _seen_from:
 		sea.level_seabed()
 		return
@@ -177,6 +181,19 @@ func _build_seabed(sea: Sea) -> void:
 	seabed.build()
 	add_child(seabed)
 	sea.seabed = seabed
+
+
+func _add_fish(sea: Sea) -> void:
+	var fish := FishSchools.new(sea, _size)
+	add_child(fish)
+	for school in _chart.schools:
+		if _is_in_sight(school.spot):
+			fish.add_school(school, _place(school.spot), _is_ashore)
+
+
+## Whether a point is on the enlarged island, whose coast bends differently than on the chart.
+func _is_ashore(point: Vector2) -> bool:
+	return _seen_from != null and point.length() < _seen_from.shore_radius(point.angle()) * Island.ACROSS + 3.0
 
 
 ## Whether a point (only x and z are used) is on a rock or wreck.

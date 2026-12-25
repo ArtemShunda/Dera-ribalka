@@ -114,7 +114,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(_delta: float) -> void:
-	_material.set_shader_parameter("wave_time", _drawn_time())
+	_material.set_shader_parameter("wave_time", get_drawn_time())
 
 	# Keep the sea centred on the camera so it never ends.
 	var camera := get_viewport().get_camera_3d()
@@ -139,7 +139,7 @@ func get_height(point: Vector3) -> float:
 
 ## Same as get_height, but for the moment currently on screen. Use this for visuals in _process.
 func get_drawn_height(point: Vector3) -> float:
-	return _height_at(point, _drawn_time())
+	return _height_at(point, get_drawn_time())
 
 
 ## Whether something solid stands out of the water here: an island, a rock or a wreck.
@@ -265,8 +265,8 @@ func _depth_image() -> Image:
 	return Image.create_from_data(MAP_PIXELS, MAP_PIXELS, false, Image.FORMAT_RF, _depths.to_byte_array())
 
 
-## Physics interpolation shows the world slightly in the past; the water has to match it.
-func _drawn_time() -> float:
+## The clock of the waves on screen. Physics interpolation shows the world slightly in the past; the water has to match it.
+func get_drawn_time() -> float:
 	return _time - (1.0 - Engine.get_physics_interpolation_fraction()) / Engine.physics_ticks_per_second
 
 

@@ -27,6 +27,16 @@ class Wreck:
 	var spot: Vector2
 	var stern: Vector2
 
+## Fish that swim their rounds together. FishSchools tells what the kinds look like.
+class School:
+	## The middle of the round, its radius, and two angles that give it its shape.
+	var spot: Vector2
+	var radius: float
+	var bends: Vector2
+	var kind: int
+	var count: int
+	var luck: int
+
 ## The seed that all of this came from.
 var layout_seed := 0
 var routes: Array[PackedVector2Array] = []
@@ -41,6 +51,7 @@ var red_buoys := PackedVector2Array()
 var green_buoys := PackedVector2Array()
 var logs := PackedVector2Array()
 var net_floats := PackedVector2Array()
+var schools: Array[School] = []
 
 var _islands: Array[Land] = []
 var _start: Vector2
@@ -158,6 +169,53 @@ func plan_nets(count: int) -> void:
 						return _is_free(place, 6.0) and _distance_to_route(place) > 9.0 and _distance_to_shore(place) > 5.0):
 					net_floats.append_array(row)
 					break
+
+
+## Fish gather along shores and around reefs, and cross the routes, where boats meet them. One
+## school lives near every harbour, to be seen from the jetty.
+func plan_fish(count: int) -> void:
+	for i in _islands.size() + count:
+		var is_home := i < _islands.size()
+		var school := School.new()
+		school.luck = _rng.randi()
+		# Mostly large schools; now and then a few larger fish.
+		if not is_home and i % 5 == 0:
+			school.kind = 2
+			school.count = _rng.randi_range(5, 9)
+		else:
+			school.kind = 0 if is_home else i % 2
+			school.count = _rng.randi_range(300, 520) if school.kind == 0 else _rng.randi_range(200, 340)
+		for attempt in 80:
+			school.radius = _rng.randf_range(9.0, 14.0) if is_home else _rng.randf_range(11.0, 22.0)
+			school.bends = Vector2(_rng.randf(), _rng.randf()) * TAU
+			if is_home or (i % 4 == 0 and not _islands.is_empty()):
+				var land := _islands[i % _islands.size()]
+				var angle := _way_out(land).angle() + _rng.randf_range(0.15, 0.4) * (1.0 if _rng.randf() < 0.5 else -1.0) \
+						if is_home else _rng.randf() * TAU
+				school.spot = land.center + Vector2.from_angle(angle) \
+						* (land.island.shore_radius(angle) + school.radius * 1.15 + _rng.randf_range(14.0, 18.0 if is_home else 30.0))
+			elif i % 4 == 1 and not rocks.is_empty():
+				var reef := rocks[_rng.randi() % rocks.size()]
+				school.spot = reef.spot + Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(0.0, reef.room + 30.0)
+			elif not routes.is_empty():
+				var route := routes[_rng.randi() % routes.size()]
+				var leg := _rng.randi() % (route.size() - 1)
+				school.spot = route[leg].lerp(route[leg + 1], _rng.randf()) \
+						+ Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(0.0, 40.0)
+			if _has_room(school):
+				schools.append(school)
+				break
+
+
+func _has_room(school: School) -> bool:
+	for other in schools:
+		if other.spot.distance_to(school.spot) < other.radius + school.radius + 12.0:
+			return false
+	for i in 24:
+		var spot := school.spot + FishSchools.way_at(school, TAU * i / 24.0)
+		if _distance_to_shore(spot) < 11.0 or not _is_free(spot, 5.0):
+			return false
+	return true
 
 
 func _plan_routes() -> void:
