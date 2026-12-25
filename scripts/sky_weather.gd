@@ -30,8 +30,8 @@ const DROPS := 1100
 ## The colours of the day. "light" is the sun or moon, "tint" is how bright the water is, and
 ## "lamps" is how strongly lamps shine. "murk" is how thick the dark fog of the night is.
 const NIGHT := {
-	top = Color(0.012, 0.024, 0.052), middle = Color(0.018, 0.035, 0.062), horizon = Color(0.022, 0.04, 0.062), below = Color(0.01, 0.018, 0.03),
-	light = Color(0.62, 0.74, 1.0), energy = 0.16, tint = Color(0.075, 0.105, 0.155), glow_color = Color(0.4, 0.52, 0.7), glow = 0.16,
+	top = Color(0.012, 0.024, 0.05), middle = Color(0.01, 0.02, 0.036), horizon = Color(0.007, 0.013, 0.021), below = Color(0.004, 0.008, 0.013),
+	light = Color(0.62, 0.74, 1.0), energy = 0.16, tint = Color(0.05, 0.072, 0.105), glow_color = Color(0.4, 0.52, 0.7), glow = 0.16,
 	cloud_light = Color(0.07, 0.1, 0.15), cloud_body = Color(0.036, 0.055, 0.09), cloud_shade = Color(0.024, 0.04, 0.066), stars = 1.0, lamps = 1.5,
 	murk = 1.0,
 }
@@ -56,11 +56,10 @@ const DAY := {
 const HOURS: Array = [[0.0, NIGHT], [4.5, NIGHT], [5.8, TWILIGHT], [7.0, GOLDEN], [10.0, DAY], [16.0, DAY],
 		[18.8, GOLDEN], [20.2, TWILIGHT], [21.5, NIGHT], [24.0, NIGHT]]
 
-## How much of the view is left in the thickest night fog, and how much of it lamps shine through.
-const NIGHT_VIEW := 0.18
+## How much of the day's view lamps shine through at night. For all else see Boat.night_view().
 const NIGHT_LAMP_VIEW := 0.75
-## Metres that can always be seen, or mist at night would hide the player's own boat.
-const SHORTEST_VIEW := 45.0
+## The camera's usual distance to the boat.
+const CAMERA_DISTANCE := 12.0
 
 static var _has_started := false
 
@@ -165,12 +164,13 @@ func refresh() -> void:
 		_haze_end = world.fog_depth_end
 	world.fog_light_color = (colors.horizon * 0.977).lerp(storm * 1.05, gloom)
 	world.ambient_light_energy = lerpf(1.0, 0.75, gloom)
-	world.fog_depth_begin = _haze_begin * lerpf(1.0, 0.2, Climate.haze) * lerpf(1.0, 0.5, colors.murk)
+	var night := _night_view()
+	world.fog_depth_begin = lerpf(_haze_begin * lerpf(1.0, 0.2, Climate.haze), night.x, colors.murk)
 	var view := _haze_end * lerpf(1.0, 0.33, Climate.haze)
-	world.fog_depth_end = maxf(view * lerpf(1.0, NIGHT_VIEW, colors.murk), SHORTEST_VIEW)
+	world.fog_depth_end = lerpf(view, night.y, colors.murk)
 	_glow.set_shader_parameter("fog_color", world.fog_light_color)
 	_glow.set_shader_parameter("fog_begin", world.fog_depth_begin)
-	_glow.set_shader_parameter("fog_end", maxf(view * lerpf(1.0, NIGHT_LAMP_VIEW, colors.murk), SHORTEST_VIEW))
+	_glow.set_shader_parameter("fog_end", maxf(view * lerpf(1.0, NIGHT_LAMP_VIEW, colors.murk), world.fog_depth_end))
 	_glow.set_shader_parameter("fog_curve", world.fog_depth_curve)
 
 	_water.swell = Climate.swell
@@ -180,6 +180,17 @@ func refresh() -> void:
 	_water.show_weather(Climate.rain, glitter, strength * lerpf(1.0, 0.0, gloom))
 	Climate.apply_daylight(tint)
 	_show_lamps(colors.lamps + gloom * 0.3)
+
+
+## Where the night's darkness begins and where it is complete, in metres from the camera.
+func _night_view() -> Vector2:
+	var boat := get_tree().get_first_node_in_group("boat") as Boat
+	var view := boat.night_view() if boat else Boat.NIGHT_VIEW.y
+	# Bad weather takes some of it, but never leaves less than the weakest lamp shows.
+	view = maxf(view * lerpf(1.0, 0.75, Climate.haze), Boat.NIGHT_VIEW.x)
+	# At sea the camera hangs behind the boat, and the view counts from the boat.
+	var start := 0.0 if _water.is_ashore else CAMERA_DISTANCE
+	return Vector2(start, start + view)
 
 
 func _show_lamps(strength: float) -> void:

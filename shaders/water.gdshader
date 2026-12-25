@@ -68,6 +68,8 @@ uniform vec3 level_depths = vec3(15.0, 40.0, 80.0);
 varying vec3 world_pos;
 varying vec3 wave_normal;
 varying float glint_noise;
+// The surface with its ripples, for lamps to be mirrored in.
+varying vec3 ripple_normal;
 // 1 on the tops of storm waves.
 varying float crest;
 // Light and dark sides of storm waves: below 0 is dark. 0 in fair weather.
@@ -180,6 +182,10 @@ void fragment() {
 
 	glint_noise = texture(surface_noise, uv * vec2(0.09, 0.09) + drift * 3.0).r;
 	NORMAL = normalize((VIEW_MATRIX * vec4(normalize(wave_normal), 0.0)).xyz);
+	vec2 ripple_uv = uv * 0.11 + drift * 6.0;
+	float ripple = texture(surface_noise, ripple_uv).r;
+	vec2 ripple_slope = vec2(texture(surface_noise, ripple_uv + vec2(0.012, 0.0)).r, texture(surface_noise, ripple_uv + vec2(0.0, 0.012)).r) - ripple;
+	ripple_normal = normalize((VIEW_MATRIX * vec4(normalize(wave_normal + vec3(ripple_slope.x, 0.0, ripple_slope.y) * 2.5), 0.0)).xyz);
 	ALBEDO = color;
 	// Mostly self-coloured, so the sky and sun can't add realistic reflections.
 	EMISSION = color * 0.7 * daylight;
@@ -196,8 +202,12 @@ void light() {
 		float glint_edge = mix(1.012, 0.955, smoothstep(0.42, 0.85, glint_noise - (1.0 - glint_amount) * 0.3));
 		SPECULAR_LIGHT += glint_color * smoothstep(glint_edge - 0.001, glint_edge + 0.001, shine) * lit * 0.8;
 	} else {
-		// Lamps make a soft-stepped pool of light.
-		float pool = smoothstep(0.08, 0.12, ATTENUATION) * 0.5 + smoothstep(0.28, 0.32, ATTENUATION) * 0.5;
-		DIFFUSE_LIGHT += LIGHT_COLOR / PI * pool * 0.5;
+		// Lamps fade softly with distance. Most of their light is mirrored by the ripples as a warm
+		// shimmer towards the eye, and only a little sinks into the water.
+		float facing = max(dot(ripple_normal, LIGHT), 0.0);
+		vec3 lamp = LIGHT_COLOR / PI * ATTENUATION;
+		float mirrored = pow(max(dot(ripple_normal, normalize(LIGHT + VIEW)), 0.0), 40.0);
+		DIFFUSE_LIGHT += lamp * (0.15 + 0.85 * facing) * 0.6;
+		SPECULAR_LIGHT += lamp * (facing * 0.05 + mirrored * 0.45);
 	}
 }

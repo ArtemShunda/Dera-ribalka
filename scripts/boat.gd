@@ -10,6 +10,11 @@ signal crashed(strength: float, point: Vector3, blow: Vector3, is_solid: bool)
 const SOFT_TOUCH := 1.1
 const HARDEST_CRASH := 9.0
 
+## How far one sees at night, in metres from the boat, with the weakest and the strongest lamp of the fleet.
+const NIGHT_VIEW := Vector2(20.0, 60.0)
+## How far those two lamps reach.
+const LAMP_REACH := Vector2(4.0, 25.0)
+
 ## Which boat of the fleet this is.
 @export var model: BoatModel
 @export var reverse_speed := 3.0
@@ -82,6 +87,12 @@ func light_level() -> int:
 func set_light_level(level: int) -> void:
 	Voyage.light_levels[model.title] = level
 	_fit_lamp()
+
+
+## Beyond this everything is black at night. A better lamp shows more of the sea.
+func night_view() -> float:
+	var reach_now := clampf(model.light_reach[light_level()], LAMP_REACH.x, LAMP_REACH.y)
+	return remap(reach_now, LAMP_REACH.x, LAMP_REACH.y, NIGHT_VIEW.x, NIGHT_VIEW.y) * size
 
 
 func _fit_lamp() -> void:
