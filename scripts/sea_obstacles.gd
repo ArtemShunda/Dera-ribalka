@@ -6,7 +6,7 @@ extends Node3D
 @export var layout_seed := 7
 @export var rock_fields := 34
 @export var wrecks := 3
-@export var drifters := 46
+@export var drifters := 24
 ## Everything lies within this distance of the world's centre.
 @export var spread := 520.0
 ## This share of everything lies nearer, so that there is something to see from the start.
@@ -199,17 +199,8 @@ func _add_drifter(spot: Vector2, index: int) -> void:
 	var made := BoatBuilder.new(layout_seed * 10 + index)
 	var thing := FloatingThing.new()
 	var shape: Shape3D
-	match index % 4:
+	match index % 2:
 		0:
-			made.base = Transform3D(Basis.from_euler(Vector3(PI * 0.5, 0, 0.0)), Vector3(0, -0.05, -0.34))
-			made.barrel(Vector3.ZERO, 1.25, [BoatBuilder.WOOD, Color(0.62, 0.24, 0.16), Color(0.24, 0.38, 0.42)][_rng.randi() % 3])
-			shape = _pillar(0.42)
-			thing.weight = 0.12
-		1:
-			made.crate(Transform3D(Basis.from_euler(Vector3(0.1, 0.3, 0.07)), Vector3(0, -0.32, 0)), Vector3(0.85, 0.6, 0.7))
-			shape = _pillar(0.5)
-			thing.weight = 0.16
-		2:
 			# A drifting log with the stump of a branch.
 			made.base = Transform3D(Basis.IDENTITY, Vector3(0, -0.07, 0))
 			made.beam(Vector3(-0.03, 0.02, -1.6), Vector3(0.05, 0.04, 1.5), 0.25, OLD_WOOD * 0.85, 0.19, 7)
@@ -221,7 +212,7 @@ func _add_drifter(spot: Vector2, index: int) -> void:
 			thing.weight = 0.38
 			thing.reach = 1.2
 			thing.size = 1.5
-		3:
+		1:
 			# A lost net float with a tangle of rope.
 			made.buoy(Vector3(0, -0.2, 0), [BoatBuilder.FLOAT, BoatBuilder.RED, Color(0.8, 0.62, 0.24)][_rng.randi() % 3], 2.1)
 			shape = _pillar(0.32)
