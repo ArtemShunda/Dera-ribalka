@@ -8,15 +8,21 @@ enum Work { MIND_THE_SHOP, HAMMER }
 const TALKING_DISTANCE := 4.0
 ## They look at the player from this far away.
 const NOTICING_DISTANCE := 7.0
+## Where the right hand rests on the counter of the fish shop, seen from its keeper.
+const COUNTER := Vector3(0.27, 1.07, -0.56)
 
 ## What the player calls them, after "the".
 var title := ""
 var _lines: Array[String] = []
 var _work := Work.MIND_THE_SHOP
-var _body := PlayerBody.new()
+## A PlayerBody, or a FolkBody for the new people.
+var _body: Node3D = PlayerBody.new()
 var _hammer: MeshInstance3D
 var _next_line := 0
 var _time := randf() * 20.0
+## Seconds since they last began to say something, and since the player came in sight.
+var _since_word := INF
+var _since_sight := INF
 ## 1 while the player is near.
 var _attention := 0.0
 var _is_noticing := false
@@ -34,7 +40,7 @@ static func fishmonger() -> Villager:
 		"New to fishing? Try the lake first. The perch there forgive a clumsy hand.",
 		"Bring me your catch one day, and I'll give you a fair price for it.",
 	]
-	who._dress({ "skin": 1, "hair": 1, "hair_color": 6, "beard": 4, "hat": 4, "hat_color": 4, "top": 1, "top_color": 4, "trousers": 7, "boots": 10 })
+	who._become(Folk.old_fisherman())
 	return who
 
 
@@ -70,39 +76,94 @@ func can_talk() -> bool:
 func next_line() -> String:
 	var line := _lines[_next_line]
 	_next_line = (_next_line + 1) % _lines.size()
+	_since_word = 0.0
 	return line
 
 
 ## Tells them where the player is.
 func notice(player: Vector3) -> void:
 	var way := to_local(player)
+	var was_noticing := _is_noticing
 	_is_noticing = way.length() < NOTICING_DISTANCE
+	if _is_noticing and not was_noticing:
+		_since_sight = 0.0
 	if _is_noticing:
 		_toward = atan2(-way.x, -way.z)
 
 
 func _process(delta: float) -> void:
 	_time += delta
+	_since_word += delta
+	_since_sight += delta
 	_attention = move_toward(_attention, 1.0 if _is_noticing else 0.0, delta * 1.6)
 	var attention := smoothstep(0.0, 1.0, _attention)
 	var pose := BodyPose.stand(_time)
 	match _work:
 		Work.MIND_THE_SHOP:
-			# Hands on the counter, a little bent with age.
-			pose.spine.x -= 0.12
-			if fmod(_time, 17.0) > 12.0:
-				pose = BodyPose.mix(pose, BodyPose.gesture(3, _time), smoothstep(12.0, 12.6, fmod(_time, 17.0)) * (1.0 - smoothstep(16.2, 17.0, fmod(_time, 17.0))))
+			pose = _behind_the_counter(attention)
 		Work.HAMMER:
 			pose = BodyPose.mix(_hammering(), pose, attention)
 	# The head turns first, and the rest of the body follows a little.
 	var turn := clampf(_toward, -1.9, 1.9) * attention
 	pose.head.y = lerpf(pose.head.y, turn * 0.45, attention)
+	if _body is FolkBody:
+		_body.gaze = _glance(turn - pose.head.y - turn * 0.55, attention)
 	pose.spine.y += turn * 0.3
 	_body.rotation.y = turn * 0.25
 	_body.apply(pose)
 	if _hammer:
 		_hammer.position = _body.palm(1)
 		_hammer.rotation.x = -0.5 + (_swing() * 1.1) * (1.0 - attention) - 0.6 * attention
+
+
+## An old man at work: he leans on the counter, strokes his beard, waves when somebody comes in
+## and talks with one hand.
+func _behind_the_counter(attention: float) -> BodyPose:
+	var pose := BodyPose.stand(_time)
+	var breath := sin(_time * 1.5)
+	pose.hips = Vector3(sin(_time * 0.35) * 0.02, BodyPose.HIP_HEIGHT - 0.025 + breath * 0.003, -0.05)
+	pose.spine = Vector3(-0.2 + breath * 0.012 + attention * 0.05, 0, -sin(_time * 0.35) * 0.03)
+	pose.head = Vector3(-0.1 * (1.0 - attention) + breath * 0.008, sin(_time * 0.23) * 0.25 * (1.0 - attention), 0)
+	pose.feet = [Vector3(-0.13, 0, 0.03), Vector3(0.14, 0, -0.07)]
+	for i in 2:
+		pose.lean_on(i, COUNTER * Vector3(i * 2 - 1, 1, 1))
+	# Deep in thought, while nobody is there.
+	var thought := fmod(_time, 16.0)
+	var musing := smoothstep(7.0, 8.0, thought) * (1.0 - smoothstep(13.0, 14.0, thought)) * (1.0 - attention)
+	if musing > 0.0:
+		var part := fposmod(_time * 0.45, 1.0)
+		var stroke := smoothstep(0.0, 0.65, part) * (1.0 - smoothstep(0.65, 1.0, part))
+		_raise_hand(pose, musing, Vector3(0.035, 1.4 - 0.1 * stroke, -0.34), Vector3(-0.75, 0.65, 0.1), Vector3(-0.1, 0.35, 0.9), 0.5)
+		pose.elbows[1] = musing
+		pose.head += Vector3(-0.08, 0.12, 0.05) * musing
+	# A short wave for whoever comes in.
+	var wave := smoothstep(0.4, 1.0, _since_sight) * (1.0 - smoothstep(2.3, 3.0, _since_sight))
+	if wave > 0.0:
+		var swing := sin(_since_sight * 9.0)
+		_raise_hand(pose, wave, Vector3(0.36 + swing * 0.03, 1.55, -0.22), Vector3(0.12 + swing * 0.28, 1, 0), Vector3(-1, 0.1, 0), 0.05)
+		pose.head.z -= 0.07 * wave
+	# An open hand while he talks, and a nod.
+	var talk := smoothstep(0.0, 0.4, _since_word) * (1.0 - smoothstep(3.2, 4.0, _since_word))
+	if talk > 0.0:
+		var beat := sin(_since_word * 4.2)
+		_raise_hand(pose, talk, Vector3(0.27, 1.24 + beat * 0.035, -0.42), Vector3(0.1, 0.25, -1), Vector3(0.75, 0.6, 0), 0.2)
+		pose.head += Vector3(sin(_since_word * 5.0) * 0.05, 0, sin(_since_word * 2.1) * 0.04) * talk
+	return pose
+
+
+func _raise_hand(pose: BodyPose, amount: float, spot: Vector3, fingers: Vector3, thumb: Vector3, curl: float) -> void:
+	# In an arc over the edge of the counter, not through it.
+	pose.hands[1] = pose.hands[1].lerp(spot, amount) + Vector3(0, 0.06, 0.05) * sin(amount * PI)
+	pose.fingers[1] = pose.fingers[1].lerp(fingers.normalized(), amount)
+	pose.thumbs[1] = pose.thumbs[1].slerp(thumb.normalized(), amount)
+	pose.curl[1] = lerpf(pose.curl[1], curl, amount)
+
+
+## The eyes are faster than the head, and rest on the player. Alone, they wander.
+func _glance(away: float, attention: float) -> Vector2:
+	var step := floorf(_time / 1.7)
+	var idle := Vector2(sin(step * 12.9) * 0.45, sin(step * 7.3) * 0.12 - 0.1)
+	return idle.lerp(Vector2(away, 0.0), attention)
 
 
 ## From 0 when the hammer is down to 1 when it is up. Three blows, then a rest.
@@ -121,6 +182,13 @@ func _hammering() -> BodyPose:
 	pose.hands[0] = Vector3(-0.24, 0.98, -0.48)
 	pose.hands[1] = Vector3(0.2, 1.02 + up * 0.36, -0.42 + up * 0.08)
 	return pose
+
+
+func _become(body: Node3D) -> void:
+	_body.free()
+	_body = body
+	_body.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	add_child(_body)
 
 
 func _dress(choices: Dictionary) -> void:

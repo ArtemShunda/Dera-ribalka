@@ -23,10 +23,8 @@ func _initialize() -> void:
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 20.0
 	world.add_child(sun)
-	var mesh := Folk.old_fisherman()
 	for i in 4:
-		var who := MeshInstance3D.new()
-		who.mesh = mesh
+		var who := Folk.old_fisherman()
 		who.position.x = (i - 1.5) * 1.0
 		who.rotation.y = PI + [0.0, -0.6, -PI / 2, PI][i]
 		world.add_child(who)

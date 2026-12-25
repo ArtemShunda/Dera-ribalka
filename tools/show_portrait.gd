@@ -28,8 +28,7 @@ func _initialize() -> void:
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 20.0
 	world.add_child(sun)
-	var who := MeshInstance3D.new()
-	who.mesh = Folk.old_fisherman()
+	var who := Folk.old_fisherman()
 	who.rotation.y = PI - 0.15
 	world.add_child(who)
 	var camera := Camera3D.new()

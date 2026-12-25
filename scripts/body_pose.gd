@@ -15,6 +15,15 @@ var hands: Array[Vector3] = [Vector3(-0.27, 0.8, -0.06), Vector3(0.27, 0.8, -0.0
 var feet: Array[Vector3] = [Vector3(-0.12, 0, 0), Vector3(0.12, 0, 0.02)]
 ## How far the toes point up.
 var toes: Array[float] = [0.0, 0.0]
+# The rest is only for a FolkBody, which has wrists and fingers.
+var pelvis := Vector3.ZERO
+## How far every joint of the fingers bends, in radians: 0 is a flat hand, 1.2 a fist.
+var curl: Array[float] = [0.3, 0.3]
+## Where the thumbs and fingers point. Zero leaves it to the arm; shorter than 1 does so partly.
+var thumbs: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+var fingers: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+## 1 holds an elbow out to the side.
+var elbows: Array[float] = [0.0, 0.0]
 
 
 static func mix(a: BodyPose, b: BodyPose, amount: float) -> BodyPose:
@@ -22,10 +31,17 @@ static func mix(a: BodyPose, b: BodyPose, amount: float) -> BodyPose:
 	pose.hips = a.hips.lerp(b.hips, amount)
 	pose.spine = a.spine.lerp(b.spine, amount)
 	pose.head = a.head.lerp(b.head, amount)
+	pose.pelvis = a.pelvis.lerp(b.pelvis, amount)
 	for i in 2:
 		pose.hands[i] = a.hands[i].lerp(b.hands[i], amount)
 		pose.feet[i] = a.feet[i].lerp(b.feet[i], amount)
 		pose.toes[i] = lerpf(a.toes[i], b.toes[i], amount)
+		pose.curl[i] = lerpf(a.curl[i], b.curl[i], amount)
+		pose.elbows[i] = lerpf(a.elbows[i], b.elbows[i], amount)
+		pose.thumbs[i] = a.thumbs[i].lerp(b.thumbs[i], amount)
+		# A hand that points nowhere in particular takes the direction of the other pose.
+		var free_a := a.fingers[i].is_zero_approx()
+		pose.fingers[i] = b.fingers[i] if free_a else a.fingers[i] if b.fingers[i].is_zero_approx() else a.fingers[i].lerp(b.fingers[i], amount)
 	return pose
 
 
@@ -109,6 +125,15 @@ static func gesture(which: int, time: float) -> BodyPose:
 			pose.spine = Vector3(-0.1, 0, 0)
 			pose.head = Vector3(-0.14, 0, 0)
 	return pose
+
+
+## Puts a flat hand on something level, like a table: "side" is 0 for the left one, 1 for the right.
+func lean_on(side: int, spot: Vector3, amount := 1.0) -> void:
+	var right := side * 2.0 - 1.0
+	hands[side] = hands[side].lerp(spot, amount)
+	thumbs[side] = thumbs[side].lerp(Vector3(-right, 0, -0.25).normalized(), amount)
+	fingers[side] = Vector3(-right * 0.25, 0, -1)
+	curl[side] = lerpf(curl[side], 0.06, amount)
 
 
 ## In the air. "rise" is 1 when going up and -1 when falling.

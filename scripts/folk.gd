@@ -1,7 +1,7 @@
 class_name Folk
 extends RefCounted
-## Draft of the new people: few large planes, a bell-shaped coat, slim legs, big boots,
-## and faces with real eyes. The body faces -Z and stands on y = 0.
+## Makes the new people: few large planes, a bell-shaped coat, slim legs, big boots,
+## and faces with real eyes. The body faces -Z and stands on y = 0; the head starts at the neck.
 
 const SKIN := Color(0.8, 0.57, 0.43)
 const WHITE_HAIR := Color(0.87, 0.85, 0.79)
@@ -12,6 +12,7 @@ const BOOTS := Color(0.2, 0.19, 0.2)
 const GLOVES := Color(0.42, 0.29, 0.2)
 const EYE_WHITE := Color(0.9, 0.87, 0.79)
 const IRIS := Color(0.3, 0.5, 0.55)
+const LASH := Color(0.27, 0.17, 0.15)
 const PUPIL := Color(0.07, 0.08, 0.1)
 
 ## The right half of a head from the chin up: height, then seven points from the middle of the
@@ -27,24 +28,57 @@ const HEAD := [
 	[0.3, [0, -0.055], [0.028, -0.052], [0.045, -0.04], [0.055, -0.018], [0.056, 0.018], [0.043, 0.047], [0, 0.058]],
 ]
 
-var made := LowPoly.new(11)
+## The cap's cord.
+const BRASS := Color(0.76, 0.61, 0.32)
+## How far above the middle of the eye its lid begins to close.
+const LID_TOP := 0.0125
+
+var made: LowPoly
 
 
 ## The one who keeps the fish shop.
-static func old_fisherman() -> ArrayMesh:
+static func old_fisherman() -> FolkBody:
+	var body := BodyMesh.new(11)
+	body.shade_variation = 0.012
 	var folk := Folk.new()
-	folk.made.shade_variation = 0.012
-	folk._legs()
-	folk._coat()
-	for side: float in [-1.0, 1.0]:
-		folk._arm(side)
-	folk.made.base = Transform3D(Basis(Vector3.RIGHT, 0.04).scaled(Vector3.ONE * 1.03), Vector3(0, 1.53, -0.07))
+	folk.made = body
+	folk._coat(body)
+	for side in 2:
+		folk._arm(body, side)
+		folk._leg(body, side)
+	folk.made = _start()
+	folk.made.base = _face()
 	folk._head()
-	folk._eyes()
+	folk._eye_whites()
 	folk._nose()
 	folk._beard()
 	folk._cap()
-	return folk.made.build()
+	var parts := { "body": body.build_skinned(), "head": folk.made.build(), "irises": [], "lids": [] }
+	for side: float in [-1.0, 1.0]:
+		folk.made = _start()
+		folk._iris(side)
+		parts.irises.append(folk.made.build())
+		folk.made = _start()
+		folk._closed_lid(side)
+		parts.lids.append(folk.made.build())
+	return FolkBody.new(parts)
+
+
+static func _start() -> LowPoly:
+	var fresh := LowPoly.new(11)
+	fresh.shade_variation = 0.012
+	return fresh
+
+
+## The face is drawn from the chin up; this puts it on the neck.
+static func _face() -> Transform3D:
+	return Transform3D(Basis(Vector3.RIGHT, 0.04).scaled(Vector3.ONE * 1.03), Vector3(0, -0.015, -0.04))
+
+
+## The middle of an eye, seen from the neck. -Z points out of it, X to the right of the body.
+static func eye_place(s: float) -> Transform3D:
+	var turn := Basis(Vector3(cos(0.3), 0, s * sin(0.3)), Vector3.UP, Vector3(-s * sin(0.3), 0, cos(0.3)))
+	return _face() * Transform3D(turn, Vector3(s * 0.049, 0.158, -0.1065))
 
 
 ## Slices along a line: middle, half width, half depth, colour up to the next slice.
@@ -79,46 +113,74 @@ func _skin(rings: Array, slices: Array) -> void:
 			made.triangle(ring[0], ring[k], ring[k + 1], slices[end[2]][3], ring[0] - rings[end[1]][0])
 
 
-func _legs() -> void:
-	for s: float in [-1.0, 1.0]:
-		var x := s * 0.1
-		_tube([[Vector3(x, 0.4, 0), 0.062, 0.068, TROUSERS], [Vector3(x * 0.95, 0.98, 0), 0.085, 0.09, TROUSERS]], 7)
-		# Sea boots with the tops turned down.
-		_tube([[Vector3(x, 0.09, 0.005), 0.064, 0.072, BOOTS], [Vector3(x, 0.24, 0.005), 0.066, 0.074, BOOTS], [Vector3(x, 0.48, 0), 0.084, 0.09, BOOTS]], 7)
-		_tube([[Vector3(x, 0.415, 0), 0.093, 0.099, BOOTS * 1.7], [Vector3(x, 0.49, 0), 0.09, 0.096, BOOTS * 1.7]], 7)
-		made.base = Transform3D(Basis(Vector3.UP, -s * 0.22), Vector3(x, 0, 0))
-		var rings := []
-		for slice: Array in [[0.075, 0.055, 0.1], [-0.05, 0.066, 0.135], [-0.15, 0.076, 0.085], [-0.215, 0.05, 0.05]]:
-			var w: float = slice[1]
-			var h: float = slice[2]
-			rings.append(PackedVector3Array([Vector3(-w, 0.02, slice[0]), Vector3(w, 0.02, slice[0]), Vector3(w, h * 0.65, slice[0]),
-					Vector3(w * 0.5, h, slice[0]), Vector3(-w * 0.5, h, slice[0]), Vector3(-w, h * 0.65, slice[0])]))
-		_skin(rings, [[0, 0, 0, BOOTS], [0, 0, 0, BOOTS], [0, 0, 0, BOOTS], [0, 0, 0, BOOTS]])
-		made.box(Transform3D(Basis.IDENTITY, Vector3(0, 0.011, -0.065)), Vector3(0.13, 0.022, 0.27), BOOTS * 0.6)
-		made.base = Transform3D.IDENTITY
-
-
-## One heavy jumper down to the thighs, like a bell. The back is a little bent.
-func _coat() -> void:
-	_tube([[Vector3(0, 0.8, 0.0), 0.198, 0.172, NAVY * 0.8], [Vector3(0, 0.86, 0.0), 0.228, 0.2, NAVY], [Vector3(0, 1.03, -0.004), 0.212, 0.19, NAVY],
-			[Vector3(0, 1.35, -0.005), 0.176, 0.148, NAVY], [Vector3(0, 1.47, -0.02), 0.14, 0.118, NAVY], [Vector3(0, 1.54, -0.04), 0.08, 0.08, NAVY]], 8)
-	# A thick rolled collar.
-	_tube([[Vector3(0, 1.47, -0.03), 0.112, 0.112, NAVY * 1.25], [Vector3(0, 1.525, -0.045), 0.118, 0.114, NAVY * 1.25], [Vector3(0, 1.575, -0.055), 0.09, 0.092, NAVY * 1.25]], 8)
-
-
-func _arm(s: float) -> void:
-	var elbow := Vector3(s * 0.262, 1.13, 0.035)
-	var wrist := Vector3(s * 0.288, 0.885, -0.045)
-	_tube([[Vector3(s * 0.09, 1.455, -0.015), 0.06, 0.07, NAVY], [Vector3(s * 0.175, 1.405, -0.01), 0.076, 0.08, NAVY], [elbow, 0.073, 0.076, NAVY],
-			[wrist, 0.07, 0.072, NAVY]], 7)
-	var down := (wrist - elbow).normalized()
-	_tube([[wrist - down * 0.045, 0.084, 0.086, WOOL], [wrist + down * 0.025, 0.08, 0.082, WOOL]], 7)
-	# A mitten that is half closed: palm, bent fingers, thumb.
-	made.base = Transform3D(Basis(Vector3.UP, s * 0.35) * Basis(Vector3.RIGHT, -0.3), wrist + down * 0.02)
-	_tube([[Vector3(0, 0, 0), 0.032, 0.038, GLOVES], [Vector3(s * 0.004, -0.05, 0), 0.034, 0.055, GLOVES], [Vector3(0, -0.1, -0.004), 0.031, 0.056, GLOVES],
-			[Vector3(-s * 0.022, -0.148, -0.006), 0.026, 0.048, GLOVES], [Vector3(-s * 0.05, -0.165, -0.006), 0.015, 0.036, GLOVES]], 6)
-	_tube([[Vector3(0, -0.03, -0.035), 0.02, 0.022, GLOVES], [Vector3(-s * 0.012, -0.075, -0.074), 0.021, 0.021, GLOVES], [Vector3(-s * 0.026, -0.115, -0.078), 0.012, 0.013, GLOVES]], 6)
+func _leg(body: BodyMesh, side: int) -> void:
+	var s := side * 2.0 - 1.0
+	var x := s * FolkBody.HIP.x
+	var thigh := FolkBody.bone(FolkBody.Limb.THIGH, side)
+	var knee := FolkBody.bone(FolkBody.Limb.KNEE, side)
+	var shin := FolkBody.bone(FolkBody.Limb.SHIN, side)
+	var foot := FolkBody.bone(FolkBody.Limb.FOOT, side)
+	body.tube([[Vector3(x, 0.97, 0), 0.08, 0.09, TROUSERS, thigh], [Vector3(x, 0.72, 0), 0.08, 0.085, TROUSERS, thigh], [Vector3(x, 0.495, 0), 0.07, 0.076, TROUSERS, knee],
+			[Vector3(x, 0.42, 0), 0.068, 0.074, TROUSERS, shin]], 7)
+	# Sea boots with the tops turned down.
+	body.tube([[Vector3(x, 0.47, 0), 0.082, 0.088, BOOTS, shin], [Vector3(x, 0.24, 0.005), 0.066, 0.074, BOOTS, shin], [Vector3(x, 0.12, 0.005), 0.064, 0.072, BOOTS, shin],
+			[Vector3(x, 0.05, 0.005), 0.06, 0.07, BOOTS, foot]], 7)
+	body.tube([[Vector3(x, 0.4, 0), 0.093, 0.099, BOOTS * 1.7, shin], [Vector3(x, 0.475, 0), 0.09, 0.096, BOOTS * 1.7, shin]], 7)
+	body.bone = foot
+	made.base = Transform3D(Basis(Vector3.UP, -s * 0.22), Vector3(x, 0, 0))
+	var rings := []
+	for slice: Array in [[0.075, 0.055, 0.1], [-0.05, 0.066, 0.135], [-0.15, 0.076, 0.085], [-0.215, 0.05, 0.05]]:
+		var w: float = slice[1]
+		var h: float = slice[2]
+		rings.append(PackedVector3Array([Vector3(-w, 0.02, slice[0]), Vector3(w, 0.02, slice[0]), Vector3(w, h * 0.65, slice[0]),
+				Vector3(w * 0.5, h, slice[0]), Vector3(-w * 0.5, h, slice[0]), Vector3(-w, h * 0.65, slice[0])]))
+	_skin(rings, [[0, 0, 0, BOOTS], [0, 0, 0, BOOTS], [0, 0, 0, BOOTS], [0, 0, 0, BOOTS]])
+	made.box(Transform3D(Basis.IDENTITY, Vector3(0, 0.011, -0.065)), Vector3(0.13, 0.022, 0.27), BOOTS * 0.6)
 	made.base = Transform3D.IDENTITY
+
+
+## One heavy jumper down to the thighs, like a bell, with a knitted collar.
+func _coat(body: BodyMesh) -> void:
+	var hem := FolkBody.Bone.HEM
+	var torso := FolkBody.Bone.TORSO
+	body.tube([[Vector3(0, 0.8, 0), 0.198, 0.172, NAVY * 0.8, hem], [Vector3(0, 0.86, 0), 0.228, 0.2, NAVY, hem], [Vector3(0, 1.03, -0.004), 0.212, 0.19, NAVY, FolkBody.Bone.PELVIS],
+			[Vector3(0, 1.35, -0.005), 0.176, 0.148, NAVY, torso], [Vector3(0, 1.47, -0.02), 0.14, 0.118, NAVY, torso], [Vector3(0, 1.54, -0.04), 0.08, 0.08, NAVY, torso]], 8)
+	body.tube([[Vector3(0, 1.47, -0.03), 0.112, 0.112, NAVY * 1.25, torso], [Vector3(0, 1.525, -0.045), 0.118, 0.114, NAVY * 1.25, torso], [Vector3(0, 1.575, -0.055), 0.09, 0.092, NAVY * 1.25, torso]], 8)
+	body.bone = torso
+	for i in 16:
+		var spoke := Vector2.from_angle(TAU * (i + 0.5) / 16.0)
+		var low := Vector3(spoke.x * 0.112, 1.476, -0.03 + spoke.y * 0.112)
+		var middle := Vector3(spoke.x * 0.118, 1.525, -0.045 + spoke.y * 0.114)
+		var top := Vector3(spoke.x * 0.092, 1.572, -0.055 + spoke.y * 0.094)
+		made.beam(low, middle, 0.0055, NAVY * 1.75, -1.0, 4)
+		made.beam(middle, top, 0.0055, NAVY * 1.75, -1.0, 4)
+
+
+## Hanging straight down. The hand is a glove whose fingers bend together.
+func _arm(body: BodyMesh, side: int) -> void:
+	var s := side * 2.0 - 1.0
+	var top := FolkBody.rest(FolkBody.bone(FolkBody.Limb.SHOULDER, side))
+	var elbow := FolkBody.rest(FolkBody.bone(FolkBody.Limb.ELBOW, side))
+	var wrist := FolkBody.rest(FolkBody.bone(FolkBody.Limb.HAND, side))
+	var upper := FolkBody.bone(FolkBody.Limb.UPPER_ARM, side)
+	var fore := FolkBody.bone(FolkBody.Limb.FOREARM, side)
+	var hand := FolkBody.bone(FolkBody.Limb.HAND, side)
+	body.tube([[Vector3(s * 0.085, 1.44, -0.02), 0.05, 0.07, NAVY, FolkBody.Bone.TORSO], [top, 0.078, 0.08, NAVY, FolkBody.bone(FolkBody.Limb.SHOULDER, side)],
+			[top.lerp(elbow, 0.5), 0.076, 0.078, NAVY, upper], [elbow, 0.072, 0.075, NAVY, FolkBody.bone(FolkBody.Limb.ELBOW, side)], [wrist + Vector3(0, 0.03, 0), 0.068, 0.07, NAVY, fore]], 7)
+	body.tube([[wrist + Vector3(0, 0.055, 0), 0.081, 0.083, WOOL, fore], [wrist + Vector3(0, -0.012, 0), 0.077, 0.079, WOOL, fore]], 7)
+	var first := FolkBody.bone(FolkBody.Limb.FINGER_1, side)
+	var second := FolkBody.bone(FolkBody.Limb.FINGER_2, side)
+	body.tube([[wrist + Vector3(0, 0.02, 0), 0.032, 0.038, GLOVES, hand], [wrist + Vector3(0, -0.045, 0), 0.032, 0.054, GLOVES, hand],
+			[wrist + Vector3(0, -FolkBody.KNUCKLES, 0), 0.029, 0.055, GLOVES * 0.96, first], [wrist + Vector3(0, -FolkBody.KNUCKLES - FolkBody.FINGERS, 0), 0.026, 0.051, GLOVES, second],
+			[wrist + Vector3(0, -FolkBody.KNUCKLES - FolkBody.FINGERS - 0.045, 0), 0.016, 0.037, GLOVES, second]], 6)
+	# Seams between the fingers.
+	for z: float in [-0.024, 0.0, 0.024]:
+		for part: Array in [[first, FolkBody.KNUCKLES, FolkBody.FINGERS, 0.0285], [second, FolkBody.KNUCKLES + FolkBody.FINGERS, 0.034, 0.024]]:
+			body.bone = part[0]
+			made.box(Transform3D(Basis.IDENTITY, wrist + Vector3(0, -part[1] - part[2] * 0.5, z)), Vector3(part[3] * 2.0, part[2], 0.004), GLOVES * 0.6)
+	var thumb := FolkBody.bone(FolkBody.Limb.THUMB, side)
+	var root := wrist + FolkBody.THUMB * Vector3(s, 1, 1)
+	body.tube([[root, 0.02, 0.022, GLOVES, hand], [root + Vector3(-s * 0.006, -0.042, -0.036), 0.021, 0.021, GLOVES, thumb], [root + Vector3(-s * 0.012, -0.082, -0.042), 0.012, 0.013, GLOVES, thumb]], 6)
 
 
 func _head() -> void:
@@ -142,26 +204,34 @@ func _head() -> void:
 		made.quad(ear[2], ear[3], ear[0], inside, SKIN * 0.85, Vector3(s * 0.3, 0, 1))
 
 
-## Thin layers on the face: the white, the iris, the pupil, a glint, and heavy lids.
-func _eyes() -> void:
+## Thin layers on the face: the white, the open lid and the bag under the eye. The iris moves
+## between them, and the closed lid comes down over all of it.
+func _eye_whites() -> void:
 	for s: float in [-1.0, 1.0]:
-		var turn := Basis(Vector3(cos(0.3), 0, s * sin(0.3)), Vector3.UP, Vector3(-s * sin(0.3), 0, cos(0.3)))
 		var keep := made.base
-		made.base = keep * Transform3D(turn, Vector3(s * 0.049, 0.158, -0.1065))
+		made.base = eye_place(s)
 		# The outer corner hangs a little, as with old people.
-		var white: Array[Vector2] = [Vector2(-0.026, -0.001), Vector2(-0.016, 0.012), Vector2(0.004, 0.0145), Vector2(0.02, 0.008), Vector2(0.027, -0.004), Vector2(0.014, -0.0125), Vector2(-0.008, -0.0125)]
-		_patch(white, 0.0, EYE_WHITE, s)
-		_patch(_disc(Vector2(-0.001, 0.0005), 0.0125, 10), 0.0012, IRIS * 0.6, s)
-		_patch(_disc(Vector2(-0.001, 0.0002), 0.0105, 10), 0.0018, IRIS, s)
-		_patch(_disc(Vector2(-0.001, 0.0005), 0.0055, 8), 0.0024, PUPIL, s)
-		_patch(_disc(Vector2(-0.0045 * s, 0.003), 0.0021, 6), 0.003, Color(1, 1, 0.97), s)
+		_patch([Vector2(-0.026, -0.001), Vector2(-0.016, 0.012), Vector2(0.004, 0.0145), Vector2(0.02, 0.008), Vector2(0.027, -0.004), Vector2(0.014, -0.0125), Vector2(-0.008, -0.0125)], 0.0, EYE_WHITE, s)
 		# The upper lid is a fold of skin with a dark edge.
-		_patch([Vector2(-0.031, -0.003), Vector2(-0.018, 0.0045), Vector2(0.004, 0.0056), Vector2(0.021, 0.0), Vector2(0.033, -0.011), Vector2(0.031, -0.001), Vector2(0.02, 0.012), Vector2(0.002, 0.018), Vector2(-0.018, 0.015)], 0.0036, Color(0.27, 0.17, 0.15), s)
-		_patch([Vector2(-0.032, 0.0), Vector2(-0.018, 0.0068), Vector2(0.004, 0.008), Vector2(0.021, 0.0026), Vector2(0.035, -0.008), Vector2(0.034, 0.008), Vector2(0.018, 0.024), Vector2(-0.01, 0.025), Vector2(-0.03, 0.014)], 0.0046, SKIN * 0.86, s)
-		_patch([Vector2(-0.024, -0.006), Vector2(-0.008, -0.0125), Vector2(0.014, -0.0125), Vector2(0.028, -0.006), Vector2(0.02, -0.02), Vector2(0.0, -0.0235), Vector2(-0.016, -0.018)], 0.0016, SKIN * 0.78, s)
+		_patch([Vector2(-0.031, -0.003), Vector2(-0.018, 0.0045), Vector2(0.004, 0.0056), Vector2(0.021, 0.0), Vector2(0.033, -0.011), Vector2(0.031, -0.001), Vector2(0.02, 0.012), Vector2(0.002, 0.018), Vector2(-0.018, 0.015)], 0.0036, LASH, s)
+		_patch([Vector2(-0.032, 0.0), Vector2(-0.018, 0.0068), Vector2(0.004, 0.008), Vector2(0.021, 0.0026), Vector2(0.035, -0.008), Vector2(0.034, 0.008), Vector2(0.018, 0.024), Vector2(-0.01, 0.025), Vector2(-0.03, 0.014)], 0.0052, SKIN * 0.86, s)
+		_patch([Vector2(-0.024, -0.006), Vector2(-0.008, -0.0118), Vector2(0.014, -0.0118), Vector2(0.028, -0.006), Vector2(0.02, -0.02), Vector2(0.0, -0.0235), Vector2(-0.016, -0.018)], 0.0032, SKIN * 0.78, s)
 		made.base = keep
-		# Bushy brows that stand out from the forehead.
-		_tube([[Vector3(s * 0.017, 0.193, -0.12), 0.012, 0.01, WHITE_HAIR], [Vector3(s * 0.045, 0.207, -0.122), 0.0145, 0.013, WHITE_HAIR], [Vector3(s * 0.078, 0.2, -0.105), 0.012, 0.012, WHITE_HAIR], [Vector3(s * 0.098, 0.18, -0.085), 0.004, 0.004, WHITE_HAIR]], 5)
+		# Bushy brows that stand out from the forehead, higher in the middle: kind, not stern.
+		_tube([[Vector3(s * 0.017, 0.2, -0.12), 0.012, 0.01, WHITE_HAIR], [Vector3(s * 0.045, 0.207, -0.122), 0.0145, 0.013, WHITE_HAIR], [Vector3(s * 0.078, 0.197, -0.105), 0.012, 0.012, WHITE_HAIR], [Vector3(s * 0.098, 0.176, -0.085), 0.004, 0.004, WHITE_HAIR]], 5)
+
+
+func _iris(s: float) -> void:
+	_patch(_disc(Vector2(-0.001, 0.0005), 0.0125, 10), 0.0012, IRIS * 0.6, s)
+	_patch(_disc(Vector2(-0.001, 0.0002), 0.0105, 10), 0.0017, IRIS, s)
+	_patch(_disc(Vector2(-0.001, 0.0005), 0.0055, 8), 0.0022, PUPIL, s)
+	_patch(_disc(Vector2(-0.0045 * s, 0.003), 0.0021, 6), 0.0027, Color(1, 1, 0.97), s)
+
+
+## Hangs down from LID_TOP, and is as long as the eye is high.
+func _closed_lid(s: float) -> void:
+	_patch([Vector2(-0.03, -0.002), Vector2(0.03, -0.002), Vector2(0.031, -0.02), Vector2(0.015, -0.0275), Vector2(-0.009, -0.0275), Vector2(-0.028, -0.017)], 0.0042, SKIN * 0.86, s)
+	_patch([Vector2(-0.028, -0.0165), Vector2(-0.009, -0.0265), Vector2(0.015, -0.0265), Vector2(0.031, -0.0195), Vector2(0.032, -0.0215), Vector2(0.015, -0.03), Vector2(-0.009, -0.03), Vector2(-0.029, -0.0185)], 0.0046, LASH, s)
 
 
 ## A flat piece in front of the eye, "x" towards the ear.
@@ -238,3 +308,12 @@ func _cap() -> void:
 	for i in 3:
 		made.quad(inner[i], inner[i + 1], outer[i + 1], outer[i], peak * 1.5, Vector3.UP)
 		made.quad(inner[i], inner[i + 1], outer[i + 1], outer[i], peak, Vector3.DOWN)
+	# The cord above it, held by a button on each side.
+	var spots := PackedVector3Array()
+	for i in 7:
+		var angle := lerpf(-0.95, 0.95, i / 6.0)
+		spots.append(Vector3(sin(angle) * 0.126, 0.234, 0.006 - cos(angle) * 0.147))
+	for i in 6:
+		made.beam(spots[i], spots[i + 1], 0.0042, BRASS, -1.0, 5)
+	for spot: Vector3 in [spots[0], spots[6]]:
+		made.boulder(Transform3D(Basis.IDENTITY, spot), Vector3.ONE * 0.0095, BRASS * 1.1, 0.03)
