@@ -9,6 +9,7 @@
 [ext_resource type="Script" path="res://scripts/text_button.gd" id="6_button"]
 [ext_resource type="Theme" path="res://assets/ui/book_theme.tres" id="7_book"]
 [ext_resource type="Script" path="res://scripts/settings_book.gd" id="8_book"]
+[ext_resource type="Script" path="res://scripts/appearance_page.gd" id="11_look"]
 [ext_resource type="Texture2D" path="res://assets/ui/journal.svg" id="9_journal"]
 
 [node name="PauseMenu" type="CanvasLayer"]
@@ -52,6 +53,15 @@ theme_override_constants/shadow_offset_x = 2
 theme_override_constants/shadow_offset_y = 2
 theme_override_font_sizes/font_size = 48
 text = "Resume"
+alignment = 2
+script = ExtResource("6_button")
+
+[node name="Appearance" type="Button" parent="MainPage/Buttons"]
+unique_name_in_owner = true
+theme_override_constants/shadow_offset_x = 2
+theme_override_constants/shadow_offset_y = 2
+theme_override_font_sizes/font_size = 48
+text = "Appearance"
 alignment = 2
 script = ExtResource("6_button")
 
@@ -191,6 +201,38 @@ grow_horizontal = 0
 grow_vertical = 0
 
 [node name="Back" type="Button" parent="SettingsPage/BackCorner"]
+unique_name_in_owner = true
+theme_override_constants/shadow_offset_x = 2
+theme_override_constants/shadow_offset_y = 2
+theme_override_font_sizes/font_size = 48
+text = "Back"
+alignment = 2
+script = ExtResource("6_button")
+
+[node name="AppearancePage" type="Control" parent="."]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("3_theme")
+script = ExtResource("11_look")
+
+[node name="BackCorner" type="VBoxContainer" parent="AppearancePage"]
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -72.0
+offset_top = -52.0
+offset_right = -72.0
+offset_bottom = -52.0
+grow_horizontal = 0
+grow_vertical = 0
+
+[node name="AppearanceBack" type="Button" parent="AppearancePage/BackCorner"]
 unique_name_in_owner = true
 theme_override_constants/shadow_offset_x = 2
 theme_override_constants/shadow_offset_y = 2

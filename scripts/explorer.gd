@@ -34,6 +34,17 @@ var _body_yaw := 0.0
 var _moving := 0.0
 var _running := 0.0
 var _in_air := 0.0
+## Where the body is heading as it sees it: x to the right, y ahead.
+var _way := Vector2(0, 1)
+## How far the hips turn towards the way.
+var _twist := 0.0
+## Steps taken while turning on the spot, and how much the body does that now.
+var _turn_steps := 0.0
+var _turning := 0.0
+## The knees give after a fall.
+var _landing := 0.0
+var _fall_speed := 0.0
+var _idle_time := 0.0
 
 @onready var _camera: Camera3D = $Camera
 @onready var _soft_step: AudioStreamPlayer = $SoftStep
@@ -46,6 +57,7 @@ func _ready() -> void:
 	_body.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(_body)
 	_body.hide_head()
+	_body.add_to_group("my_body")
 	SoundGroups.assign(_soft_step, SoundGroups.STEPS)
 	SoundGroups.assign(_wood_step, SoundGroups.STEPS)
 	if capture_on_start:
@@ -104,7 +116,7 @@ func _process(delta: float) -> void:
 	# Small ledges are smoothed out, falls are not.
 	_eyes_y = lerpf(_eyes_y, feet.y, 1.0 - exp(-22.0 * delta))
 	_eyes_y = clampf(_eyes_y, feet.y - 0.4, feet.y + 0.4)
-	_camera.global_position = Vector3(feet.x, _eyes_y + eye_height + _bob, feet.z)
+	_camera.global_position = Vector3(feet.x, _eyes_y + eye_height + _bob - _landing * 0.16, feet.z)
 	_camera.global_basis = Basis.from_euler(Vector3(_pitch, _yaw, 0.0))
 	_move_body(delta, Vector3(feet.x, _eyes_y, feet.z))
 
@@ -116,16 +128,65 @@ func _move_body(delta: float, feet: Vector3) -> void:
 	_moving = move_toward(_moving, clampf(speed / walk_speed * 1.4, 0.0, 1.0), delta * 6.0)
 	_running = move_toward(_running, clampf((speed - walk_speed) / (run_speed - walk_speed), 0.0, 1.0), delta * 4.0)
 	_in_air = move_toward(_in_air, 0.0 if is_on_floor() else 1.0, delta * 7.0)
+	if is_on_floor():
+		_landing = maxf(_landing, smoothstep(3.0, 11.0, _fall_speed))
+		_fall_speed = 0.0
+	else:
+		_fall_speed = -velocity.y
+	_landing = move_toward(_landing, 0.0, delta * 3.2)
+	_find_way(delta, speed)
+
 	# On the spot, the feet only follow once the head has turned far enough.
-	var turned := angle_difference(_body_yaw, _yaw)
-	if _moving > 0.1 or absf(turned) > 0.8:
-		_body_yaw = lerp_angle(_body_yaw, _yaw, 1.0 - exp(-10.0 * delta))
-	var pose := BodyPose.mix(BodyPose.stand(_time), BodyPose.walk(_steps + _walked / step_length, 0.45 + 0.55 * _running), _moving)
+	var goal := _yaw + _twist
+	var turned := angle_difference(_body_yaw, goal)
+	if absf(turned) > 0.8:
+		_turning = 1.0
+	elif absf(turned) < 0.06:
+		_turning = move_toward(_turning, 0.0, delta * 5.0)
+	if _moving > 0.1:
+		_body_yaw = lerp_angle(_body_yaw, goal, 1.0 - exp(-10.0 * delta))
+	elif _turning > 0.0:
+		var angle := clampf(turned * 6.0, -4.5, 4.5) * delta
+		_body_yaw += angle
+		_turn_steps += absf(angle) * 1.5
+
+	_idle_time = _idle_time + delta if _moving <= 0.0 and _turning <= 0.0 else 0.0
+	var pose := BodyPose.stand(_time)
+	# After a while of waiting, a gesture now and then.
+	var wait := fmod(_idle_time, 12.0)
+	var fidget := smoothstep(7.0, 7.6, wait) * (1.0 - smoothstep(10.8, 11.6, wait))
+	if fidget > 0.0:
+		pose = BodyPose.mix(pose, BodyPose.gesture(int(_idle_time / 12.0) % BodyPose.GESTURES, _time), fidget)
+	pose = BodyPose.mix(pose, BodyPose.walk(_turn_steps, 0.0, Vector2.ZERO), _turning * (1.0 - _moving))
+	pose = BodyPose.mix(pose, BodyPose.walk(_steps + _walked / step_length, 0.45 + 0.55 * _running, _way), _moving)
+	# The chest and the head keep facing the view when the hips turn away from it.
+	var away := angle_difference(_body_yaw, _yaw)
+	pose.spine.y += away * 0.75
+	pose.head.y += away * 0.25
 	pose = BodyPose.mix(pose, BodyPose.jump(clampf(velocity.y / jump_speed, -1.0, 1.0)), smoothstep(0.0, 1.0, _in_air))
+	pose.hips.y -= _landing * 0.26
+	pose.spine.x -= _landing * 0.3
 	# The camera sits where the eyes are, a little ahead of the neck.
 	_body.global_transform = Transform3D(Basis(Vector3.UP, _body_yaw), feet)
-	_body.global_position += _body.global_basis.z * (0.2 - pose.spine.x * 0.5)
+	_body.global_position += Basis(Vector3.UP, _yaw).z * (0.2 - pose.spine.x * 0.5)
 	_body.apply(pose)
+
+
+## Which way the legs go. People turn their hips half towards where they walk, but walk
+## backwards rather than turn around.
+func _find_way(delta: float, speed: float) -> void:
+	if speed < 0.4:
+		_twist = lerpf(_twist, 0.0, 1.0 - exp(-8.0 * delta))
+		return
+	var heading := Basis(Vector3.UP, -_yaw) * Vector3(velocity.x, 0, velocity.z)
+	var angle := atan2(-heading.x, -heading.z)
+	var twist := angle
+	if absf(angle) > deg_to_rad(100.0):
+		twist = angle - signf(angle) * PI
+	twist = clampf(twist * 0.5, -0.7, 0.7)
+	var weight := 1.0 - exp(-9.0 * delta)
+	_twist = lerpf(_twist, twist, weight)
+	_way = _way.lerp(Vector2(-sin(angle - _twist), cos(angle - _twist)), weight)
 
 
 ## Stops at deep water, sliding along its edge.

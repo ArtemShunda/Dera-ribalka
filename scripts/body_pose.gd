@@ -4,6 +4,8 @@ extends RefCounted
 ## The body faces -Z and stands on y = 0. Arrays hold the left side first, then the right.
 
 const HIP_HEIGHT := 0.945
+## How many different gestures there are.
+const GESTURES := 4
 
 var hips := Vector3(0, HIP_HEIGHT, 0)
 ## Rotations: x leans back, y turns left, z tilts left.
@@ -41,31 +43,71 @@ static func stand(time: float) -> BodyPose:
 
 
 ## "steps" counts the steps taken so far; "pace" goes from a stroll (0) to a run (1).
-static func walk(steps: float, pace: float) -> BodyPose:
+## "way" is where the body is heading: x to the right, y ahead. Backwards and sideways have
+## steps of their own, and a "way" of zero marks time, for turning on the spot.
+static func walk(steps: float, pace: float, way := Vector2(0, 1)) -> BodyPose:
 	var pose := BodyPose.new()
-	var reach := lerpf(0.26, 0.46, pace)
+	var ahead := way.y
+	var aside := way.x
+	var back := maxf(-ahead, 0.0)
+	var reach := Vector2(aside * lerpf(0.15, 0.2, pace), ahead * lerpf(0.26, 0.46, pace) * (1.0 - 0.3 * back))
+	var strolling := maxf(back, absf(aside) * 0.7)
 	var bounce := absf(sin(steps * PI))
-	pose.hips.y += -0.085 - 0.03 * pace + bounce * lerpf(0.025, 0.06, pace)
-	pose.spine = Vector3(lerpf(-0.05, -0.2, pace), 0, 0)
+	pose.hips.y += -0.085 - 0.03 * pace - 0.012 * strolling + bounce * lerpf(0.025, 0.06, pace) * (1.0 - 0.4 * strolling)
+	# Lean into the way ahead, and sit back a little when walking backwards.
+	pose.spine = Vector3(-lerpf(0.05, 0.2, pace) * ahead - 0.1 * back, 0, -aside * lerpf(0.05, 0.12, pace))
 	for i in 2:
 		var side := i * 2.0 - 1.0
 		var cycle := fposmod(steps * 0.5 + i * 0.5, 1.0)
 		var forward := 0.0
+		var lift := 0.0
+		var roll := 0.0
 		if cycle < 0.5:
-			# On the ground, carried backwards.
+			# On the ground, left behind by the body.
 			forward = lerpf(1.0, -1.0, cycle * 2.0)
-			pose.toes[i] = -0.35 * smoothstep(0.35, 0.5, cycle) + 0.2 * (1.0 - smoothstep(0.0, 0.1, cycle))
+			roll = -0.35 * smoothstep(0.35, 0.5, cycle) + 0.2 * (1.0 - smoothstep(0.0, 0.1, cycle))
 		else:
 			var swing := (cycle - 0.5) * 2.0
 			forward = lerpf(-1.0, 1.0, smoothstep(0.0, 1.0, swing))
-			pose.feet[i].y = sin(swing * PI) * lerpf(0.1, 0.24, pace)
-			pose.toes[i] = lerpf(-0.7, 0.2, swing)
-		pose.feet[i] = Vector3(side * 0.09, pose.feet[i].y, -forward * reach)
-		# Arms swing against the legs, and bend more in a run.
-		var lift := lerpf(0.02, 0.26, pace)
-		pose.hands[i] = Vector3(side * lerpf(0.27, 0.23, pace), 0.8 + lift + maxf(-forward, 0.0) * lerpf(0.06, 0.16, pace),
-				-0.06 - lift * 0.5 + forward * lerpf(0.2, 0.3, pace))
-		pose.spine.y += side * forward * -0.06
+			lift = sin(swing * PI)
+			roll = lerpf(-0.7, 0.2, swing)
+		# Sideways, the feet stay apart: one steps out and the other closes up.
+		var apart := lerpf(0.09, 0.2, absf(aside))
+		pose.feet[i] = Vector3(side * apart + forward * reach.x, lift * lerpf(0.1, 0.24, pace) * (1.0 - 0.45 * strolling), -forward * reach.y)
+		# Going back, the toes touch down first and the heel follows.
+		pose.toes[i] = roll * maxf(ahead, 0.0) + (-0.45 * lift - 0.25 * smoothstep(0.4, 1.0, forward)) * back - 0.15 * lift * absf(aside)
+		# Arms swing against the legs. Backwards and sideways they are held out for balance.
+		var raised := lerpf(0.02, 0.26, pace)
+		var swinging := forward * ahead * (1.0 - 0.5 * back)
+		pose.hands[i] = Vector3(side * (lerpf(0.27, 0.23, pace) + 0.12 * strolling),
+				0.8 + raised + 0.1 * strolling + maxf(-swinging, 0.0) * lerpf(0.06, 0.16, pace),
+				-0.06 - raised * 0.5 + swinging * lerpf(0.2, 0.3, pace) - 0.06 * strolling)
+		pose.hands[i].x += forward * aside * 0.06
+		pose.spine.y += side * swinging * -0.06
+	return pose
+
+
+## Something to do while waiting.
+static func gesture(which: int, time: float) -> BodyPose:
+	var pose := stand(time)
+	match which:
+		0:  # Hands on the hips.
+			pose.hands = [Vector3(-0.2, 1.0, -0.06), Vector3(0.2, 1.0, -0.06)]
+			pose.spine = Vector3(0.06, 0, 0)
+			pose.head = Vector3(0.05, sin(time * 1.1) * 0.35, 0)
+		1:  # A hand above the eyes, looking out to sea.
+			pose.hands[1] = Vector3(0.1, 1.665, -0.17)
+			pose.spine = Vector3(-0.08, -0.1, 0)
+			pose.head = Vector3(0.04, sin(time * 0.9) * 0.4, 0)
+		2:  # A long stretch.
+			pose.hands = [Vector3(-0.3, 1.98, 0.03), Vector3(0.3, 1.98, 0.03)]
+			pose.spine = Vector3(0.16, 0, sin(time * 1.4) * 0.08)
+			pose.head = Vector3(0.22, 0, 0)
+		3:  # Rubbing cold hands together.
+			var rub := sin(time * 13.0) * 0.035
+			pose.hands = [Vector3(-0.035, 1.2 + rub, -0.32), Vector3(0.035, 1.2 - rub, -0.32)]
+			pose.spine = Vector3(-0.1, 0, 0)
+			pose.head = Vector3(-0.14, 0, 0)
 	return pose
 
 

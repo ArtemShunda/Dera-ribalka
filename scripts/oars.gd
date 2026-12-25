@@ -6,6 +6,9 @@ const WATER := [
 	preload("res://assets/audio/row_1.ogg"),
 	preload("res://assets/audio/row_2.ogg"),
 	preload("res://assets/audio/row_3.ogg"),
+	preload("res://assets/audio/row_4.ogg"),
+	preload("res://assets/audio/row_5.ogg"),
+	preload("res://assets/audio/row_6.ogg"),
 ]
 ## Angles in radians. Sweep is towards the bow, dip is down towards the water.
 const CATCH_SWEEP := 0.4
@@ -28,8 +31,8 @@ const HANDLE_DISTANCE := 0.48
 @export var surge := 0.14
 ## Seconds without rowing before the oars are laid along the boat.
 @export var stow_delay := 2.5
-## The soft sound of water being pushed aside.
-@export_range(0.0, 1.0) var water_volume := 0.12
+## Recorded oar strokes, see assets/audio/CREDITS.md.
+@export_range(0.0, 1.0) var water_volume := 0.3
 
 var _oars: Array[MeshInstance3D] = []
 var _drops: Array[CPUParticles3D] = []
@@ -141,7 +144,7 @@ func _splash() -> void:
 		_drops[i].restart()
 	_sound.stream = WATER.pick_random()
 	_sound.volume_linear = water_volume
-	_sound.pitch_scale = randf_range(0.9, 1.1)
+	_sound.pitch_scale = randf_range(0.94, 1.06)
 	_sound.play()
 
 

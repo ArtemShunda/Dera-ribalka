@@ -26,6 +26,8 @@ var _before := BodyPose.new()
 var _shown := BodyPose.new()
 var _blend := 1.0
 var _reeled := 0.0
+## Seconds spent on the same thing.
+var _waited := 0.0
 
 
 func set_up(model: BoatModel, rod: FishingRod, oars: Oars) -> void:
@@ -37,6 +39,7 @@ func set_up(model: BoatModel, rod: FishingRod, oars: Oars) -> void:
 		_path_length += _path[i].distance_to(_path[i + 1])
 	scale = Vector3.ONE * PERSON_SCALE
 	add_child(_body)
+	_body.add_to_group("my_body")
 	# Cabins are entered when the boat sets off; at an open helm there is a seat.
 	_goes_to_helm = model.helm == BoatModel.Helm.SEAT
 	_along = _path_length if _goes_to_helm else 0.0
@@ -85,15 +88,24 @@ func act(delta: float, throttle: float, rudder: float) -> void:
 		doing = &"helm"
 	if doing != _doing:
 		_doing = doing
+		_waited = 0.0
 		_before = _shown
 		_blend = 0.0
 	_blend = minf(_blend + delta / BLEND_TIME, 1.0)
-	var pose := _helm_pose() if doing == &"helm" else BodyPose.walk(_along / STEP, 0.2) if doing == &"walk" else BodyPose.stand(_time)
+	var pose := _helm_pose() if doing == &"helm" else BodyPose.walk(_along / STEP, 0.2) if doing == &"walk" else _wait_pose(delta)
 	pose = BodyPose.mix(_before, pose, smoothstep(0.0, 1.0, _blend))
 	if _rod_in_hand > 0.0:
 		_hold_rod(pose, delta)
 	_shown = pose
 	_body.apply(pose)
+
+
+## Standing on deck, with a gesture now and then.
+func _wait_pose(delta: float) -> BodyPose:
+	_waited += delta
+	var wait := fmod(_waited, 11.0)
+	var fidget := smoothstep(6.0, 6.6, wait) * (1.0 - smoothstep(9.8, 10.6, wait))
+	return BodyPose.mix(BodyPose.stand(_time), BodyPose.gesture(int(_waited / 11.0) % BodyPose.GESTURES, _time), fidget)
 
 
 func _helm_pose() -> BodyPose:
