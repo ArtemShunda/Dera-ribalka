@@ -211,7 +211,10 @@ static func lighthouse(ground := Callable()) -> ArrayMesh:
 		made.box(_at(0, y, front - 0.05), Vector3(0.75, 1.1, 0.3), DARK_WOOD)
 		made.box(_at(0, y, front + 0.06), Vector3(0.5, 0.85, 0.16), LAMP, 1.0, true)
 	# The keeper's house leans against the tower.
-	_house(made, Transform3D(Basis(Vector3.UP, 0.25), Vector3(-6.0, 0.0, -0.5)), Vector3(5.0, 2.8, 6.5), PLASTER, SLATE)
+	var keeper := Transform3D(Basis(Vector3.UP, 0.25), Vector3(-6.0, 0.0, -0.5))
+	_house(made, keeper, Vector3(5.0, 2.8, 6.5), PLASTER, SLATE)
+	_steps(made, keeper * _at(0, 0.2, 3.4), 1.7)
+	_steps(made, _at(0, 0.7, 4.6), 2.0)
 	return made.build()
 
 
@@ -225,6 +228,7 @@ static func cabin(ground := Callable()) -> ArrayMesh:
 	# Porch.
 	made.box(_at(0, 0.15, 4.9), Vector3(6.0, 0.3, 2.4), GREY_WOOD)
 	made.box(_at(0, -0.9, 4.9), Vector3(5.7, 1.8, 2.2), STONE)
+	_steps(made, _at(0, 0.3, 6.1), 1.9)
 	for x: float in [-2.8, 2.8]:
 		made.column(_at(x, 0.2, 5.9), 0.11, 0.1, 2.6, 5, DARK_WOOD)
 	made.box(Transform3D(Basis(Vector3.RIGHT, 0.2), Vector3(0, 2.95, 4.95)), Vector3(6.4, 0.14, 2.7), SLATE)
@@ -242,6 +246,7 @@ static func cabin(ground := Callable()) -> ArrayMesh:
 static func shed(ground := Callable()) -> ArrayMesh:
 	var made := LowPoly.new(8, ground)
 	_house(made, Transform3D.IDENTITY, Vector3(4.2, 2.5, 5.2), GREY_WOOD, RED, false)
+	_steps(made, _at(0, 0.2, 2.75), 1.7)
 	made.stand_at(3.0, 1.0, 0.0, Vector2(0.6, 1.0))
 	for spot: Vector3 in [Vector3(0, 0.38, 0.5), Vector3(0.05, 0.38, -0.48), Vector3(0, 1.17, 0.05)]:
 		made.box(Transform3D(Basis(Vector3.UP, spot.z * 0.3), spot), Vector3(0.85, 0.8, 0.85), WOOD)
@@ -262,6 +267,7 @@ static func village_house(ground: Callable, variant: int) -> ArrayMesh:
 	var size := _village_size(variant)
 	_house(made, Transform3D.IDENTITY, size, VILLAGE_WALLS[variant % 5], VILLAGE_ROOFS[variant % 4], true, variant % 2 == 1)
 	made.box(_at(0, -0.65, size.z * 0.5 + 0.6), Vector3(1.7, 1.6, 1.0), STONE)
+	_steps(made, _at(0, 0.15, size.z * 0.5 + 1.1), 1.7)
 	if variant % 2 == 0:  # A lean-to for firewood and nets.
 		var side := size.x * 0.5 + 0.75
 		made.box(Transform3D(Basis(Vector3.BACK, -0.3), Vector3(side, 2.0, -0.4)), Vector3(1.8, 0.12, 3.0), DARK_WOOD)
@@ -292,6 +298,7 @@ static func hall(ground := Callable()) -> ArrayMesh:
 	var made := LowPoly.new(120, ground)
 	_house(made, Transform3D.IDENTITY, Vector3(6.6, 3.6, 7.6), PLASTER, RED, false)
 	made.box(_at(0, -0.6, 4.6), Vector3(2.4, 1.6, 1.5), STONE)
+	_steps(made, _at(0, 0.2, 5.35), 2.4)
 	var tower := Vector3(0, 0, -2.0)
 	made.box(_at(tower.x, 4.2, tower.z), Vector3(2.7, 8.4, 2.7), PLASTER)
 	made.box(_at(tower.x, 8.45, tower.z), Vector3(3.1, 0.25, 3.1), DARK_WOOD)
@@ -533,6 +540,28 @@ static func _house(made: LowPoly, at: Transform3D, size: Vector3, wall: Color, t
 			continue
 		for z: float in [-d * 0.45, d * 0.45]:
 			_window(made, at * Transform3D(Basis(Vector3.UP, side * PI * 0.5), Vector3(side * w, 1.75, z)))
+
+
+## Stone steps from the edge of a floor down to the ground, however far that is, going towards +Z.
+## An unseen slope lies over them, because nobody could walk up otherwise.
+static func _steps(made: LowPoly, edge: Transform3D, width: float) -> void:
+	var rise := 0.17
+	var run := 0.34
+	var ground_at := func(z: float) -> float:
+		var spot := edge * Vector3(0, 0, z)
+		return (made.ground.call(spot.x, spot.z) if made.ground.is_valid() else 0.0) - edge.origin.y
+	var count := 0
+	while count < 16 and ground_at.call((count + 0.5) * run) < -rise * (count + 1):
+		count += 1
+		var foot: float = ground_at.call((count - 0.5) * run) - 0.6
+		var top := -rise * count
+		made.box(edge * _at(0, (top + foot) * 0.5, (count - 0.5) * run), Vector3(width, top - foot, run), STONE * (1.08 if count % 2 else 0.98))
+	var end := (count + 1) * run
+	var low := -rise * (count + 1)
+	var half := width * 0.5
+	var corners := [edge * Vector3(-half, 0.01, -0.02), edge * Vector3(half, 0.01, -0.02), edge * Vector3(half, low, end), edge * Vector3(-half, low, end)]
+	for i: int in [0, 1, 2, 0, 2, 3]:
+		made.slopes.append(corners[i])
 
 
 static func _window(made: LowPoly, at: Transform3D) -> void:

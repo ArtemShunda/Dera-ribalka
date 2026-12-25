@@ -83,8 +83,7 @@ static func berth(island: Island, ashore: bool, dock := 0) -> Transform3D:
 ## The boat shed stands beside the start of the trail.
 func _add_shed(dock: int) -> void:
 	var out := _island.dock_direction(dock)
-	var start := _island.dock_path(dock)[0]
-	var spot := Vector2(start.x, start.z) - out.orthogonal() * 3.4 - out * 0.8
+	var spot := _island.shed_place(dock)
 	var place := Vector3(spot.x * _across, 0.0, spot.y * _across)
 	place.y = _terrain.surface_height(place.x, place.z)
 	_add_structure(IslandProps.shed, Transform3D(Basis(Vector3.UP, atan2(out.x, out.y)), place), _prop_scale)
@@ -397,7 +396,10 @@ func _add_structure(make: Callable, at: Transform3D, size: float) -> void:
 	_taken.append([at.scaled_local(Vector3.ONE * size).affine_inverse(), mesh.get_aabb()])
 	_show(mesh, at.scaled_local(Vector3.ONE * size))
 	if _ashore:
-		_collide(mesh.create_trimesh_shape(), at)
+		var solid := mesh.create_trimesh_shape()
+		if mesh.has_meta("slopes"):
+			solid.set_faces(solid.get_faces() + (mesh.get_meta("slopes") as PackedVector3Array))
+		_collide(solid, at)
 
 
 func _show(mesh: Mesh, at: Transform3D) -> void:

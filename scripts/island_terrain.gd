@@ -61,8 +61,8 @@ func sample(x: float, z: float) -> Vector2:
 	var spot := island.sample(Vector2(x, z) / _across)
 	var ground := spot.x * _up
 	if _bumps and ground > 0.0:
-		# Small lumps that would be invisible from the boat. Trails and the shore stay smooth.
-		ground += _bumps.get_noise_2d(x, z) * 0.8 * (1.0 - spot.y) * smoothstep(1.0, 6.0, ground)
+		# Small lumps that would be invisible from the boat. Trails, clearings and the shore stay smooth.
+		ground += _bumps.get_noise_2d(x, z) * 0.8 * maxf(1.0 - spot.y / Island.CLEARING, 0.0) * smoothstep(1.0, 6.0, ground)
 	var dive := ground + DIVE_DEPTH * _up
 	if dive < 0.0:
 		ground += dive * 2.0

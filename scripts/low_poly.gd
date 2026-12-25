@@ -11,6 +11,8 @@ var shade_variation := 0.06
 var base := Transform3D.IDENTITY
 ## Tells the height of the ground at (x, z), so that loose things can stand on it.
 var ground := Callable()
+## Triangles that nobody sees, but that can be walked on: slopes over steps.
+var slopes := PackedVector3Array()
 
 var _rng := RandomNumberGenerator.new()
 var _solid: Array = _new_arrays()
@@ -60,6 +62,8 @@ func build() -> ArrayMesh:
 		surface[Mesh.ARRAY_COLOR] = arrays[2]
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, surface)
 		mesh.surface_set_material(mesh.get_surface_count() - 1, part[1])
+	if not slopes.is_empty():
+		mesh.set_meta("slopes", slopes)
 	return mesh
 
 

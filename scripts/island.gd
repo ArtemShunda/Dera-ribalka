@@ -39,6 +39,13 @@ const ROAD_SETBACK := 2.75
 const VILLAGE_LANES: Array[float] = [-68.0, 88.0]
 ## Level ground around the landmark.
 const LANDMARK_RADIUS := 4.6
+## The keeper's house stands beside the lighthouse and needs more.
+const LIGHTHOUSE_RADIUS := 6.2
+const SIGHT_RADIUS := 2.8
+## Level ground under a shed: half its width and depth, with the yard in front.
+const SHED_HALF := Vector2(1.3, 1.6)
+## Over this distance the level ground of a building turns into the land around it.
+const FLOOR_EDGE := 1.7
 
 @export var title := "Island"
 @export var shape_seed := 1
@@ -89,6 +96,11 @@ var _pads := PackedVector3Array()
 var _dock_paths := PackedInt32Array()
 var _square := Vector3.ZERO
 var _houses := PackedVector3Array()
+## Where the shed of each jetty stands.
+var _sheds := PackedVector2Array()
+## Level ground under single buildings: where its middle is, and the front (x, z) and half size (y, w).
+var _floors := PackedVector3Array()
+var _floor_shapes := PackedVector4Array()
 
 
 ## Height of the ground (x) and how trodden it is from 0 to 1 (y) at a point around the centre.
@@ -106,19 +118,30 @@ func sample(point: Vector2) -> Vector2:
 		var level := (1.0 - smoothstep(VILLAGE_RADIUS, VILLAGE_RADIUS * 1.45, from_square)) * dry
 		ground = lerpf(ground, _square.y, level)
 		trodden = maxf(level * CLEARING, (1.0 - smoothstep(SQUARE_RADIUS, SQUARE_RADIUS + 0.8, from_square)) * dry)
-	for i in _pads.size():
-		var pad := _pads[i]
-		var pad_radius := LANDMARK_RADIUS if i == 0 else 2.8
-		var away := point.distance_to(Vector2(pad.x, pad.z))
-		if away < pad_radius + 3.3:
-			var weight := (1.0 - smoothstep(pad_radius, pad_radius + 3.3, away)) * dry
-			ground = lerpf(ground, pad.y, weight)
-			trodden = maxf(trodden, weight * CLEARING)
 	for path in _paths:
 		var nearest := _nearest_on_path(path, point)
 		if nearest.x < 3.4:
 			ground = lerpf(ground, nearest.y, (1.0 - smoothstep(1.0, 3.4, nearest.x)) * dry)
 			trodden = maxf(trodden, (1.0 - smoothstep(0.45, 0.85, nearest.x)) * dry)
+	# After the trails, or they would cut ramps through the ground that buildings stand on.
+	for i in _pads.size():
+		var pad := _pads[i]
+		var pad_radius := _pad_radius(i)
+		var away := point.distance_to(Vector2(pad.x, pad.z))
+		if away < pad_radius + 3.3:
+			var weight := (1.0 - smoothstep(pad_radius, pad_radius + 3.3, away)) * dry
+			ground = lerpf(ground, pad.y, weight)
+			trodden = maxf(trodden, weight * CLEARING)
+	for i in _floors.size():
+		var off := point - Vector2(_floors[i].x, _floors[i].z)
+		if off.length_squared() > 30.0:
+			continue
+		var shape := _floor_shapes[i]
+		var front := Vector2(shape.x, shape.z)
+		var beyond := Vector2(maxf(absf(off.dot(front.orthogonal())) - shape.y, 0.0), maxf(absf(off.dot(front)) - shape.w, 0.0)).length()
+		var weight := (1.0 - smoothstep(0.0, FLOOR_EDGE, beyond)) * dry
+		ground = lerpf(ground, _floors[i].y, weight)
+		trodden = maxf(trodden, weight * CLEARING)
 	return Vector2(ground, trodden)
 
 
@@ -196,6 +219,62 @@ func square_place() -> Vector3:
 	return _square
 
 
+## Where the shed beside a jetty stands.
+func shed_place(dock: int) -> Vector2:
+	_prepare()
+	return _sheds[dock]
+
+
+## Beside the start of the trail, on either side, and as far inland as it takes to stand on dry ground.
+func _find_shed(dock: int) -> Vector2:
+	var out := dock_direction(dock)
+	var start := _paths[_dock_paths[dock]][0]
+	var best := Vector2.ZERO
+	var driest := -INF
+	for side: float in [-1.0, 1.0]:
+		for i in 12:
+			var spot := Vector2(start.x, start.z) + out.orthogonal() * side * 3.4 - out * (0.8 + 0.4 * i)
+			if trail_distance(spot) < SHED_HALF.x + 0.9:
+				continue
+			var lowest := INF
+			for x: float in [-1.0, 1.0]:
+				for y: float in [-1.0, 1.0]:
+					lowest = minf(lowest, _wild_height(spot + out.orthogonal() * x * SHED_HALF.x + out * y * SHED_HALF.y))
+			if lowest > 0.7:
+				return spot
+			if lowest > driest:
+				driest = lowest
+				best = spot
+	return best
+
+
+func _pad_radius(index: int) -> float:
+	var kind := landmark if index == 0 else second_sight if index == 1 else int(more_sights[index - 2].z) as Sight
+	if kind == Sight.LIGHTHOUSE:
+		return LIGHTHOUSE_RADIUS
+	return LANDMARK_RADIUS if index == 0 else SIGHT_RADIUS
+
+
+## Levels the ground under every shed and house, once it is known where they stand.
+func _add_floors() -> void:
+	var places := PackedVector3Array()
+	var shapes := PackedVector4Array()
+	for dock in dock_count():
+		_sheds.append(_find_shed(dock))
+		var spot := _sheds[dock]
+		var out := dock_direction(dock)
+		places.append(Vector3(spot.x, sample(spot).x, spot.y))
+		shapes.append(Vector4(out.x, SHED_HALF.x, out.y, SHED_HALF.y))
+	for house in house_places():
+		var spot := Vector2(house.x, house.y)
+		var front := Vector2(sin(house.z), cos(house.z))
+		# As high as the road that the house faces.
+		places.append(Vector3(spot.x, sample(spot + front * ROAD_SETBACK).x, spot.y))
+		shapes.append(Vector4(front.x, HOUSE_HALF.x, front.y, HOUSE_HALF.y))
+	_floors = places
+	_floor_shapes = shapes
+
+
 func trail_distance(point: Vector2) -> float:
 	var best := INF
 	for path in paths():
@@ -245,9 +324,8 @@ func blocks_door(point: Vector2, margin: float) -> bool:
 
 func _try_house(spot: Vector2, front: Vector2) -> void:
 	var out := dock_direction()
-	var shed := Vector2(_paths[0][0].x, _paths[0][0].z) - out.orthogonal() * 3.4 - out * 0.8
 	# The waterfront stays open: a roof there would hide the boat when it leaves.
-	if (spot - Vector2(_square.x, _square.z)).dot(out) > 6.0 or spot.distance_to(shed) < 4.2:
+	if (spot - Vector2(_square.x, _square.z)).dot(out) > 6.0 or spot.distance_to(shed_place(0)) < 4.2:
 		return
 	var side := front.orthogonal()
 	for x: float in [-1.0, 0.0, 1.0]:
@@ -309,7 +387,7 @@ func _prepare() -> void:
 		var angle := dock + deg_to_rad(spot.x)
 		var place := Vector2.from_angle(angle) * shore_radius(angle) * spot.y
 		_pads.append(Vector3(place.x, _wild_height(place), place.y))
-		_paths.append(_make_path(stops, _pads[-1]))
+		_paths.append(_make_path(stops, _pads[-1], _pad_radius(_pads.size() - 1)))
 	if village:
 		# Side streets, left and right of the square.
 		for turn: float in VILLAGE_LANES:
@@ -318,7 +396,7 @@ func _prepare() -> void:
 	_dock_paths.append(0)
 	for i in range(1, dock_count()):
 		_dock_paths.append(_paths.size())
-		_paths.append(_make_path(PackedVector3Array([_trail_start(i)]), _pads[0]))
+		_paths.append(_make_path(PackedVector3Array([_trail_start(i)]), _pads[0], _pad_radius(0)))
 	for sight in more_sights:
 		var angle := dock + deg_to_rad(sight.x)
 		var place := Vector2.from_angle(angle) * shore_radius(angle) * sight.y
@@ -329,7 +407,8 @@ func _prepare() -> void:
 			var other := _trail_start(i)
 			if village and nearest == _trail_start(0) or other.distance_to(_pads[-1]) < nearest.distance_to(_pads[-1]):
 				nearest = other
-		_paths.append(_make_path(PackedVector3Array([nearest]), _pads[-1]))
+		_paths.append(_make_path(PackedVector3Array([nearest]), _pads[-1], _pad_radius(_pads.size() - 1)))
+	_add_floors()
 
 
 ## Where a trail leaves the beach at a jetty.
@@ -339,8 +418,8 @@ func _trail_start(dock: int) -> Vector3:
 
 
 ## A curved trail that climbs evenly from the beach.
-## All stops but the last are crossed in a straight line.
-func _make_path(stops: PackedVector3Array, goal: Vector3) -> PackedVector3Array:
+## All stops but the last are crossed in a straight line. It is level within a distance from the goal.
+func _make_path(stops: PackedVector3Array, goal: Vector3, level := 0.0) -> PackedVector3Array:
 	var path := PackedVector3Array()
 	for i in stops.size() - 1:
 		for step in 5:
@@ -349,24 +428,30 @@ func _make_path(stops: PackedVector3Array, goal: Vector3) -> PackedVector3Array:
 	var end := Vector2(goal.x, goal.z)
 	var bend := start.lerp(end, 0.5) + (end - start).orthogonal() * 0.22
 	var from_height := stops[-1].y
+	var arrival := maxf(1.0 - level / maxf(start.distance_to(end), 0.1), 0.6)
 	for i in PATH_STEPS + 1:
 		var t := float(i) / PATH_STEPS
 		var spot := start.lerp(bend, t).lerp(bend.lerp(end, t), t)
 		# Roads stay level until they have left the village.
-		var climb := maxf(t - 0.35, 0.0) / 0.65 if village else t
+		var leave := 0.35 if village else 0.0
+		var climb := clampf((t - leave) / (arrival - leave), 0.0, 1.0)
 		path.append(Vector3(spot.x, lerpf(from_height, goal.y, climb), spot.y))
 	if start.distance_to(end) > LONG_TRAIL:
-		_follow_ground(path, stops.size() * 5 - 5)
+		_follow_ground(path, stops.size() * 5 - 5, level)
 	return path
 
 
 ## A long trail that climbed evenly would run through trenches and over dams. This one goes with
 ## the hills instead, as gently as possible.
-func _follow_ground(path: PackedVector3Array, from: int) -> void:
-	for i in range(from + 1, path.size() - 1):
+func _follow_ground(path: PackedVector3Array, from: int, level: float) -> void:
+	var to := path.size() - 1
+	while to > from + 1 and Vector2(path[to - 1].x - path[-1].x, path[to - 1].z - path[-1].z).length() < level:
+		to -= 1
+		path[to].y = path[-1].y
+	for i in range(from + 1, to):
 		path[i].y = maxf(_wild_height(Vector2(path[i].x, path[i].z)), BEACH_HEIGHT * 0.8)
 	for turn in 5:
-		for i in range(from + 1, path.size() - 1):
+		for i in range(from + 1, to):
 			path[i].y = (path[i - 1].y + path[i].y * 2.0 + path[i + 1].y) * 0.25
 
 
