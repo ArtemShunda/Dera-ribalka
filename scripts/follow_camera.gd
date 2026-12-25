@@ -31,6 +31,12 @@ var _idle_time := 0.0
 var _focus := Vector3.ZERO
 
 
+## Turns the camera at once. The angle is the heading it looks along.
+func look_from(yaw: float) -> void:
+	_yaw = yaw
+	_place()
+
+
 func _ready() -> void:
 	_yaw = target.global_rotation.y
 	_idle_time = center_delay

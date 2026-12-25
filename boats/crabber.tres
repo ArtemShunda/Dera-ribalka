@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="BoatModel" format=3]
+
+[ext_resource type="Script" path="res://scripts/boat_model.gd" id="1_script"]
+[ext_resource type="ArrayMesh" path="res://assets/boat/crabber.res" id="2_mesh"]
+
+[resource]
+script = ExtResource("1_script")
+title = "Crab boat"
+mesh = ExtResource("2_mesh")
+hull_size = Vector3(2.5, 1.8, 6.1)
+hull_middle = -0.1
+lamp = Vector3(0, 2.4, -1.9)
+rod = Vector3(-1.2, 0.82, 0.35)
+stern = 2.9

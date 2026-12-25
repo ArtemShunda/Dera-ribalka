@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="BoatModel" format=3]
+
+[ext_resource type="Script" path="res://scripts/boat_model.gd" id="1_script"]
+[ext_resource type="ArrayMesh" path="res://assets/boat/cutter.res" id="2_mesh"]
+
+[resource]
+script = ExtResource("1_script")
+title = "Fishing cutter"
+mesh = ExtResource("2_mesh")
+hull_size = Vector3(2.2, 1.8, 5.4)
+hull_middle = -0.2
+lamp = Vector3(0, 2.3, -1.4)
+rod = Vector3(0.95, 0.85, 0.95)
+stern = 2.4

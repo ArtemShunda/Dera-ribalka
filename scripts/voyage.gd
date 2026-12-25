@@ -6,6 +6,8 @@ const ISLAND_SCENE := "res://scenes/island_level.tscn"
 
 ## The island being visited, or null at sea.
 static var island: Island
+## The boat the player chose, or null for the usual one.
+static var boat: BoatModel
 static var _berth := Transform3D.IDENTITY
 static var _is_returning := false
 
@@ -26,8 +28,16 @@ static func set_sail(from: Node) -> void:
 	SceneChange.start(from.get_tree(), SEA_SCENE)
 
 
+## Starts at sea in another boat.
+static func sail_in(from: Node, chosen: BoatModel) -> void:
+	if SceneChange.busy:
+		return
+	boat = chosen
+	set_sail(from)
+
+
 ## Puts the boat back at the jetty it was left at. Does nothing in a new game.
-static func place_boat(boat: Node3D) -> void:
+static func place_boat(body: Node3D) -> void:
 	if _is_returning:
-		boat.global_transform = _berth
+		body.global_transform = _berth
 		_is_returning = false

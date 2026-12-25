@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="BoatModel" format=3]
+
+[ext_resource type="Script" path="res://scripts/boat_model.gd" id="1_script"]
+[ext_resource type="ArrayMesh" path="res://assets/boat/skiff.res" id="2_mesh"]
+
+[resource]
+script = ExtResource("1_script")
+title = "Skiff"
+mesh = ExtResource("2_mesh")
+hull_size = Vector3(1.7, 1.4, 3.9)
+hull_middle = -0.05
+lamp = Vector3(0, 1.3, -2.1)
+rod = Vector3(0.7, 0.66, 1.6)
+stern = 1.8

@@ -1,13 +1,15 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/boat.gd" id="1_script"]
-[ext_resource type="ArrayMesh" path="res://assets/boat/boat.obj" id="2_mesh"]
+[ext_resource type="ArrayMesh" path="res://assets/boat/cutter.res" id="2_mesh"]
 
 [ext_resource type="Script" path="res://scripts/wake.gd" id="3_wake"]
 [ext_resource type="Shader" path="res://shaders/wake.gdshader" id="4_wake"]
 [ext_resource type="PackedScene" path="res://scenes/fishing_rod.tscn" id="5_rod"]
 [ext_resource type="Script" path="res://scripts/boat_audio.gd" id="6_audio"]
 [ext_resource type="AudioStream" path="res://assets/audio/engine.ogg" id="7_engine"]
+
+[ext_resource type="Resource" path="res://boats/cutter.tres" id="8_model"]
 
 [sub_resource type="FastNoiseLite" id="Noise_foam"]
 seed = 3
@@ -41,6 +43,7 @@ size = Vector3(2.2, 1.8, 5.4)
 [node name="Boat" type="CharacterBody3D"]
 motion_mode = 1
 script = ExtResource("1_script")
+model = ExtResource("8_model")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
 position = Vector3(0, 0.4, -0.2)

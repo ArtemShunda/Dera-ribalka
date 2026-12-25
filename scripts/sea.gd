@@ -68,7 +68,7 @@ func _process(_delta: float) -> void:
 	var boat := get_tree().get_first_node_in_group("boat") as Boat
 	if boat:
 		_material.set_shader_parameter("boat_position", boat.get_global_transform_interpolated().origin)
-		_material.set_shader_parameter("boat_size", boat.size)
+		_material.set_shader_parameter("boat_size", boat.reach())
 
 
 ## World-space height of the surface at a point (only x and z are used).

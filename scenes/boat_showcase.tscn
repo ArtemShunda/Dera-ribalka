@@ -1,0 +1,30 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/boat_showcase.gd" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/ocean.tscn" id="2"]
+[ext_resource type="Script" path="res://scripts/follow_camera.gd" id="3"]
+[ext_resource type="PackedScene" path="res://scenes/pause_menu.tscn" id="4"]
+[ext_resource type="PackedScene" path="res://scenes/hud.tscn" id="5"]
+[ext_resource type="Resource" path="res://boats/cutter.tres" id="6"]
+[ext_resource type="Resource" path="res://boats/skiff.tres" id="7"]
+[ext_resource type="Resource" path="res://boats/crabber.tres" id="8"]
+[ext_resource type="Resource" path="res://boats/smack.tres" id="9"]
+[ext_resource type="Resource" path="res://boats/tug.tres" id="10"]
+[ext_resource type="Resource" path="res://boats/trawler.tres" id="11"]
+[ext_resource type="Script" path="res://scripts/boat_model.gd" id="12"]
+
+[node name="BoatShowcase" type="Node3D"]
+script = ExtResource("1")
+fleet = Array[ExtResource("12")]([ExtResource("6"), ExtResource("7"), ExtResource("8"), ExtResource("9"), ExtResource("10"), ExtResource("11")])
+
+[node name="Ocean" parent="." instance=ExtResource("2")]
+
+[node name="Camera3D" type="Camera3D" parent="."]
+physics_interpolation_mode = 2
+current = true
+script = ExtResource("3")
+distance = 9.5
+
+[node name="PauseMenu" parent="." instance=ExtResource("4")]
+
+[node name="Hud" parent="." instance=ExtResource("5")]
