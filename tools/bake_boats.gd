@@ -3,7 +3,7 @@ extends SceneTree
 ## godot --headless --path . --script tools/bake_boats.gd
 
 func _initialize() -> void:
-	for boat: String in ["cutter", "skiff", "crabber", "smack", "tug", "trawler"]:
+	for boat: String in ["cutter", "skiff", "skiff_oar", "skiff_engine", "crabber", "smack", "tug", "trawler"]:
 		var mesh: ArrayMesh = BoatModels.new().call(boat)
 		mesh.resource_name = boat
 		var path := "res://assets/boat/%s.res" % boat

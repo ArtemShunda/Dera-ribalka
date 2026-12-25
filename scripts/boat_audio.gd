@@ -18,6 +18,8 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if _boat.model.oar:
+		return
 	var throttle := absf(Input.get_axis("move_back", "move_forward"))
 	var pace := clampf(absf(_boat.speed) / _boat.model.max_speed, 0.0, 1.0)
 	# Running under throttle, and winding down while the boat glides to a stop.

@@ -58,12 +58,11 @@ static func skiff() -> ArrayMesh:
 		var wide := made.rail_at(z)
 		for s: float in [-1.0, 1.0]:
 			made.beam(Vector3(s * (wide.x - 0.13), 0.35, z), Vector3(s * (wide.x - 0.1), wide.y, z), 0.035, B.WOOD, -1.0, 4)
-	# Oars in their locks.
+	# Oarlocks. The oars themselves move, see skiff_oar().
 	for s: float in [-1.0, 1.0]:
-		var lock := Vector3(s * 0.88, 0.72, 0.0)
-		made.beam(lock - Vector3(0, 0.1, 0), lock, 0.03, B.IRON, -1.0, 4)
-		made.beam(Vector3(s * 0.74, 0.7, 1.35), Vector3(s * 0.96, 0.74, -0.9), 0.026, B.PALE_WOOD, -1.0, 5)
-		made.box(Transform3D(Basis(Vector3.UP, -s * 0.09), Vector3(s * 0.99, 0.745, -1.15)), Vector3(0.15, 0.03, 0.55), B.RED)
+		made.beam(Vector3(s * 0.85, 0.58, 0), Vector3(s * 0.88, 0.68, 0), 0.03, B.IRON, -1.0, 4)
+		for z: float in [-0.05, 0.05]:
+			made.beam(Vector3(s * 0.88, 0.67, z), Vector3(s * 0.88, 0.78, z * 1.3), 0.014, B.IRON, -1.0, 4)
 	# A lantern on a crooked pole at the bow.
 	made.beam(Vector3(0, 0.6, -1.5), Vector3(0, 1.55, -1.62), 0.035, B.DARK_WOOD, 0.028)
 	made.beam(Vector3(0, 1.52, -1.61), Vector3(0, 1.62, -1.95), 0.025, B.DARK_WOOD)
@@ -76,6 +75,23 @@ static func skiff() -> ArrayMesh:
 	made.rope_coil(0.0, 0.34, -1.12, 0.14)
 	made.crate(Transform3D(Basis(Vector3.UP, 0.2), Vector3(-0.1, 0.34, -0.2)), Vector3(0.5, 0.2, 0.36), true)
 	made.buoy(Vector3(0.52, 0.34, -0.25), B.RED, 0.9)
+	return made.build()
+
+
+## An oar that points to starboard, with its oarlock at the origin.
+static func skiff_oar() -> ArrayMesh:
+	var made := _start(7)
+	made.beam(Vector3(-0.74, 0, 0), Vector3(-0.5, 0, 0), 0.022, B.DARK_WOOD, -1.0, 6)
+	made.beam(Vector3(-0.5, 0, 0), Vector3(1.4, 0, 0), 0.03, B.PALE_WOOD, 0.024, 6)
+	made.beam(Vector3(-0.09, 0, 0), Vector3(0.09, 0, 0), 0.038, B.ROPE, -1.0, 6)
+	made.box(_at(1.62, 0, 0), Vector3(0.52, 0.17, 0.03), B.RED)
+	made.box(_at(1.84, 0, 0), Vector3(0.1, 0.174, 0.034), B.CREAM)
+	return made.build()
+
+
+## The engine for the skiff's stern: a future upgrade that replaces rowing.
+static func skiff_engine() -> ArrayMesh:
+	var made := _start(8)
 	made.outboard(Vector3(0, 0.45, 2.02), B.RED)
 	return made.build()
 

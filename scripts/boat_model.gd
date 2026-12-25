@@ -23,3 +23,9 @@ extends Resource
 @export var rod := Vector3(0.95, 0.85, 0.95)
 ## Distance from the centre back to the stern, where the wake begins.
 @export var stern := 2.4
+
+@export_group("Oars")
+## A boat with oars is rowed and has no engine sound.
+@export var oar: Mesh
+## The starboard oarlock.
+@export var oarlock := Vector3(0.88, 0.72, 0)

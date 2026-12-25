@@ -26,6 +26,7 @@ var _half_length := 2.2
 var _half_width := 1.0
 
 @onready var _hull: Node3D = $Hull
+@onready var _oars: Oars = $Hull/Oars
 @onready var _sea: Sea = get_tree().get_first_node_in_group("sea")
 
 
@@ -59,6 +60,12 @@ func _fit_model() -> void:
 	$Hull/FishingRod.position = model.rod
 	$Wake.stern_offset = model.stern
 	$Wake.start_width = model.hull_size.x * 0.32
+	if model.oar:
+		_oars.set_up(model.oar, model.oarlock, moored)
+		# Rowing stirs up less foam than a propeller.
+		$Wake.start_width *= 0.7
+		$Wake.spread *= 0.55
+		$Wake.full_speed *= 1.5
 	_hull.scale = Vector3.ONE * size
 	_half_length = model.hull_size.z * 0.41 * size
 	_half_width = model.hull_size.x * 0.455 * size
@@ -70,11 +77,12 @@ func _fit_model() -> void:
 
 func _steer(delta: float) -> void:
 	var throttle := Input.get_axis("move_back", "move_forward")
-	var target := throttle * (model.max_speed if throttle > 0.0 else reverse_speed)
+	var target := throttle * (model.max_speed if throttle > 0.0 else reverse_speed) * _oars.push()
 	speed = move_toward(speed, target, (drag if is_zero_approx(throttle) else model.acceleration) * delta)
 
 	# The rudder only bites when water flows past it, and works backwards in reverse.
 	var rudder := Input.get_axis("turn_right", "turn_left")
+	_oars.row(delta, throttle, rudder, absf(speed) > 0.3)
 	var bite := clampf(speed / (model.max_speed * 0.4), -1.0, 1.0)
 	_turn = lerpf(_turn, rudder * bite, 1.0 - exp(-3.0 * delta))
 	rotate_y(_turn * model.turn_speed * delta)
@@ -98,7 +106,7 @@ func _float(delta: float) -> void:
 	var port := _sea.get_height(global_position - right * _half_width)
 
 	var height := (bow + stern + starboard + port) / 4.0 - global_position.y
-	var pitch := atan2(bow - stern, _half_length * 2.0) + 0.05 * speed / model.max_speed
+	var pitch := atan2(bow - stern, _half_length * 2.0) + 0.05 * speed / model.max_speed + 0.03 * _oars.beat()
 	var roll := atan2(starboard - port, _half_width * 2.0) + _turn * turn_lean
 
 	var weight := 1.0 - exp(-float_response * delta)
