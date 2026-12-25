@@ -2,7 +2,7 @@ class_name IslandTerrain
 extends RefCounted
 ## Turns an Island into a flat-shaded ground mesh, at sea size or at walking size.
 
-enum Surface { GRASS, ROCK, SAND, PATH, LAKE_BED }
+enum Surface { GRASS, ROCK, SAND, PATH, LAKE_BED, STREAM_BED }
 
 ## The ground drops away below this depth (at sea size), and so goes under the seabed, which takes
 ## over from there. Deeper than anyone can wade.
@@ -66,6 +66,8 @@ func sample(x: float, z: float) -> Vector2:
 		if island.has_lake():
 			# A dip in the bank of a lake would let the water hang in the air.
 			bumps *= smoothstep(Island.LAKE_BANK_WIDTH, Island.LAKE_BANK_WIDTH * 2.0, island.lake_shore_distance(Vector2(x, z) / _across))
+		if island.has_stream():
+			bumps *= smoothstep(Island.STREAM_HALF + 0.4, Island.STREAM_HALF + Island.STREAM_BANK, island.stream_distance(Vector2(x, z) / _across))
 		ground += bumps
 	var dive := ground + DIVE_DEPTH * _up
 	if dive < 0.0:
@@ -194,6 +196,8 @@ func _surface_of(point: Vector3, steepness: float, path: float) -> Surface:
 	var height := point.y / _up
 	if island.has_lake() and height < island.lake_place().y + 0.12 and island.lake_shore_distance(Vector2(point.x, point.z) / _across) < 1.0:
 		return Surface.LAKE_BED
+	if island.has_stream() and island.stream_distance(Vector2(point.x, point.z) / _across) < Island.STREAM_HALF + 0.25:
+		return Surface.STREAM_BED
 	if path > 0.45:
 		return Surface.PATH
 	if height < Island.BEACH_HEIGHT * 1.05 and island.wildness(Vector2(point.x, point.z).angle()) < 0.45:
@@ -215,6 +219,9 @@ func _paint(point: Vector3, surface: Surface, steepness: float, luck: float) -> 
 			# Damp earth at the edge, then mud with darker weedy patches.
 			var depth := clampf((island.lake_place().y - height) / Island.LAKE_DEPTH, 0.0, 1.0)
 			color = island.path_color.lerp(island.sand_color, 0.35).lerp(Color(0.25, 0.3, 0.2), smoothstep(0.1, 0.9, depth)) * lerpf(0.85, 1.0, depth)
+		Surface.STREAM_BED:
+			# Wet pebbles.
+			color = island.rock_color.lerp(island.path_color, 0.4) * (0.72 + 0.12 * luck)
 		Surface.ROCK:
 			if steepness > 1.25 or height < 1.0:
 				# Layers of darker and lighter stone.

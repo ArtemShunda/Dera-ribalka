@@ -6,7 +6,7 @@ extends Resource
 ## All positions and sizes here are in "sea size" metres. Ashore everything is stretched
 ## by ACROSS and UP, and the dock by DOCK.
 
-enum Sight { NONE, LIGHTHOUSE, CABIN, STONE_CIRCLE, WRECK, CAMP, LAKE }
+enum Sight { NONE, LIGHTHOUSE, CABIN, STONE_CIRCLE, WRECK, CAMP, LAKE, MINE, CHAPEL, LOOKOUT }
 
 ## How many times wider and higher the island is when walking on it.
 const ACROSS := 2.75
@@ -49,6 +49,17 @@ const LAKE_BANK := 0.3
 const LAKE_BANK_WIDTH := 2.6
 ## How far the pier at a lake reaches over the water.
 const LAKE_PIER := 4.6
+## A stream: half its width, how deep it is in the middle, and how wide its banks are.
+const STREAM_HALF := 0.8
+const STREAM_DEPTH := 0.4
+const STREAM_BANK := 2.0
+## From the middle of a stream to either end of the bridge over it, and how high the bridge is above the water.
+const BRIDGE_HALF := 2.3
+const BRIDGE_HEIGHT := 0.85
+## Distance between the points of trails and streams that are drawn by hand.
+const TRAIL_STEP := 1.4
+## Trails no longer change the ground at this distance.
+const TRAIL_REACH := 3.4
 ## Over this distance the level ground of a building turns into the land around it.
 const FLOOR_EDGE := 1.7
 
@@ -80,6 +91,15 @@ const FLOOR_EDGE := 1.7
 @export var more_sights := PackedVector3Array()
 ## Islands with the same archipelago share this name on the map.
 @export var archipelago := ""
+
+@export_group("Trails")
+## A long walk through the wilds, point by point in metres from the middle of the island. It begins
+## at the end of a street, and further sights are reached from it.
+@export var loop_trail := PackedVector2Array()
+## The way up to a Sight.LOOKOUT, from the loop.
+@export var climb_trail := PackedVector2Array()
+## A stream, from its spring down to the sea. The loop crosses it on a bridge.
+@export var stream := PackedVector2Array()
 
 @export_group("Village")
 ## Houses around a square, just inland from the jetty.
@@ -122,6 +142,14 @@ var _houses := PackedVector3Array()
 ## The middle of the lake, at the height of its water, and where its trail meets the pier.
 var _lake := Vector3.INF
 var _lake_landing := Vector3.ZERO
+## The points of the stream, each at the height of its water.
+var _stream := PackedVector3Array()
+var _stream_bounds := Rect2()
+## The long walk, and the middle of its bridge.
+var _loop := PackedVector3Array()
+var _bridge := Transform3D()
+## The ground that each trail can change, so that all others can be skipped quickly.
+var _path_bounds: Array[Rect2] = []
 ## Where the shed of each jetty stands.
 var _sheds := PackedVector2Array()
 ## Level ground under single buildings: where its middle is, and the front (x, z) and half size (y, w).
@@ -144,10 +172,12 @@ func sample(point: Vector2) -> Vector2:
 		var level := (1.0 - smoothstep(village_radius, village_radius * 1.45, from_square)) * dry
 		ground = lerpf(ground, _square.y, level)
 		trodden = maxf(level * CLEARING, (1.0 - smoothstep(SQUARE_RADIUS, SQUARE_RADIUS + 0.8, from_square)) * dry)
-	for path in _paths:
-		var nearest := _nearest_on_path(path, point)
-		if nearest.x < 3.4:
-			ground = lerpf(ground, nearest.y, (1.0 - smoothstep(1.0, 3.4, nearest.x)) * dry)
+	for i in _paths.size():
+		if i < _path_bounds.size() and not _path_bounds[i].has_point(point):
+			continue
+		var nearest := _nearest_on_path(_paths[i], point)
+		if nearest.x < TRAIL_REACH:
+			ground = lerpf(ground, nearest.y, (1.0 - smoothstep(1.0, TRAIL_REACH, nearest.x)) * dry)
 			trodden = maxf(trodden, (1.0 - smoothstep(0.45, 0.85, nearest.x)) * dry)
 	if has_lake():
 		var bank := lake_shore_distance(point)
@@ -158,6 +188,13 @@ func sample(point: Vector2) -> Vector2:
 			if bank < 0.0:
 				ground = _lake.y - LAKE_DEPTH * smoothstep(0.0, lake_radius * 0.62, -bank)
 				trodden = 0.0
+	if _stream_bounds.has_point(point):
+		var water := _nearest_on_path(_stream, point)
+		if water.x < STREAM_HALF + STREAM_BANK:
+			# A bed with banks just above the water, which then turn into the land around.
+			var bed := water.y - STREAM_DEPTH * smoothstep(-0.1, 1.2, water.y) * (1.0 - pow(minf(water.x / STREAM_HALF, 1.0), 2.0)) + 0.2 * smoothstep(STREAM_HALF, STREAM_HALF + 0.4, water.x)
+			ground = lerpf(bed, ground, smoothstep(STREAM_HALF + 0.2, STREAM_HALF + STREAM_BANK, water.x))
+			trodden *= smoothstep(STREAM_HALF, STREAM_HALF + 0.3, water.x)
 	# After the trails, or they would cut ramps through the ground that buildings stand on.
 	for i in _pads.size():
 		var pad := _pads[i]
@@ -253,6 +290,34 @@ func lake_depth(point: Vector2) -> float:
 func lake_landing() -> Vector3:
 	_prepare()
 	return _lake_landing
+
+
+func has_stream() -> bool:
+	_prepare()
+	return not _stream.is_empty()
+
+
+## The stream from its spring to the sea. Every point is at the height of the water.
+func stream_course() -> PackedVector3Array:
+	_prepare()
+	return _stream
+
+
+## Distance to the middle of the stream, or INF if that is far away.
+func stream_distance(point: Vector2) -> float:
+	return _nearest_on_path(_stream, point).x if _stream_bounds.has_point(point) else INF
+
+
+## The middle of the bridge's deck. It leads along Z.
+func bridge_place() -> Transform3D:
+	_prepare()
+	return _bridge
+
+
+## The points of the long walk through the wilds.
+func loop_course() -> PackedVector3Array:
+	_prepare()
+	return _loop
 
 
 ## Where the shipyard stands on the beach (x and z), and the direction of its slipway in radians.
@@ -354,6 +419,10 @@ func _find_shed(dock: int) -> Vector2:
 func _pad_radius(index: int) -> float:
 	if _kind_of(index) == Sight.LIGHTHOUSE:
 		return LIGHTHOUSE_RADIUS
+	match _kind_of(index):
+		Sight.MINE: return 2.2
+		Sight.CHAPEL: return 4.4
+		Sight.LOOKOUT: return 2.0
 	return LANDMARK_RADIUS if index == 0 else SIGHT_RADIUS
 
 
@@ -387,8 +456,12 @@ func _add_floors() -> void:
 
 func trail_distance(point: Vector2) -> float:
 	var best := INF
-	for path in paths():
-		best = minf(best, _nearest_on_path(path, point).x)
+	_prepare()
+	for i in _paths.size():
+		# The bounds are wider than the trail, so nothing outside them by "best" can be nearer.
+		if best < 1000.0 and i < _path_bounds.size() and not _path_bounds[i].grow(best).has_point(point):
+			continue
+		best = minf(best, _nearest_on_path(_paths[i], point).x)
 	return best
 
 
@@ -524,6 +597,10 @@ func _prepare() -> void:
 	for i in range(1, dock_count()):
 		_dock_paths.append(_paths.size())
 		_paths.append(_make_path(PackedVector3Array([_trail_start(i)]), _pads[0], _pad_radius(0)))
+	if stream.size() > 1:
+		_dig_stream()
+	if loop_trail.size() > 1:
+		_add_loop()
 	for sight in more_sights:
 		var angle := dock + deg_to_rad(sight.x)
 		var place := Vector2.from_angle(angle) * shore_radius(angle) * sight.y
@@ -531,14 +608,124 @@ func _prepare() -> void:
 		if int(sight.z) == Sight.LAKE:
 			_dig_lake(_pads.size() - 1)
 			continue
+		if int(sight.z) == Sight.LOOKOUT and not _loop.is_empty() and climb_trail.size() > 1:
+			var climb := climb_trail.duplicate()
+			var fork := _nearest_point(_loop, climb[0])
+			climb[0] = Vector2(fork.x, fork.z)
+			climb.append(place)
+			_paths.append(_wild_trail(climb, fork.y, _pads[-1].y, 26))
+			continue
 		# From the nearest jetty, but not through the village.
 		var nearest := _trail_start(0)
 		for i in range(1, dock_count()):
 			var other := _trail_start(i)
 			if village and nearest == _trail_start(0) or other.distance_to(_pads[-1]) < nearest.distance_to(_pads[-1]):
 				nearest = other
+		if not _loop.is_empty():
+			nearest = _nearest_point(_loop, place)
 		_paths.append(_make_path(PackedVector3Array([nearest]), _pads[-1], _pad_radius(_pads.size() - 1)))
+	for path in _paths:
+		_path_bounds.append(_bounds_of(path, TRAIL_REACH))
 	_add_floors()
+
+
+static func _bounds_of(course: PackedVector3Array, reach: float) -> Rect2:
+	var bounds := Rect2(course[0].x, course[0].z, 0.0, 0.0)
+	for spot in course:
+		bounds = bounds.expand(Vector2(spot.x, spot.z))
+	return bounds.grow(reach)
+
+
+static func _nearest_point(course: PackedVector3Array, to: Vector2) -> Vector3:
+	var best := course[0]
+	for spot in course:
+		if Vector2(spot.x, spot.z).distance_squared_to(to) < Vector2(best.x, best.z).distance_squared_to(to):
+			best = spot
+	return best
+
+
+## Evenly spaced points on a smooth line through all stops.
+static func _smooth_line(stops: PackedVector2Array) -> PackedVector2Array:
+	var curve := Curve2D.new()
+	curve.bake_interval = TRAIL_STEP * 0.25
+	for i in stops.size():
+		var along := (stops[mini(i + 1, stops.size() - 1)] - stops[maxi(i - 1, 0)]) / 6.0
+		curve.add_point(stops[i], -along, along)
+	var steps := maxi(roundi(curve.get_baked_length() / TRAIL_STEP), 2)
+	var line := PackedVector2Array()
+	for i in steps + 1:
+		line.append(curve.sample_baked(curve.get_baked_length() * i / steps))
+	return line
+
+
+## A trail through the hills, as even as "evenness" turns of smoothing make it.
+func _wild_trail(stops: PackedVector2Array, from_height: float, to_height: float, evenness: int) -> PackedVector3Array:
+	var trail := PackedVector3Array()
+	for spot in _smooth_line(stops):
+		trail.append(Vector3(spot.x, maxf(_wild_height(spot), BEACH_HEIGHT * 0.8), spot.y))
+	trail[0].y = from_height
+	trail[-1].y = to_height
+	for turn in evenness:
+		for i in range(1, trail.size() - 1):
+			trail[i].y = (trail[i - 1].y + trail[i].y * 2.0 + trail[i + 1].y) * 0.25
+	return trail
+
+
+## Water only ever flows down. Where the land drops quickly there is a waterfall.
+func _dig_stream() -> void:
+	var line := _smooth_line(stream)
+	var height := INF
+	for i in line.size() - 1:
+		for half: float in [0.0, 0.5]:
+			var spot := line[i].lerp(line[i + 1], half)
+			# It stays above the sea until it gets there.
+			var land := _wild_height(spot)
+			height = maxf(minf(height, land - 0.3), 0.1) if land > 0.1 else -0.3
+			_stream.append(Vector3(spot.x, height, spot.y))
+	_stream_bounds = _bounds_of(_stream, STREAM_HALF + STREAM_BANK)
+
+
+## The long walk is cut into pieces, because most of the island is far away from most of them.
+func _add_loop() -> void:
+	var nearest := func(to: Vector2) -> Vector3:
+		var best := _paths[0][0]
+		for path in _paths:
+			var spot := _nearest_point(path, to)
+			if Vector2(spot.x, spot.z).distance_to(to) < Vector2(best.x, best.z).distance_to(to):
+				best = spot
+		return best
+	var stops := loop_trail.duplicate()
+	var from: Vector3 = nearest.call(stops[0])
+	var to: Vector3 = nearest.call(stops[-1])
+	stops[0] = Vector2(from.x, from.z)
+	stops[-1] = Vector2(to.x, to.z)
+	_loop = _wild_trail(stops, from.y, to.y, 14)
+	_add_bridge()
+	var piece := 12
+	for i in range(0, _loop.size() - 1, piece):
+		# No piece may be too short to be a trail.
+		var end := i + piece + 1 if i + piece * 1.5 < _loop.size() else _loop.size()
+		_paths.append(_loop.slice(i, end))
+		if end == _loop.size():
+			break
+
+
+## Where the long walk crosses the stream, it becomes level and stays above the water.
+func _add_bridge() -> void:
+	for i in _loop.size() - 1:
+		var a := Vector2(_loop[i].x, _loop[i].z)
+		var b := Vector2(_loop[i + 1].x, _loop[i + 1].z)
+		for j in _stream.size() - 1:
+			var crossing: Variant = Geometry2D.segment_intersects_segment(a, b, Vector2(_stream[j].x, _stream[j].z), Vector2(_stream[j + 1].x, _stream[j + 1].z))
+			if crossing == null:
+				continue
+			var middle: Vector2 = crossing
+			var height := _stream[j].y + BRIDGE_HEIGHT
+			for k in _loop.size():
+				var away := middle.distance_to(Vector2(_loop[k].x, _loop[k].z))
+				_loop[k].y = lerpf(height, _loop[k].y, smoothstep(BRIDGE_HALF + 1.0, BRIDGE_HALF + 7.0, away))
+			_bridge = Transform3D(Basis(Vector3.UP, atan2(b.x - a.x, b.y - a.y)), Vector3(middle.x, height, middle.y))
+			return
 
 
 ## Fills the lake up to a height that suits the land around it, and leads a trail to it from the

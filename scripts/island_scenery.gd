@@ -61,6 +61,7 @@ func _init(terrain: IslandTerrain, ashore: bool) -> void:
 		_add_jetty(dock)
 	_add_village()
 	_add_shipyard()
+	_add_wilds()
 	_add_stacks()
 	_add_nature()
 
@@ -109,6 +110,10 @@ func _add_sight(kind: Island.Sight, place: Vector3, path: PackedVector3Array) ->
 	# The wreck is best seen from its side.
 	var turn := 1.1 if kind == Island.Sight.WRECK else 0.0
 	var at := Transform3D(Basis(Vector3.UP, facing(place, path) + turn), place * Vector3(_across, _up, _across))
+	if kind == Island.Sight.LOOKOUT and _island.village:
+		# The bench looks down on the village.
+		var view := _island.square_place() - place
+		at.basis = Basis(Vector3.UP, atan2(view.x, view.z))
 	var size := 1.0 if _ashore else (SEA_LANDMARK_SCALE if kind == Island.Sight.LIGHTHOUSE else SEA_PROP_SCALE)
 	_add_structure(IslandProps.sight.bind(kind), at, size)
 	var glow := IslandProps.light_of(kind)
@@ -173,6 +178,71 @@ func is_on_floorboards(point: Vector3) -> bool:
 		if (room[1] as AABB).has_point(room[0] * point):
 			return true
 	return false
+
+
+## The stream with its bridge, and signposts along the long walk.
+func _add_wilds() -> void:
+	if _island.has_stream():
+		var stream := Stream.new(_terrain, _across, _up, _prop_scale)
+		add_child(stream)
+		_add_stream_rocks(stream)
+	var loop := _island.loop_course()
+	if loop.is_empty():
+		return
+	var deck := _island.bridge_place()
+	if deck.origin != Vector3.ZERO:
+		var length := Island.BRIDGE_HALF * 2.0 * _across / _prop_scale
+		var at := Transform3D(deck.basis, deck.origin * Vector3(_across, _up, _across) + Vector3(0, 0.06 * _prop_scale, 0))
+		_add_structure(Ruins.bridge.bind(length), at, _prop_scale)
+		_wooden_floors.append([at.affine_inverse(), AABB(Vector3(-1.2, -0.5, -length * 0.5), Vector3(2.4, 1.5, length))])
+	# Where the walk begins, and where a trail to a sight leaves it.
+	_add_signpost(loop, 1, PackedFloat32Array([_direction(loop[1], loop[4])]))
+	for sight in _island.sights():
+		if sight[0] in [Island.Sight.MINE, Island.Sight.CHAPEL, Island.Sight.LOOKOUT]:
+			var fork: Vector3 = sight[2][0]
+			var i := loop.find(fork)
+			if i > 1 and i < loop.size() - 2:
+				_add_signpost(loop, i, PackedFloat32Array([_direction(loop[i], loop[i + 2]), _direction(fork, sight[2][3]), _direction(loop[i], loop[i - 2])]))
+
+
+static func _direction(from: Vector3, to: Vector3) -> float:
+	return atan2(to.x - from.x, to.z - from.z)
+
+
+## Beside a trail, on the side that is further from all others.
+func _add_signpost(trail: PackedVector3Array, i: int, ways: PackedFloat32Array) -> void:
+	var here := Vector2(trail[i].x, trail[i].z)
+	var aside := Vector2(trail[i + 1].x - trail[i - 1].x, trail[i + 1].z - trail[i - 1].z).normalized().orthogonal() * 1.15
+	var spot := here + aside if _island.trail_distance(here + aside) > _island.trail_distance(here - aside) else here - aside
+	_add_structure(Ruins.signpost.bind(ways), _on_ground(spot, 0.0), _prop_scale)
+
+
+## Boulders on both sides of every waterfall and around the spring.
+func _add_stream_rocks(stream: Stream) -> void:
+	var spots := PackedVector3Array()
+	var course := _island.stream_course()
+	var spring := course[0] * Vector3(_across, _up, _across)
+	var uphill := (course[0] - course[2]) * Vector3(1, 0, 1)
+	for turn: float in [-1.3, -0.45, 0.45, 1.3]:
+		spots.append(spring + uphill.normalized().rotated(Vector3.UP, turn) * (Island.STREAM_HALF + 0.35) * _across)
+	for fall in stream.falls:
+		var nearest := 0
+		for i in course.size() - 1:
+			var here := course[i] * Vector3(_across, 0, _across)
+			if here.distance_squared_to(fall * Vector3(1, 0, 1)) < (course[nearest] * Vector3(_across, 0, _across)).distance_squared_to(fall * Vector3(1, 0, 1)):
+				nearest = i
+		var side := ((course[nearest + 1] - course[nearest]) * Vector3(1, 0, 1)).normalized().cross(Vector3.UP)
+		for way: float in [-1.0, 1.0]:
+			spots.append(fall + side * way * (Island.STREAM_HALF + 0.45) * _across)
+	for i in spots.size():
+		var mesh := _model(IslandProps.rock, _island.rock_color, i % 3)
+		var size := [1.5, 1.1, 1.9, 1.3][i % 4] * _prop_scale as float
+		var at := Transform3D(Basis(Vector3.UP, i * 2.1), Vector3(spots[i].x, _terrain.surface_height(spots[i].x, spots[i].z) - 0.1 * size, spots[i].z))
+		_show(mesh, at.scaled_local(Vector3.ONE * size))
+		if _ashore:
+			var shape := ConvexPolygonShape3D.new()
+			shape.points = at.scaled_local(Vector3.ONE * size) * mesh.create_convex_shape().points
+			_collide(shape, Transform3D.IDENTITY)
 
 
 ## The lake with its pier, reeds and water lilies.

@@ -147,7 +147,34 @@ func landmarks() -> Dictionary:
 		places["The " + villager.title] = villager.global_transform * Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0.1, -2.9))
 	if island.has_lake():
 		places["The lake"] = IslandScenery.lake_pier(island, true) * Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0.1, 1.0))
+	for sight in island.sights():
+		var title: String = { Island.Sight.MINE: "The old mine", Island.Sight.CHAPEL: "The chapel ruin", Island.Sight.LOOKOUT: "The lookout" }.get(sight[0], "")
+		if title:
+			var trail: PackedVector3Array = sight[2]
+			var spot := trail[-1].lerp(trail[-2], 0.0 if sight[0] == Island.Sight.LOOKOUT else 1.0) * Vector3(Island.ACROSS, 0, Island.ACROSS)
+			if sight[0] != Island.Sight.LOOKOUT:
+				spot = _short_of(trail, 9.0)
+			places[title] = _standing_at(spot, trail[-1])
+	if island.has_stream() and not island.loop_course().is_empty():
+		var bridge := island.bridge_place()
+		places["The bridge"] = _standing_at(bridge * Vector3(0, 0, -3.6) * Vector3(Island.ACROSS, 0, Island.ACROSS), bridge.origin)
 	return places
+
+
+## The point of a trail that is still so many metres from its end.
+func _short_of(trail: PackedVector3Array, metres: float) -> Vector3:
+	for i in range(trail.size() - 1, -1, -1):
+		var away := (trail[i] - trail[-1]) * Vector3(Island.ACROSS, 0, Island.ACROSS)
+		if away.length() >= metres:
+			return trail[i] * Vector3(Island.ACROSS, 0, Island.ACROSS)
+	return trail[0] * Vector3(Island.ACROSS, 0, Island.ACROSS)
+
+
+## On the ground at a spot, looking to a point of the island (at sea size).
+func _standing_at(spot: Vector3, view: Vector3) -> Transform3D:
+	spot.y = _terrain.surface_height(spot.x, spot.z) + 0.2
+	var way := view * Vector3(Island.ACROSS, 0, Island.ACROSS) - spot
+	return Transform3D(Basis(Vector3.UP, atan2(-way.x, -way.z)), spot)
 
 
 ## Takes the player to one of the landmarks.

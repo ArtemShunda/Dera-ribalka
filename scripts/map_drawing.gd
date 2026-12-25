@@ -278,6 +278,7 @@ func _draw_island(land: SeaChart.Land) -> void:
 		var shore := on_paper(land.center + island.dock_shore(dock))
 		var out := island.dock_direction(dock)
 		_pen.line([shore - out * 2.0, shore + out * 9.0], 3.0)
+	_draw_stream(land, 1.6)
 	for path in island.paths():
 		var way := PackedVector2Array()
 		for spot in path:
@@ -333,6 +334,15 @@ func _draw_lake(land: SeaChart.Land) -> void:
 	_pen.area(shore, MapPen.PAPER)
 	_pen.wash(shore, Color(SEA, 0.75), 1.0)
 	_pen.line(shore, 1.4, MapPen.INK, 0.5, true)
+
+
+func _draw_stream(land: SeaChart.Land, width: float) -> void:
+	var way := PackedVector2Array()
+	for spot in land.island.stream_course():
+		way.append(on_paper(land.center + Vector2(spot.x, spot.z)))
+	if way.size() > 1:
+		_pen.line(way, maxf(width, 1.6) + 1.6, Color(MapPen.INK, 0.75), 0.4)
+		_pen.line(way, maxf(width, 1.6), MapPen.PAPER.lerp(SEA, 0.75), 0.4)
 
 
 ## A boat on a slipway.
@@ -439,6 +449,32 @@ func _draw_sight(foot: Vector2, sight: Island.Sight) -> void:
 			_pen.area(tent, MapPen.PAPER.lightened(0.2))
 			_pen.line(tent, 1.3, MapPen.INK, 0.3, true)
 			_pen.line([foot + Vector2(0, -9), foot + Vector2(-1.5, 0)], 1.0, MapPen.INK, 0.2)
+		Island.Sight.MINE:
+			# A dark hole between timbers, under a hill.
+			var hill := PackedVector2Array([foot + Vector2(-9, 0), foot + Vector2(-6, -8), foot + Vector2(-1, -12), foot + Vector2(5, -9), foot + Vector2(9, 0)])
+			_pen.area(hill, MapPen.PAPER.darkened(0.18))
+			_pen.line(hill, 1.3, MapPen.INK, 0.4)
+			_pen.area([foot + Vector2(-3, 0), foot + Vector2(-2.6, -6), foot + Vector2(2.6, -6), foot + Vector2(3, 0)], Color(MapPen.INK, 0.9))
+			_pen.line([foot + Vector2(-4.2, -6.4), foot + Vector2(4.2, -6.4)], 1.7, MapPen.INK, 0.2)
+		Island.Sight.CHAPEL:
+			# A gable with a broken wall, and a grave.
+			var ruin := PackedVector2Array([foot + Vector2(-8, 0), foot + Vector2(-8, -7), foot + Vector2(-5, -12), foot + Vector2(-2, -7.5), foot + Vector2(0, -6), foot + Vector2(1.5, -3), foot + Vector2(3, 0)])
+			_pen.area(ruin, MapPen.PAPER.lightened(0.2))
+			_pen.line(ruin, 1.3, MapPen.INK, 0.4, true)
+			_pen.line([foot + Vector2(-5, 0), foot + Vector2(-5, -4)], 2.2, MapPen.INK, 0.1)
+			for cross: Vector3 in [Vector3(-5, -12, 5.0), Vector3(7, 0, 7.0)]:
+				var base := foot + Vector2(cross.x, cross.y)
+				_pen.line([base, base + Vector2(0, -cross.z)], 1.3, MapPen.INK, 0.1)
+				_pen.line([base + Vector2(-1.8, -cross.z * 0.65), base + Vector2(1.8, -cross.z * 0.65)], 1.3, MapPen.INK, 0.1)
+		Island.Sight.LOOKOUT:
+			# A flag on a heap of stones.
+			var heap := PackedVector2Array([foot + Vector2(-5, 0), foot + Vector2(-2.5, -4), foot + Vector2(2, -4.4), foot + Vector2(5, 0)])
+			_pen.area(heap, MapPen.PAPER.darkened(0.12))
+			_pen.line(heap, 1.2, MapPen.INK, 0.3, true)
+			_pen.line([foot + Vector2(0, -4), foot + Vector2(0, -17)], 1.3, MapPen.INK, 0.2)
+			var flag := PackedVector2Array([foot + Vector2(0, -17), foot + Vector2(8, -14.5), foot + Vector2(0, -12)])
+			_pen.area(flag, RED)
+			_pen.line(flag, 1.1, MapPen.INK, 0.2, true)
 
 
 ## Under the island, or above it if there are rocks in the way.

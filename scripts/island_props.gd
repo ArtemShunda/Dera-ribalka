@@ -502,6 +502,9 @@ static func sight(ground: Callable, kind: Island.Sight) -> ArrayMesh:
 		Island.Sight.STONE_CIRCLE: return stone_circle(ground)
 		Island.Sight.WRECK: return wreck(ground)
 		Island.Sight.CAMP: return camp(ground)
+		Island.Sight.MINE: return Ruins.mine(ground)
+		Island.Sight.CHAPEL: return Ruins.chapel(ground)
+		Island.Sight.LOOKOUT: return Ruins.lookout(ground)
 	return null
 
 
@@ -512,6 +515,7 @@ static func light_of(kind: Island.Sight) -> Vector4:
 		Island.Sight.CABIN: return Vector4(0, 2.3, 6.4, 11)
 		Island.Sight.STONE_CIRCLE: return Vector4(0, 2.2, 0, 11)
 		Island.Sight.CAMP: return Vector4(0, 1.1, 0, 11)
+		Island.Sight.CHAPEL: return Vector4(Ruins.CHAPEL_LAMP.x, 2.0, Ruins.CHAPEL_LAMP.z + 0.6, 12)
 	return Vector4.ZERO
 
 

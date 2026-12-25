@@ -14,6 +14,9 @@ const NAMES := {
 	Island.Sight.WRECK: "Old wreck",
 	Island.Sight.CAMP: "Camp",
 	Island.Sight.LAKE: "Lake",
+	Island.Sight.MINE: "Old mine",
+	Island.Sight.CHAPEL: "Chapel ruin",
+	Island.Sight.LOOKOUT: "Lookout",
 }
 
 var _land: SeaChart.Land
@@ -71,6 +74,7 @@ func _draw() -> void:
 			if land.island.can_land:
 				_label(land.island.title, on_paper(land.center) + Vector2(0, land.island.radius * _scale * 0.5))
 	_draw_ground()
+	_draw_stream(_land, 0.9 * _scale)
 	_draw_trails()
 	_draw_lake(_land)
 	_draw_things()
@@ -284,7 +288,7 @@ func _draw_things() -> void:
 		var spot := Vector2.from_angle(_pen.chance() * TAU) * sqrt(_pen.chance()) * _island.radius * 1.2
 		var inland := 1.0 - spot.length() / _island.shore_radius(spot.angle())
 		if inland > _island.beach_width() * 1.4 and _island.is_wooded(spot) and _island.trail_distance(spot) > maxf(2.0, 9.0 / _scale) \
-				and not (_island.has_lake() and _island.lake_shore_distance(spot) < 2.0):
+				and not (_island.has_lake() and _island.lake_shore_distance(spot) < 2.0) and _island.stream_distance(spot) > 2.0:
 			add.call(_here(spot), (2.7 if _scale > 2.5 else 4.6) * tree, tree, _draw_tree.bind(_pen.chance() < _island.dead_trees, _island.tree_color))
 	things.sort_custom(func(a: Array, b: Array) -> bool: return a[0].y < b[0].y)
 	for thing in things:
