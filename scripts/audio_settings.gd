@@ -11,6 +11,7 @@ const GROUPS := {
 	SoundGroups.BOAT: "Boat",
 	SoundGroups.FISHING: "Fishing",
 	SoundGroups.STEPS: "Footsteps",
+	SoundGroups.VILLAGE: "Village",
 }
 const PREVIEW_TIME := 1.2
 

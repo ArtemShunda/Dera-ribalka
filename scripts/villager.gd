@@ -62,6 +62,11 @@ func _init() -> void:
 	_body.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 
 
+## Whether the player can talk to them now.
+func can_talk() -> bool:
+	return true
+
+
 func next_line() -> String:
 	var line := _lines[_next_line]
 	_next_line = (_next_line + 1) % _lines.size()

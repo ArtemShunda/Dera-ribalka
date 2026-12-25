@@ -26,12 +26,18 @@ var _rng := RandomNumberGenerator.new()
 var _body: StaticBody3D
 ## The people who live here. Only ashore.
 var villagers: Array[Villager] = []
+## Everybody else in a lively village, and the animals there. Only ashore.
+var life: VillageLife
+## Where the things stand that the villagers use.
+var spots := {}
 ## In front of the player's home, looking away from the door. Null if the player does not live here.
 var home: Variant = null
 ## Wooden floors to walk on: the transform that leads into each room, and the floor there.
 var _wooden_floors: Array[Array] = []
 ## Outlines of the structures, each with the transform that leads into it.
 var _taken: Array[Array] = []
+## Yards that nothing may grow in: x, z and radius.
+var _yards := PackedVector3Array()
 ## How much larger the land is than on the first islands, for the number of plants.
 var _plenty := 1.0
 ## Plants and rocks that several islands share, by what they are and their colour.
@@ -64,6 +70,9 @@ func _init(terrain: IslandTerrain, ashore: bool) -> void:
 	_add_wilds()
 	_add_stacks()
 	_add_nature()
+	if ashore and _island.village and _island.is_lively:
+		life = VillageLife.new(self, _terrain)
+		add_child(life)
 
 
 ## The jetty's inner end, on the beach, looking out to sea along +Z.
@@ -273,7 +282,8 @@ func _add_lake() -> void:
 	# A bench on the bank, looking over the water.
 	var aside := ahead.normalized().cross(Vector3.UP)
 	var seat := landing + aside * 2.3 - ahead.normalized() * 0.3
-	_add_structure(Houses.bench, _on_ground(Vector2(seat.x, seat.z), atan2(ahead.x, ahead.z)), _prop_scale)
+	spots.lake_bench = _on_ground(Vector2(seat.x, seat.z), atan2(ahead.x, ahead.z))
+	_add_structure(Houses.bench, spots.lake_bench, _prop_scale)
 	var boat := landing - aside * 2.6 - ahead.normalized() * 0.2
 	_add_structure(IslandProps.rowboat, _on_ground(Vector2(boat.x, boat.z), atan2(ahead.x, ahead.z) + 0.5), _prop_scale)
 
@@ -322,6 +332,8 @@ func _add_jetty(dock: int) -> void:
 	var width := DECK_WIDTH * _dock
 	var mesh := IslandProps.jetty(length, width, 4.0 * _dock)
 	_show(mesh, at)
+	if dock == 0:
+		_find_gull_posts(mesh, at, IslandProps.jetty_posts(length, width))
 	var deck := BoxShape3D.new()
 	deck.size = Vector3(width, 0.4 if _ashore else 2.0, length)
 	_collide(deck, at * Transform3D(Basis.IDENTITY, Vector3(0, -deck.size.y * 0.5, length * 0.5)))
@@ -341,6 +353,19 @@ func _add_jetty(dock: int) -> void:
 				continue
 			spot.y = _terrain.surface_height(spot.x, spot.z)
 			_add_lantern(Transform3D(Basis(Vector3.UP, atan2(ahead.x, ahead.z)), spot))
+
+
+## The tops of the last posts of the jetty, but not of those beside the boat.
+func _find_gull_posts(jetty: ArrayMesh, at: Transform3D, posts: PackedVector3Array) -> void:
+	var corners: PackedVector3Array = jetty.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var found := PackedVector3Array()
+	for i: int in [posts.size() - 2, posts.size() - 6]:
+		var top := posts[i]
+		for corner in corners:
+			if absf(corner.x - top.x) < 0.1 * _dock and absf(corner.z - top.z) < 0.1 * _dock:
+				top.y = maxf(top.y, corner.y)
+		found.append(at * top)
+	spots.gull_posts = found
 
 
 func _add_village() -> void:
@@ -366,7 +391,8 @@ func _add_village() -> void:
 		var spot := square + out.rotated(step * TAU / 8.0) * 1.7
 		if _island.trail_distance(spot) > _island.trail_distance(well) and not _island.blocks_door(spot, 0.4):
 			well = spot
-	_add_structure(IslandProps.well.bind(_island.is_poor), _on_ground(well, 0.0), _prop_scale)
+	spots.well = _on_ground(well, 0.0)
+	_add_structure(IslandProps.well.bind(_island.is_poor), spots.well, _prop_scale)
 	var stalls := 0
 	var lamps: Array[Vector2] = []
 	for step in 24:
@@ -377,6 +403,8 @@ func _add_village() -> void:
 				and not _is_taken(spot.x * _across, spot.y * _across) and not _island.blocks_door(spot, 0.6):
 			_add_structure(IslandProps.market_stall.bind(stalls, _island.is_poor), _on_ground(spot, facing), _prop_scale)
 			stalls += 1
+			if stalls == 1:
+				spots.stall = _on_ground(spot, facing)
 			continue
 		spot = square + side * 4.0
 		var is_apart := lamps.all(func(lamp: Vector2) -> bool: return lamp.distance_to(spot) > 3.5)
@@ -388,10 +416,43 @@ func _add_village() -> void:
 		var spot := Vector2(street[-1].x, street[-1].z)
 		_add_lantern(_on_ground(spot, toward_sea))
 	var beach := _island.dock_shore() - out * 3.0
-	_add_structure(IslandProps.drying_rack, _on_ground(beach + across * 4.2, toward_sea), _prop_scale)
-	_add_structure(IslandProps.drying_rack, _on_ground(beach + across * 6.6 - out * 0.7, toward_sea + 0.3), _prop_scale)
+	spots.racks = [_on_ground(beach + across * 4.2, toward_sea), _on_ground(beach + across * 6.6 - out * 0.7, toward_sea + 0.3)]
+	for rack: Transform3D in spots.racks:
+		_add_structure(IslandProps.drying_rack, rack, _prop_scale)
 	_add_structure(IslandProps.rowboat, _on_ground(beach + across * 5.4 + out * 1.7, toward_sea + 0.35), _prop_scale)
 	_add_structure(IslandProps.rowboat, _on_ground(beach - across * 6.4 + out * 1.0, toward_sea - 0.4), _prop_scale)
+	if _island.is_lively:
+		_add_yards()
+
+
+## Washing lines, a coop for hens, and gulls over the jetty. VillageLife brings the rest.
+func _add_yards() -> void:
+	var places := VillageLife.yards(_island)
+	spots.washing = []
+	for i in places.size():
+		if places[i] == Vector3.INF:
+			continue
+		var at := _on_ground(Vector2(places[i].x, places[i].y), places[i].z)
+		_yards.append(Vector3(at.origin.x, at.origin.z, VillageLife.YARDS[i].x * _across / Island.ACROSS))
+		if i == 1:
+			at = at * Transform3D(Basis.IDENTITY, Vector3(0, 0, -1.2) * _prop_scale)
+			at.origin.y = _terrain.surface_height(at.origin.x, at.origin.z)
+			spots.coop = at
+			_add_structure(Animals.coop, at, _prop_scale)
+			# The yard keeps plants away, without changing where all others stand.
+			_taken.pop_back()
+			continue
+		spots.washing.append(at)
+		_show(WashingLine.posts(), at.scaled_local(Vector3.ONE * _prop_scale))
+		for side: float in [-1.0, 1.0]:
+			_collide_post(at * Vector3(side * WashingLine.HALF * _prop_scale, 0, 0), 0.09 * _prop_scale, 2.0 * _prop_scale)
+		var washing := WashingLine.new()
+		washing.transform = at.scaled_local(Vector3.ONE * _prop_scale)
+		add_child(washing)
+	var jetty := jetty_transform(_island, _ashore)
+	var length := jetty_length(_island, _ashore)
+	if not _ashore:
+		add_child(Gulls.new(jetty * Vector3(0, 0, length), 0.6, 5, PackedVector3Array()))
 
 
 func _add_fish_shop(at: Transform3D) -> void:
@@ -401,6 +462,8 @@ func _add_fish_shop(at: Transform3D) -> void:
 		return
 	_add_villager(Villager.fishmonger(), at * Transform3D(Basis(Vector3.UP, PI), Houses.SHOPKEEPER))
 	var room := Houses.SHOP
+	spots.cat = at * Transform3D(Basis(Vector3.UP, PI + 0.3), Vector3(-1.5, 0, room.z * 0.5 + 1.3))
+	spots.cat.origin.y = _terrain.surface_height(spots.cat.origin.x, spots.cat.origin.z)
 	_wooden_floors.append([at.affine_inverse(), AABB(Vector3(-room.x * 0.5, 0.0, -room.z * 0.5), room)])
 	# It must not rain into the room.
 	var roof := GPUParticlesCollisionBox3D.new()
@@ -548,9 +611,13 @@ func _scatter(meshes: Array[Mesh], amount: int, sizes: Vector2, allowed: Callabl
 					.scaled_local(Vector3.ONE * _rng.randf_range(sizes.x, sizes.y)))
 		var size := _rng.randf_range(sizes.x, sizes.y) * _prop_scale
 		var yaw := _rng.randf() * TAU
+		var is_in_yard := cluster == 1 and _is_in_yard(x, z)
 		var at := LowPoly.settle(_terrain.surface_height, x, z, yaw, Vector2.ONE * maxf(reach, 0.15) * size, reach > 0.0)
 		if reach <= 0.0:
 			at.basis *= Basis.from_euler(Vector3(_rng.randf_range(-0.06, 0.06), 0, _rng.randf_range(-0.06, 0.06)))
+		# Only left out here, so that everything else stays where it was.
+		if is_in_yard:
+			continue
 		at.origin.y -= 0.05 * size
 		places[made % meshes.size()].append(at.scaled_local(Vector3.ONE * size))
 		if solid > 0.0 and reach > 0.0:
@@ -576,6 +643,13 @@ func _show_many(mesh: Mesh, places: Array) -> void:
 	var node := MultiMeshInstance3D.new()
 	node.multimesh = crowd
 	add_child(node)
+
+
+func _is_in_yard(x: float, z: float) -> bool:
+	for yard in _yards:
+		if Vector2(x, z).distance_to(Vector2(yard.x, yard.y)) < yard.z + 0.9 * _prop_scale:
+			return true
+	return false
 
 
 func _is_taken(x: float, z: float, margin := 0.8) -> bool:

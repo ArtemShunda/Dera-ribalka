@@ -106,6 +106,8 @@ const FLOOR_EDGE := 1.7
 @export var village := false
 ## Weathered, mended houses, and no more than one market stall.
 @export var is_poor := false
+## People walk about on their errands, and there are animals and washing lines. See VillageLife.
+@export var is_lively := false
 ## The level ground for the houses.
 @export var village_radius := 11.5
 ## Directions of the side streets, in degrees from the hall.

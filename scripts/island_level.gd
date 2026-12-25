@@ -79,13 +79,18 @@ func _physics_process(_delta: float) -> void:
 	var away := _explorer.global_position - _boat.global_position
 	var is_close := Vector2(away.x, away.z).length() < boarding_distance
 	var neighbour: Villager = null
+	var nearest := Villager.TALKING_DISTANCE
 	for villager in _scenery.villagers:
 		villager.notice(_explorer.global_position)
-		if villager.global_position.distance_to(_explorer.global_position) < Villager.TALKING_DISTANCE:
+		var distance := villager.global_position.distance_to(_explorer.global_position)
+		if distance < nearest and villager.can_talk():
+			nearest = distance
 			neighbour = villager
+	if _scenery.life:
+		_scenery.life.notice(_explorer.global_position)
 	if is_close == _can_board and neighbour == _neighbour:
 		return
-	if _neighbour and neighbour == null:
+	if _neighbour and neighbour != _neighbour:
 		_hud.hush()
 	_can_board = is_close
 	_neighbour = neighbour
@@ -143,7 +148,11 @@ func landmarks() -> Dictionary:
 	var places := { "The jetty": _jetty * Transform3D(Basis.IDENTITY, Vector3(0, 0.1, _jetty_length - 3.0)) }
 	if _scenery.home != null:
 		places["Home"] = _scenery.home
+	if island.village:
+		places["The village square"] = _standing_at(island.dock_path(0)[4] * Vector3(Island.ACROSS, 0, Island.ACROSS), island.square_place())
 	for villager in _scenery.villagers:
+		if villager is Resident:
+			continue
 		places["The " + villager.title] = villager.global_transform * Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0.1, -2.9))
 	if island.has_lake():
 		places["The lake"] = IslandScenery.lake_pier(island, true) * Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0.1, 1.0))

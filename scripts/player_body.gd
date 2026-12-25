@@ -17,6 +17,9 @@ const HEM := Vector3(0.235, 0.2, 0.205)
 ## What this body wears. Change it with wear().
 var look: PlayerLook
 
+## Children have larger heads for their size.
+var head_size := 1.0
+
 var _parts := {}
 
 
@@ -46,7 +49,7 @@ func apply(pose: BodyPose) -> void:
 	var torso := Transform3D(Basis.from_euler(pose.spine), pose.hips)
 	_parts.torso.transform = torso
 	# The head stays level when the back bends.
-	_parts.head.transform = Transform3D(Basis.from_euler(Vector3(pose.spine.x * 0.25, pose.spine.y, 0) + pose.head), torso * NECK)
+	_parts.head.transform = Transform3D(Basis.from_euler(Vector3(pose.spine.x * 0.25, pose.spine.y, 0) + pose.head).scaled(Vector3.ONE * head_size), torso * NECK)
 	for i in 2:
 		var side := i * 2.0 - 1.0
 		var mirror := Vector3(side, 1, 1)
