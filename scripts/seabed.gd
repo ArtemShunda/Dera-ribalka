@@ -19,6 +19,8 @@ var _size: float
 var _cell: float
 ## Depth in metres at each point of the grid that has ground.
 var _depths := {}
+## The colour of the beach or cliff that each point goes on from.
+var _shores := {}
 var _patches := FastNoiseLite.new()
 
 
@@ -39,7 +41,19 @@ func add_shore(middle: Vector2, island: Island, across: float) -> void:
 		if off < -4.0:
 			continue
 		off = maxf(off, 0.0) * lerpf(1.0, 1.5, island.wildness(angle))
-		_raise(point, 0.9 + 0.2 * off + 0.0015 * off * off)
+		if _raise(point, 0.9 + 0.2 * off + 0.0015 * off * off):
+			_shores[point] = shore_color(island, angle)
+
+
+## What an island's shore is made of where it goes under water. The island's own ground uses this
+## too, so that nobody can see where one ends and the other begins.
+static func shore_color(island: Island, angle: float) -> Color:
+	return island.sand_color.lerp(island.rock_color, smoothstep(0.3, 0.6, island.wildness(angle))) * 0.72
+
+
+## The shore's colour slowly turns into that of the open seabed.
+static func paint_at(shore: Color, depth: float) -> Color:
+	return shore.lerp(SAND.lerp(STONE, smoothstep(4.0, 14.0, depth) * 0.6), smoothstep(1.5, 7.0, depth))
 
 
 ## A hill under water, "top" metres below the surface.
@@ -67,7 +81,7 @@ func build() -> void:
 			var b := spots[triangle[1]]
 			var c := spots[triangle[2]]
 			var normal := (c - a).cross(b - a).normalized()
-			var color := _paint((a + b + c) / 3.0, normal.y, _luck(corner, triangle[1]))
+			var color := _paint((a + b + c) / 3.0, _shores.get(corner, SAND), normal.y, _luck(corner, triangle[1]))
 			for vertex: Vector3 in [a, b, c]:
 				faces.append(vertex)
 				normals.append(normal)
@@ -116,10 +130,14 @@ func _points_around(middle: Vector2, reach: float) -> Array[Vector2i]:
 	return points
 
 
-func _raise(point: Vector2i, depth: float) -> void:
+## False if the ground there is higher already.
+func _raise(point: Vector2i, depth: float) -> bool:
 	# Uneven, but never so much that a boat could touch it.
 	depth *= 1.0 + 0.18 * _patches.get_noise_2dv(Vector2(point) * _cell * 2.0)
-	_depths[point] = minf(_depths.get(point, INF), depth * _size)
+	if _depths.get(point, INF) <= depth * _size:
+		return false
+	_depths[point] = depth * _size
+	return true
 
 
 ## Uneven spacing keeps the grid from showing.
@@ -132,10 +150,13 @@ func _luck(point: Vector2i, salt: int) -> float:
 	return (hash(Vector3i(point.x, point.y, salt)) % 2001) / 1000.0 - 1.0
 
 
-func _paint(middle: Vector3, flat: float, luck: float) -> Color:
-	var color := SAND.lerp(STONE, clampf(smoothstep(0.96, 0.8, flat) + smoothstep(4.0, 14.0, -middle.y / _size) * 0.6, 0.0, 1.0))
+func _paint(middle: Vector3, shore: Color, flat: float, luck: float) -> Color:
+	var depth := -middle.y / _size
+	# Weed and bare stone keep away from the beach.
+	var wild := smoothstep(2.0, 5.0, depth)
+	var color := paint_at(shore, depth).lerp(STONE, smoothstep(0.96, 0.8, flat) * wild)
 	if _patches.get_noise_2d(middle.x, middle.z) > 0.18:
-		color = color.lerp(WEED, 0.6)
+		color = color.lerp(WEED, 0.6 * wild)
 	color *= 1.0 + luck * 0.06
 	color.a = 1.0
 	return color

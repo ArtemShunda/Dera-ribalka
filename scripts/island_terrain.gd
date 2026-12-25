@@ -4,6 +4,10 @@ extends RefCounted
 
 enum Surface { GRASS, ROCK, SAND, PATH }
 
+## The ground drops away below this depth (at sea size), and so goes under the seabed, which takes
+## over from there. Deeper than anyone can wade.
+const DIVE_DEPTH := 0.8
+
 var island: Island
 var mesh: ArrayMesh
 ## The mesh's triangles, for collision.
@@ -40,6 +44,9 @@ func sample(x: float, z: float) -> Vector2:
 	if _bumps and ground > 0.0:
 		# Small lumps that would be invisible from the boat. Trails and the shore stay smooth.
 		ground += _bumps.get_noise_2d(x, z) * 0.8 * (1.0 - spot.y) * smoothstep(1.0, 6.0, ground)
+	var dive := ground + DIVE_DEPTH * _up
+	if dive < 0.0:
+		ground += dive * 2.0
 	return Vector2(ground, spot.y)
 
 
@@ -116,7 +123,8 @@ func _build() -> void:
 
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
-	var sunk := -1.6 * _up
+	# Well below the seabed, or its edge would show.
+	var sunk := -4.0 * _up
 	for row in count - 1:
 		for column in count - 1:
 			var i := row * count + column
@@ -176,7 +184,9 @@ func _paint(point: Vector3, surface: Surface, steepness: float, luck: float) -> 
 				color = island.grass_color.lerp(island.rock_color, 0.45)
 		Surface.GRASS:
 			color = island.grass_color.lerp(island.sand_color, 0.12 + 0.12 * sin(point.x / _across * 0.35) * cos(point.z / _across * 0.3))
-	if height < 0.22 and surface != Surface.PATH:
+	if height < 0.0:
+		color = Seabed.paint_at(Seabed.shore_color(island, Vector2(point.x, point.z).angle()), -height)
+	elif height < 0.22 and surface != Surface.PATH:
 		color = color * 0.72  # Wet from the waves.
 	color = color * (1.0 + luck * 0.045)
 	color.a = 1.0
