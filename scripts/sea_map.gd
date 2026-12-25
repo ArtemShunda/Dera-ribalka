@@ -29,6 +29,7 @@ var _mouse_mode := Input.MOUSE_MODE_VISIBLE
 func _ready() -> void:
 	layer = 9
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	hide()
 	_dim.color = Color(0, 0.02, 0.04, 0.4)
 	_dim.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -133,6 +134,9 @@ func _draw_map(chart: SeaChart) -> void:
 
 ## Shows a node as a picture on the page, drawn finely and once. "spare" is room around it.
 func _put_on_easel(node: Node2D, at: Vector2, size: Vector2, spare := 0.0) -> SubViewport:
+	# Otherwise things glide to their new places, and the picture, taken once, shows them halfway.
+	# A viewport does not pass this on from its parents.
+	node.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	node.scale = Vector2.ONE * FINENESS
 	node.position = Vector2.ONE * spare * FINENESS
 	var easel := SubViewport.new()
