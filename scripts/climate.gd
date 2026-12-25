@@ -10,13 +10,14 @@ const SUNSET := 20.0
 ## Seconds in which one weather turns into the next.
 const CHANGE_TIME := 45.0
 
-## What each weather is made of. Haze shortens the view, swell multiplies the waves.
+## What each weather is made of. Haze shortens the view, swell multiplies the waves,
+## and chop adds the steep crossing waves of a storm.
 const LOOKS := {
-	Weather.CLEAR: { cover = 0.31, gloom = 0.0, rain = 0.0, haze = 0.0, swell = 1.0 },
-	Weather.CLOUDY: { cover = 0.6, gloom = 0.4, rain = 0.0, haze = 0.1, swell = 1.1 },
-	Weather.MIST: { cover = 0.45, gloom = 0.35, rain = 0.0, haze = 0.9, swell = 0.75 },
-	Weather.RAIN: { cover = 0.8, gloom = 0.68, rain = 0.5, haze = 0.35, swell = 1.25 },
-	Weather.STORM: { cover = 0.88, gloom = 0.95, rain = 1.0, haze = 0.5, swell = 1.5 },
+	Weather.CLEAR: { cover = 0.31, gloom = 0.0, rain = 0.0, haze = 0.0, swell = 1.0, chop = 0.0 },
+	Weather.CLOUDY: { cover = 0.6, gloom = 0.4, rain = 0.0, haze = 0.1, swell = 1.1, chop = 0.0 },
+	Weather.MIST: { cover = 0.45, gloom = 0.35, rain = 0.0, haze = 0.9, swell = 0.75, chop = 0.0 },
+	Weather.RAIN: { cover = 0.8, gloom = 0.68, rain = 0.5, haze = 0.35, swell = 1.25, chop = 0.2 },
+	Weather.STORM: { cover = 0.88, gloom = 0.95, rain = 1.0, haze = 0.5, swell = 1.5, chop = 1.0 },
 }
 ## How likely each weather is to follow, so that a storm always builds up and dies down.
 const NEXT := {
@@ -45,6 +46,7 @@ static var gloom := 0.0
 static var rain := 0.0
 static var haze := 0.0
 static var swell := 1.0
+static var chop := 0.0
 
 ## For testing: the only weather there is, or -1 to let it change.
 static var fixed := -1
@@ -75,6 +77,7 @@ static func advance(delta: float, hours: float) -> void:
 	gloom = move_toward(gloom, look.gloom, step)
 	haze = move_toward(haze, look.haze, step)
 	swell = move_toward(swell, look.swell, step * 0.9)
+	chop = move_toward(chop, look.chop, step)
 	# It only rains from a dark sky, and the rain stops before the sky clears.
 	if look.rain > rain and gloom > 0.5 or look.rain < rain:
 		rain = move_toward(rain, look.rain, step * (1.0 if look.rain > rain else 2.0))
@@ -89,6 +92,7 @@ static func switch_to(new_weather: Weather) -> void:
 	rain = look.rain
 	haze = look.haze
 	swell = look.swell
+	chop = look.chop
 
 
 ## Keeps one weather from now on, or lets it change again with -1.

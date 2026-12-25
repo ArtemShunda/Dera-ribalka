@@ -35,6 +35,8 @@ var _focus := Vector3.ZERO
 var _shake := 0.0
 var _shake_time := 0.0
 
+@onready var _sea: Sea = get_tree().get_first_node_in_group("sea")
+
 
 ## Turns the camera at once. The angle is the heading it looks along.
 func look_from(yaw: float) -> void:
@@ -95,6 +97,9 @@ func _place() -> void:
 	var look_at_point := _focus + Vector3.UP * look_height
 	var wanted := look_at_point + Basis.from_euler(Vector3(-_pitch, _yaw, 0.0)) * Vector3(0.0, 0.0, distance)
 	global_position = _keep_out_of_hills(look_at_point, wanted)
+	# Storm waves reach higher than the lowest view.
+	if _sea:
+		global_position.y = maxf(global_position.y, _sea.get_drawn_height(global_position) + 0.8)
 	look_at(look_at_point)
 	if _shake > 0.0:
 		var amount := _shake * _shake * max_shake

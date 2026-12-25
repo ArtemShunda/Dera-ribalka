@@ -16,6 +16,15 @@ const GRID_STEP := 2.5
 	Vector4(-0.6, 0.8, 14.0, 0.09),
 	Vector4(0.9, -0.7, 10.0, 0.05),
 ]
+## The same for the waves that only a storm brings. They run across the others, so the sea has no rhythm.
+@export var storm_waves: Array[Vector4] = [
+	Vector4(0.8, -0.5, 47.0, 0.8),
+	Vector4(-0.25, 1.0, 29.0, 0.55),
+	Vector4(1.0, 0.75, 18.0, 0.27),
+	Vector4(-1.0, 0.2, 12.5, 0.13),
+]
+## Water around an island at walking size: storm waves stay out, or they would flood the jetty.
+@export var is_sheltered := false
 
 @export_group("Depth")
 ## Depth in metres where the coast, the deep and the abyss begin.
@@ -40,6 +49,9 @@ const MAP_PIXELS := 384
 
 ## As many as the water shader has room for.
 const MAX_FLOATING := 16
+const MAX_HAVENS := 8
+## Storm waves are gone this far from an island's radius, and at full height that far from it.
+const HAVEN_EDGE := Vector2(15.0, 70.0)
 
 ## How high the waves are, compared to a fair day.
 var swell := 1.0:
@@ -47,6 +59,14 @@ var swell := 1.0:
 		swell = value
 		_material.set_shader_parameter("swell", swell)
 
+## How much of the storm waves there is, from 0 to 1.
+var chop := 0.0:
+	set(value):
+		chop = 0.0 if is_sheltered else value
+		_material.set_shader_parameter("chop", chop)
+
+## Where storm waves die down: x, z and radius of each island.
+var _havens := PackedVector3Array()
 var _floating: Array[Node] = []
 var _depths := PackedFloat32Array()
 var _depth_texture: ImageTexture
@@ -56,12 +76,16 @@ var _material: ShaderMaterial
 
 func _ready() -> void:
 	add_to_group("sea")
-	assert(waves.size() == WAVE_COUNT, "The water shader expects exactly %d waves." % WAVE_COUNT)
-	for i in waves.size():
-		var direction := Vector2(waves[i].x, waves[i].y).normalized()
-		waves[i] = Vector4(direction.x, direction.y, waves[i].z, waves[i].w)
+	for set_of_waves: Array[Vector4] in [waves, storm_waves]:
+		assert(set_of_waves.size() == WAVE_COUNT, "The water shader expects exactly %d waves." % WAVE_COUNT)
+		for i in WAVE_COUNT:
+			var wave := set_of_waves[i]
+			var direction := Vector2(wave.x, wave.y).normalized()
+			set_of_waves[i] = Vector4(direction.x, direction.y, wave.z, wave.w)
 	_material = mesh.surface_get_material(0)
 	_material.set_shader_parameter("waves", PackedVector4Array(waves))
+	_material.set_shader_parameter("storm_waves", PackedVector4Array(storm_waves))
+	_material.set_shader_parameter("haven_count", 0)
 	_build_depth_map()
 	if far_reach > 0.0:
 		_add_far_sea()
@@ -175,6 +199,19 @@ func raise_seabed(banks: PackedVector3Array) -> void:
 	_depth_texture.update(_depth_image())
 
 
+## Keeps storm waves away from an island.
+func add_haven(middle: Vector3, radius: float) -> void:
+	if _havens.size() == MAX_HAVENS:
+		push_warning("The water shader has no room for more than %d havens." % MAX_HAVENS)
+		return
+	_havens.append(Vector3(middle.x, middle.z, radius))
+	var all := _havens.duplicate()
+	all.resize(MAX_HAVENS)
+	_material.set_shader_parameter("havens", all)
+	_material.set_shader_parameter("haven_count", _havens.size())
+	_material.set_shader_parameter("haven_edge", HAVEN_EDGE)
+
+
 ## The starting depth everywhere.
 func level_seabed() -> void:
 	_depths.fill(start_depth)
@@ -210,11 +247,28 @@ func _drawn_time() -> float:
 
 
 func _height_at(point: Vector3, time: float) -> float:
+	var height := _sum_of(waves, point, time) * swell
+	var roughness := chop * _openness(point) if chop > 0.0 else 0.0
+	if roughness > 0.0:
+		height += _sum_of(storm_waves, point, time) * roughness
+	return global_position.y + height
+
+
+func _sum_of(set_of_waves: Array[Vector4], point: Vector3, time: float) -> float:
 	var height := 0.0
-	for wave in waves:
+	for wave in set_of_waves:
 		var k := TAU / wave.z
 		height += wave.w * sin((wave.x * point.x + wave.y * point.z) * k - sqrt(GRAVITY * k) * time)
-	return global_position.y + height * swell
+	return height
+
+
+## 0 in the shelter of an island, 1 out at sea. The water shader does the same.
+func _openness(point: Vector3) -> float:
+	var openness := 1.0
+	for haven in _havens:
+		var away := Vector2(point.x - haven.x, point.z - haven.y).length() - haven.z
+		openness = minf(openness, smoothstep(HAVEN_EDGE.x, HAVEN_EDGE.y, away))
+	return openness
 
 
 ## Tells the water where floating things are, because shore foam would outline them.

@@ -4,11 +4,17 @@ extends Node3D
 ## waves, rain and lightning.
 
 const RAIN_SOUND := preload("res://assets/audio/rain.ogg")
-const THUNDER: Array[AudioStream] = [preload("res://assets/audio/thunder_1.ogg"), preload("res://assets/audio/thunder_2.ogg")]
+## Out at sea the rain is a heavy downpour, with nothing cosy about it.
+const SEA_RAIN_SOUND := preload("res://assets/audio/rain_sea.ogg")
+## Each recording, the second at which it cracks, and how much louder it has to be to match the others.
+const THUNDER: Array = [
+	[preload("res://assets/audio/thunder_1.ogg"), 0.28, 1.0],
+	[preload("res://assets/audio/thunder_2.ogg"), 2.28, 2.0],
+]
 const DROPS := 1100
 
 ## Minutes of play in a day and a night.
-@export var day_minutes := 24.0
+@export var day_minutes := 16.0
 @export var is_frozen := false
 @export_group("Try out")
 ## For looking at a certain time or weather. They only count when the game starts.
@@ -16,7 +22,8 @@ const DROPS := 1100
 @export_enum("Changing:-1", "Clear:0", "Cloudy:1", "Mist:2", "Rain:3", "Storm:4") var fixed_weather := -1
 @export_group("Sound")
 @export_range(0.0, 1.0) var rain_volume := 0.12
-@export_range(0.0, 1.0) var thunder_volume := 0.3
+@export_range(0.0, 1.0) var sea_rain_volume := 0.16
+@export_range(0.0, 1.0) var thunder_volume := 0.75
 
 ## The colours of the day. "light" is the sun or moon, "tint" is how bright the water is, and
 ## "lamps" is how strongly lamps shine.
@@ -77,7 +84,7 @@ func _ready() -> void:
 	_make_rain()
 	SoundGroups.assign(_rain_sound, SoundGroups.WEATHER)
 	SoundGroups.assign(_thunder, SoundGroups.WEATHER)
-	_rain_sound.stream = RAIN_SOUND
+	_rain_sound.stream = RAIN_SOUND if _water.is_sheltered else SEA_RAIN_SOUND
 	(_rain_sound.stream as AudioStreamOggVorbis).loop = true
 	_rain_sound.volume_linear = 0.0
 	add_child(_rain_sound)
@@ -149,6 +156,7 @@ func refresh() -> void:
 	world.fog_depth_end = _haze_end * lerpf(1.0, 0.33, Climate.haze)
 
 	_water.swell = Climate.swell
+	_water.chop = Climate.chop
 	_water.show_weather(Climate.rain, colors.light, strength * lerpf(1.0, 0.0, gloom))
 	Climate.apply_daylight(tint)
 	_show_lamps(colors.lamps + gloom * 0.3)
@@ -202,14 +210,15 @@ func _show_rain(delta: float) -> void:
 	if camera:
 		var ahead := -camera.global_basis.z * Vector3(1, 0, 1)
 		_rain.global_position = camera.global_position + ahead.normalized() * 9.0 + Vector3.UP * 9.0
-	_rain_sound.volume_linear = move_toward(_rain_sound.volume_linear, sqrt(rain) * rain_volume, delta * 0.1)
+	var loudest := rain_volume if _water.is_sheltered else sea_rain_volume
+	_rain_sound.volume_linear = move_toward(_rain_sound.volume_linear, sqrt(rain) * loudest, delta * 0.1)
 	if rain > 0.0 and not _rain_sound.playing:
 		_rain_sound.play()
 	elif rain <= 0.0 and _rain_sound.volume_linear <= 0.0:
 		_rain_sound.stop()
 
 
-## Now and then a storm throws a bolt far out at sea, with thunder after it. One soft flash, never a flicker.
+## Now and then a storm throws a bolt out at sea, and it thunders at the same moment. One soft flash, never a flicker.
 func _strike(delta: float) -> void:
 	_flash = move_toward(_flash, 0.0, delta * 1.8)
 	if _bolt.visible:
@@ -235,11 +244,11 @@ func strike() -> void:
 	_bolt.global_transform = Transform3D(Basis.looking_at(way), camera.global_position * Vector3(1, 0, 1) + way * distance)
 	_bolt.transparency = 0.0
 	_bolt.show()
-	await get_tree().create_timer(distance / 130.0, false).timeout
-	_thunder.stream = THUNDER.pick_random()
+	var recording: Array = THUNDER.pick_random()
+	_thunder.stream = recording[0]
 	_thunder.pitch_scale = randf_range(0.88, 1.08)
-	_thunder.volume_linear = thunder_volume * remap(distance, 230.0, 420.0, 1.0, 0.55)
-	_thunder.play()
+	_thunder.volume_linear = thunder_volume * recording[2] * remap(distance, 230.0, 420.0, 1.0, 0.7)
+	_thunder.play(recording[1])
 
 
 ## A flat jagged ribbon from the clouds to the sea, with one fork.

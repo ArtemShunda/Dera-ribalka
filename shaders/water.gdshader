@@ -35,6 +35,12 @@ uniform sampler2D depth_texture : hint_depth_texture, repeat_disable, filter_nea
 // Set by sea.gd. Each wave is (direction x, direction z, wavelength, amplitude).
 uniform vec4 waves[WAVE_COUNT];
 uniform float wave_time = 0.0;
+// The crossing waves of a storm, how much of them there is, and the islands (x, z, radius) they stay away from.
+uniform vec4 storm_waves[WAVE_COUNT];
+uniform float chop = 0.0;
+uniform vec3 havens[8];
+uniform int haven_count = 0;
+uniform vec2 haven_edge = vec2(15.0, 70.0);
 // Multiplies the height of the waves.
 uniform float swell = 1.0;
 // The brightness and colour of the day; white is the golden hour. The sea makes its own light.
@@ -57,6 +63,10 @@ uniform vec3 level_depths = vec3(15.0, 40.0, 80.0);
 varying vec3 world_pos;
 varying vec3 wave_normal;
 varying float glint_noise;
+// 1 on the tops of storm waves.
+varying float crest;
+// Light and dark sides of storm waves: below 0 is dark. 0 in fair weather.
+varying float relief;
 
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -70,6 +80,20 @@ void vertex() {
 	}
 	height *= swell;
 	slope *= swell;
+	float roughness = chop;
+	for (int i = 0; i < haven_count; i++) {
+		roughness = min(roughness, chop * smoothstep(haven_edge.x, haven_edge.y, distance(world_pos.xz, havens[i].xy) - havens[i].z));
+	}
+	if (roughness > 0.0) {
+		for (int i = 0; i < WAVE_COUNT; i++) {
+			float k = TAU / max(storm_waves[i].z, 0.001);
+			float phase = dot(storm_waves[i].xy, world_pos.xz) * k - sqrt(9.8 * k) * wave_time;
+			height += storm_waves[i].w * sin(phase) * roughness;
+			slope += storm_waves[i].xy * storm_waves[i].w * k * cos(phase) * roughness;
+		}
+	}
+	crest = roughness * smoothstep(0.6, 1.9, height);
+	relief = roughness * clamp(height * 0.3 + dot(slope, vec2(0.8, 0.6)) * 1.5, -1.0, 1.0);
 	VERTEX.y += height;
 	world_pos.y += height;
 	wave_normal = vec3(-slope.x, 1.0, -slope.y);
@@ -105,6 +129,9 @@ void fragment() {
 	color = mix(color, deep_color, level_border(depth, level_depths.y));
 	color = mix(color, abyss_color, level_border(depth, level_depths.z));
 
+	// Flat colour would hide the shape of storm waves, so they get a dark and a light side.
+	color *= 1.0 + relief * (relief < 0.0 ? 0.55 : 0.5);
+
 	// A few solid dashes, a little lighter than the water they are on.
 	float dash_edge = 1.0 - dash_amount;
 	float dash_soft = max(fwidth(fine), 0.008);
@@ -115,6 +142,8 @@ void fragment() {
 	vec2 foam_uv = uv + vec2(0.35, 0.18) * wave_time;
 	float patch_noise = texture(surface_noise, foam_uv * vec2(0.008, 0.013)).r;
 	float patch_mask = smoothstep(1.0 - foam_patches, 1.25 - foam_patches, patch_noise);
+	// Storm waves break: broken foam on their tops.
+	patch_mask = clamp(patch_mask + crest * smoothstep(0.3, 0.6, patch_noise) * 0.9, 0.0, 1.0);
 	vec2 wobble = vec2(fine, texture(surface_noise, foam_uv * 0.05 + 0.37 + drift).r) - 0.5;
 	float cells = texture(foam_cells, foam_uv * 0.045 + wobble * 0.07).r;
 	float lace_width = patch_mask * 0.2;

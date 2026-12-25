@@ -178,7 +178,8 @@ func _float(delta: float) -> void:
 	var pitch := atan2(bow - stern, _half_length * 2.0) + 0.05 * speed / model.max_speed + 0.03 * _oars.beat()
 	var roll := atan2(starboard - port, _half_width * 2.0) + _turn * turn_lean
 
-	var weight := 1.0 - exp(-float_response * delta)
+	# Storm waves are quick: a sluggish hull would dive through them.
+	var weight := 1.0 - exp(-float_response * (1.0 + 1.4 * _sea.chop) * delta)
 	_lift = lerpf(_lift, height, weight)
 	_pitch = lerp_angle(_pitch, pitch, weight)
 	_roll = lerp_angle(_roll, roll, weight)

@@ -37,6 +37,9 @@ func _ready() -> void:
 	_add_body(hills, CAMERA_LAYER)
 	_add_body(_make_shore_wall(), 1)
 	_berth = global_transform * IslandScenery.berth(island, false)
+	var sea := get_tree().get_first_node_in_group("sea") as Sea
+	if sea:
+		sea.add_haven(global_position, island.radius)
 
 
 func _physics_process(_delta: float) -> void:
