@@ -313,6 +313,11 @@ func house_places() -> PackedVector3Array:
 	return _houses
 
 
+## Woods grow in patches. This tells where, but not whether the ground there is grass.
+func is_wooded(point: Vector2) -> bool:
+	return sin(point.x * 0.21 + shape_seed) + cos(point.y * 0.19 - shape_seed * 2.0) > 0.9 - forest * 2.4
+
+
 ## Whether something at a point would stand between a house and the road.
 func blocks_door(point: Vector2, margin: float) -> bool:
 	for house in house_places():

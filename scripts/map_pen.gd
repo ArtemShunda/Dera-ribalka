@@ -8,6 +8,9 @@ const PAPER := Color(0.873, 0.819, 0.7)
 ## Letters are drawn this many times larger and shrunk, or they would blur on a zoomed map.
 const LETTER_FINENESS := 4
 
+## Everything but letters is drawn through this.
+var base := Transform2D.IDENTITY
+
 var _rng := RandomNumberGenerator.new()
 var _shake := FastNoiseLite.new()
 ## Every line trembles in its own way.
@@ -77,6 +80,12 @@ func area(points: PackedVector2Array, color: Color) -> void:
 		_triangle(points[corners[i]], points[corners[i + 1]], points[corners[i + 2]], color)
 
 
+## A flat colour on a small shape without dents. Quicker than area().
+func facet(points: PackedVector2Array, color: Color) -> void:
+	for i in range(1, points.size() - 1):
+		_triangle(points[0], points[i], points[i + 1], color)
+
+
 ## Watercolour: it misses the outline a little, and dries darker in some places.
 func wash(points: PackedVector2Array, color: Color, slip := 2.0) -> void:
 	var off := Vector2.from_angle(between(0.0, TAU)) * slip
@@ -129,7 +138,7 @@ func finish() -> void:
 
 
 func _triangle(a: Vector2, b: Vector2, c: Vector2, color: Color) -> void:
-	_points.append_array([a, b, c])
+	_points.append_array([base * a, base * b, base * c])
 	_colors.append_array([color, color, color])
 
 

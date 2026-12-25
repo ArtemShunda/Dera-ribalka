@@ -360,8 +360,7 @@ func _is_taken(x: float, z: float, margin := 0.8) -> bool:
 
 ## Woods grow in patches that are in the same places at both sizes.
 func _is_wooded(x: float, z: float, height: float) -> bool:
-	var patch := sin(x / _across * 0.21 + _island.shape_seed) + cos(z / _across * 0.19 - _island.shape_seed * 2.0)
-	return height > 1.5 and patch > 0.9 - _island.forest * 2.4 and _is_soil(x, z, 0.35 * _prop_scale)
+	return height > 1.5 and _island.is_wooded(Vector2(x, z) / _across) and _is_soil(x, z, 0.35 * _prop_scale)
 
 
 ## Whether plants can grow here: the ground is painted as grass all around the point.

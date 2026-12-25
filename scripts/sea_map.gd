@@ -1,6 +1,7 @@
 class_name SeaMap
 extends CanvasLayer
 ## The map in the player's journal. M opens and closes it, at sea and on the islands.
+## On an island it shows the map of that island first, and a click on the ribbon turns to the sea.
 ## The game stands still meanwhile, as in the Esc menu, and the mouse is free to mark things (MapMarks).
 ## The wheel zooms, and a zoomed map is dragged along with the mouse.
 
@@ -11,8 +12,10 @@ const DRAWING := Rect2(66.0, 52.0, 1068.0, 540.0)
 ## The first of the signs to choose from, and the words beside them.
 const SIGNS := Vector2(98.0, 624.0)
 const HINT := "Click to mark or erase, wheel to zoom, drag to move"
+const TURN_HINT := "Click the ribbon to turn to the map of %s"
 ## The middle of the ribbon with the title.
 const TITLE := Vector2(970.0, 623.0)
+const RIBBON := Vector2(260.0, 60.0)
 ## The drawing is made this many times larger, so that its lines stay clean on large screens.
 const FINENESS := 2
 const OPEN_TIME := 0.18
@@ -30,14 +33,14 @@ const MARK := Color(0.72, 0.16, 0.1)
 
 var _page := Control.new()
 var _dim := ColorRect.new()
-var _drawing: MapDrawing
+## The map of the sea, that of the island the player is on, and the one that is open.
+var _sea: _Sheet
+var _own: _Sheet
+var _open: _Sheet
 ## The player, and the boat when the player is not on it.
 var _here := _Mark.new()
 var _moored := _Mark.new()
 var _tween: Tween
-var _marks: MapMarks
-var _marks_easel: SubViewport
-var _map_easel: SubViewport
 ## Cuts off the red marks at the frame.
 var _window := Control.new()
 ## Where the red marks are on the whole map.
@@ -73,6 +76,13 @@ func _ready() -> void:
 	sheet.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	sheet.size = SHEET_SIZE
 	_page.add_child(sheet)
+	_moored.is_boat = true
+	_window.position = DRAWING.position + Vector2.ONE * FRAME
+	_window.size = DRAWING.size - Vector2.ONE * FRAME * 2.0
+	_window.clip_contents = true
+	_page.add_child(_window)
+	_window.add_child(_moored)
+	_window.add_child(_here)
 
 
 func _input(event: InputEvent) -> void:
@@ -99,7 +109,7 @@ func _use_mouse(event: InputEventMouse) -> void:
 				_is_dragging = false
 				_pressed_at = point
 			MOUSE_BUTTON_RIGHT:
-				_marks.erase(point)
+				_open.marks.erase(point)
 			MOUSE_BUTTON_WHEEL_UP:
 				_zoom_at(point, ZOOM_STEP)
 			MOUSE_BUTTON_WHEEL_DOWN:
@@ -109,16 +119,27 @@ func _use_mouse(event: InputEventMouse) -> void:
 		_is_pressed = false
 		if _is_dragging:
 			_is_dragging = false
-			_marks.hover(point)
+			_open.marks.hover(point)
+		elif _is_on_ribbon(_pressed_at):
+			_turn_page()
 		else:
-			_marks.click(_pressed_at)
+			_open.marks.click(_pressed_at)
 	elif event is InputEventMouseMotion:
 		_drag(point)
 		if _is_dragging:
-			_marks.stop_hovering()
+			_open.marks.stop_hovering()
 		else:
-			_marks.hover(point)
-	_marks_easel.render_target_update_mode = SubViewport.UPDATE_ONCE
+			_open.marks.hover(point)
+		_open.ribbon.self_modulate = Color(1.12, 1.12, 1.12) if _is_on_ribbon(point) else Color.WHITE
+	_open.marks_easel.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
+func _is_on_ribbon(point: Vector2) -> bool:
+	return _own != null and Rect2(TITLE - RIBBON * 0.5, RIBBON).has_point(point)
+
+
+func _turn_page() -> void:
+	_show_sheet(_sea_sheet() if _open == _own else _own)
 
 
 func _drag(point: Vector2) -> void:
@@ -152,31 +173,25 @@ func _process(delta: float) -> void:
 	_offset = _anchor - (_anchor - _offset) * _zoom / before
 	_show_view()
 	if not _is_dragging:
-		_marks.hover(_page.get_local_mouse_position())
+		_open.marks.hover(_page.get_local_mouse_position())
 
 
 ## Moves everything on the map to where it is at this zoom. The drawing is inked again, so it stays sharp.
 func _show_view() -> void:
 	_offset = _offset.clamp(DRAWING.size * (1.0 - _zoom), Vector2.ZERO)
 	var view := Transform2D(0.0, Vector2.ONE * _zoom, 0.0, _offset)
-	_drawing.transform = view.translated(-Vector2.ONE * FRAME)
-	_marks.show_view(view)
+	_open.drawing.transform = view.translated(-Vector2.ONE * FRAME)
+	_open.marks.show_view(view)
 	_here.position = view * _here_at - Vector2.ONE * FRAME
 	_moored.position = view * _moored_at - Vector2.ONE * FRAME
-	_map_easel.render_target_update_mode = SubViewport.UPDATE_ONCE
-	_marks_easel.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_open.map_easel.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_open.marks_easel.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 func open() -> void:
-	if _drawing == null:
-		_draw_map(_obstacles().chart())
-	_place_marks()
-	# It opens with the whole map in view.
-	_zoom = 1.0
-	_zoom_goal = 1.0
-	_is_pressed = false
-	_is_dragging = false
-	_show_view()
+	if _own == null and get_tree().current_scene is IslandLevel:
+		_own = _island_sheet((get_tree().current_scene as IslandLevel).island)
+	_show_sheet(_own if _own else _sea_sheet())
 	_mouse_mode = Input.mouse_mode
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	get_tree().paused = true
@@ -190,6 +205,22 @@ func close() -> void:
 	if _tween:
 		_tween.kill()
 	hide()
+
+
+## A map opens with all of it in view.
+func _show_sheet(sheet: _Sheet) -> void:
+	if _open:
+		_open.hide()
+	_open = sheet
+	_open.show()
+	_open.ribbon.self_modulate = Color.WHITE
+	_open.marks.stop_hovering()
+	_place_marks()
+	_zoom = 1.0
+	_zoom_goal = 1.0
+	_is_pressed = false
+	_is_dragging = false
+	_show_view()
 
 
 ## The page is lifted into view.
@@ -207,33 +238,51 @@ func _move(from: float, from_alpha: float, to: float, to_alpha: float) -> void:
 	_tween.tween_property(_dim, "modulate:a", to_alpha, OPEN_TIME)
 
 
-func _draw_map(chart: SeaChart) -> void:
-	_drawing = MapDrawing.new(chart, DRAWING.size)
-	# With room for lines that stray over the edge.
+func _sea_sheet() -> _Sheet:
+	if _sea == null:
+		var chart := _obstacles().chart()
+		_sea = _add_sheet(MapDrawing.new(chart, DRAWING.size), "sea_%d" % chart.layout_seed, "Dera Ribalka", _own.title if _own else "")
+	return _sea
+
+
+## The map of one island, or null if the island is not in this sea.
+func _island_sheet(island: Island) -> _Sheet:
+	var chart := _obstacles().chart()
+	for land in chart.lands():
+		if land.island == island:
+			return _add_sheet(IslandDrawing.new(chart, land, DRAWING.size), "island_%d" % island.shape_seed, island.title, "the sea")
+	return null
+
+
+## "other" is what the other side shows, if there is one.
+func _add_sheet(drawing: MapDrawing, section: String, title: String, other: String) -> _Sheet:
+	var sheet := _Sheet.new()
+	sheet.title = title
+	sheet.drawing = drawing
+	_page.add_child(sheet)
+	# The red marks stay on top.
+	_page.move_child(_window, -1)
 	var inside := DRAWING.grow(-FRAME)
 	var paper := Node2D.new()
-	paper.add_child(_drawing)
-	_map_easel = put_on_easel(_page, paper, inside.position, inside.size)
-	put_on_easel(_page, _Frame.new(), DRAWING.position, DRAWING.size, 8.0)
-	_marks = MapMarks.new(chart, _drawing, DRAWING, FRAME, SIGNS)
-	_marks_easel = put_on_easel(_page, _marks, Vector2.ZERO, SHEET_SIZE)
-	put_on_easel(_page, _Title.new(), TITLE - Vector2(130.0, 30.0), Vector2(260.0, 60.0))
+	paper.add_child(drawing)
+	sheet.map_easel = put_on_easel(sheet, paper, inside.position, inside.size)
+	# With room for lines that stray over the edge.
+	put_on_easel(sheet, _Frame.new(), DRAWING.position, DRAWING.size, 8.0)
+	sheet.marks = MapMarks.new(section, drawing, DRAWING, FRAME, SIGNS)
+	sheet.marks_easel = put_on_easel(sheet, sheet.marks, Vector2.ZERO, SHEET_SIZE)
+	put_on_easel(sheet, _Title.new(title), TITLE - RIBBON * 0.5, RIBBON)
+	sheet.ribbon = sheet.get_child(-1)
 	var hint := Label.new()
-	hint.text = HINT
+	hint.text = HINT if other.is_empty() else HINT + "\n" + TURN_HINT % other
 	hint.add_theme_font_override("font", MapDrawing.FONT)
-	hint.add_theme_font_size_override("font_size", 20)
+	hint.add_theme_font_size_override("font_size", 20 if other.is_empty() else 18)
+	hint.add_theme_constant_override("line_spacing", -4)
 	hint.add_theme_color_override("font_color", Color(MapPen.INK, 0.8))
 	hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	hint.position = SIGNS + Vector2(MapMarks.STEP * MapMarks.Sign.size(), -20.0)
-	hint.size.y = 40.0
-	_page.add_child(hint)
-	_moored.is_boat = true
-	_window.position = inside.position
-	_window.size = inside.size
-	_window.clip_contents = true
-	_page.add_child(_window)
-	_window.add_child(_moored)
-	_window.add_child(_here)
+	hint.position = SIGNS + Vector2(MapMarks.STEP * MapMarks.Sign.size(), -24.0)
+	hint.size.y = 48.0
+	sheet.add_child(hint)
+	return sheet
 
 
 ## Shows a node as a picture on the page, drawn finely and once. "spare" is room around it.
@@ -282,7 +331,7 @@ func _place_marks() -> void:
 
 ## Turns a mark the right way, and returns where it belongs on the whole map.
 func _put(mark: _Mark, spot: Vector3, facing: Basis) -> Vector2:
-	var at := _drawing.on_paper(_obstacles().on_chart(spot))
+	var at := _open.drawing.on_paper(_obstacles().on_chart(spot))
 	mark.rotation = Vector2(-facing.z.x, -facing.z.z).angle() + PI * 0.5
 	mark.queue_redraw()
 	# Whoever sails off the map is shown at its edge.
@@ -292,6 +341,18 @@ func _put(mark: _Mark, spot: Vector3, facing: Basis) -> Vector2:
 func _obstacles() -> SeaObstacles:
 	var found := get_tree().get_first_node_in_group("obstacles") as SeaObstacles
 	return found if found and found.chart() else null
+
+
+## One map with everything that belongs to it.
+class _Sheet:
+	extends Control
+
+	var title := ""
+	var drawing: MapDrawing
+	var map_easel: SubViewport
+	var marks: MapMarks
+	var marks_easel: SubViewport
+	var ribbon: CanvasItem
 
 
 class _Frame:
@@ -306,9 +367,14 @@ class _Frame:
 class _Title:
 	extends Node2D
 
+	var _title: String
+
+	func _init(title: String) -> void:
+		_title = title
+
 	func _draw() -> void:
 		var pen := MapPen.new(self, 5)
-		MapDrawing.draw_ribbon(pen, Vector2(130.0, 28.0), "Dera Ribalka")
+		MapDrawing.draw_ribbon(pen, Vector2(130.0, 28.0), _title)
 		pen.finish()
 
 

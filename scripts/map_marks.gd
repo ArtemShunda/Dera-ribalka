@@ -1,7 +1,7 @@
 class_name MapMarks
 extends Node2D
 ## What the player has marked on the map: signs in blue ink. A row of signs under the map shows what
-## there is to choose from. Marks are kept in the sea's own metres and saved in a file.
+## there is to choose from. Marks are kept in metres and saved in a file, separately for every map.
 
 enum Sign { CROSS, FISH, SKULL, ANCHOR, STAR, QUESTION }
 
@@ -17,7 +17,8 @@ const EDGE := 14.0
 ## Tests use another file, so that they never touch the player's marks.
 static var path := "user://map_marks.cfg"
 
-var _chart: SeaChart
+## Which marks in the file belong to this map.
+var _section: String
 var _drawing: MapDrawing
 var _map: Rect2
 var _row: Vector2
@@ -38,8 +39,8 @@ var _ghost: _Ink
 
 ## "map" is where the drawing lies on the sheet, "frame" how wide its frame is, and "row" where the first
 ## sign to choose from lies.
-func _init(chart: SeaChart, drawing: MapDrawing, map: Rect2, frame: float, row: Vector2) -> void:
-	_chart = chart
+func _init(section: String, drawing: MapDrawing, map: Rect2, frame: float, row: Vector2) -> void:
+	_section = section
 	_drawing = drawing
 	_map = map
 	_row = row
@@ -89,7 +90,7 @@ func click(point: Vector2) -> void:
 		erase(point)
 		return
 	elif _is_on_map(point):
-		var spot := _drawing.off_paper(_view.affine_inverse() * (point - _map.position))
+		var spot := _drawing.off_paper(_view.affine_inverse() * (point - _map.position)) - _drawing.anchor
 		_marks.append(Vector3(spot.x, spot.y, _chosen))
 		_draw_mark(_marks[-1])
 		_save()
@@ -126,7 +127,7 @@ func _draw_mark(mark: Vector3) -> void:
 
 
 func _place_of(mark: Vector3) -> Vector2:
-	return _map.position - _window.position + _view * _drawing.on_paper(Vector2(mark.x, mark.y))
+	return _map.position - _window.position + _view * _drawing.on_paper(_drawing.anchor + Vector2(mark.x, mark.y))
 
 
 func _is_on_map(point: Vector2) -> bool:
@@ -154,16 +155,11 @@ func _choice_at(point: Vector2) -> int:
 	return -1
 
 
-## Every sea has marks of its own.
-func _section() -> String:
-	return "sea_%d" % _chart.layout_seed
-
-
 func _load() -> void:
 	var file := ConfigFile.new()
 	if file.load(path) != OK:
 		return
-	var saved: Variant = file.get_value(_section(), "marks", PackedVector3Array())
+	var saved: Variant = file.get_value(_section, "marks", PackedVector3Array())
 	if saved is PackedVector3Array:
 		for mark: Vector3 in saved:
 			if mark.is_finite() and mark.z >= 0.0 and mark.z < Sign.size():
@@ -175,7 +171,7 @@ func _save() -> void:
 	var file := ConfigFile.new()
 	# Keeps the marks of other seas. There may be no file yet.
 	file.load(path)
-	file.set_value(_section(), "marks", _marks)
+	file.set_value(_section, "marks", _marks)
 	var error := file.save(path)
 	if error != OK:
 		push_warning("The marks on the map could not be saved: %s" % error_string(error))

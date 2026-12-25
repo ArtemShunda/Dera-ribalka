@@ -16,6 +16,9 @@ const RED := Color(0.66, 0.2, 0.13)
 const GREEN := Color(0.2, 0.4, 0.27)
 const YELLOW := Color(0.76, 0.5, 0.14)
 
+## Marks are kept relative to this point of the chart.
+var anchor := Vector2.ZERO
+
 var _chart: SeaChart
 var _size: Vector2
 var _scale := 1.0
@@ -65,6 +68,11 @@ class _Spot:
 	var enlarged: float
 	## How far around it the sea is squeezed. It never reaches that of another one.
 	var room: float
+
+
+## The islands that are on this map.
+func _lands() -> Array[SeaChart.Land]:
+	return _chart.lands()
 
 
 func _find_spots() -> void:
@@ -162,11 +170,11 @@ func _draw() -> void:
 ## Watercolour along the coasts, and lines that follow them, fainter and fainter.
 func _draw_water() -> void:
 	for ring: Array in [[34.0, 0.1], [21.0, 0.12], [10.0, 0.16]]:
-		for land in _chart.lands():
+		for land in _lands():
 			for part in Geometry2D.offset_polygon(_coast(land), ring[0] * _bulk(land), Geometry2D.JOIN_ROUND):
 				if not Geometry2D.is_polygon_clockwise(part):
 					_pen.wash(part, Color(SEA, ring[1]), 3.0)
-	for land in _chart.lands():
+	for land in _lands():
 		for i in 3 if _bulk(land) > 0.7 else 2:
 			for part in Geometry2D.offset_polygon(_coast(land), 4.0 + i * 5.0 * _bulk(land), Geometry2D.JOIN_ROUND):
 				if not Geometry2D.is_polygon_clockwise(part):
@@ -451,7 +459,10 @@ func _draw_ornaments() -> void:
 
 ## A word on a ribbon. Other pages of the journal use it too.
 static func draw_ribbon(pen: MapPen, spot: Vector2, title: String) -> void:
-	var half := 92.0
+	var size := 27
+	while pen.width_of(title, FONT, size) > 178.0 and size > 20:
+		size -= 1
+	var half := maxf(92.0, pen.width_of(title, FONT, size) * 0.5 + 14.0)
 	# A ribbon with folded ends.
 	for side: float in [-1.0, 1.0]:
 		var end := PackedVector2Array([spot + Vector2(side * (half - 14), -8), spot + Vector2(side * (half + 22), -8),
@@ -462,7 +473,7 @@ static func draw_ribbon(pen: MapPen, spot: Vector2, title: String) -> void:
 	pen.area(ribbon, MapPen.PAPER.lightened(0.2))
 	pen.line(ribbon, 1.8, MapPen.INK, 0.7, true)
 	pen.finish()
-	pen.write(title, spot + Vector2(0, -1), FONT, 27)
+	pen.write(title, spot + Vector2(0, -1), FONT, size)
 
 
 ## The middle of the emptiest place for something that takes "room" to each side.
