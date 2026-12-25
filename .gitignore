@@ -13,3 +13,6 @@ export_credentials.cfg
 Thumbs.db
 desktop.ini
 .vscode/
+
+# Personal notes
+*.local.md

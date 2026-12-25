@@ -107,6 +107,9 @@ func _add_jetty() -> void:
 	var deck := BoxShape3D.new()
 	deck.size = Vector3(width, 0.4 if _ashore else 2.0, length)
 	_collide(deck, at * Transform3D(Basis.IDENTITY, Vector3(0, -deck.size.y * 0.5, length * 0.5)))
+	if _ashore:
+		for post in IslandProps.jetty_posts(length, width):
+			_collide_post(at * post, 0.07 * width, 1.5)
 	_add_lantern(at * Transform3D(Basis.IDENTITY, Vector3(-width * 0.4, 0, length - 0.5 * _dock)))
 	if _ashore:
 		# Lanterns mark the way inland.
@@ -114,6 +117,10 @@ func _add_jetty() -> void:
 		for i: int in [1, 6, 11, 15]:
 			var ahead := (path[i + 1] - path[i]) * Vector3(1, 0, 1)
 			var spot := path[i] * _across + ahead.normalized().cross(Vector3.UP) * 3.2
+			var flat := Vector2(spot.x, spot.z) / _across
+			var center := Vector2(_island.square_place().x, _island.square_place().z)
+			if _island.blocks_door(flat, 0.2) or (_island.village and flat.distance_to(center) < Island.SQUARE_RADIUS + 1.0):
+				continue
 			spot.y = _terrain.surface_height(spot.x, spot.z)
 			_add_lantern(Transform3D(Basis(Vector3.UP, atan2(ahead.x, ahead.z)), spot))
 
@@ -136,18 +143,29 @@ func _add_village() -> void:
 	var well := square
 	for step in 8:
 		var spot := square + out.rotated(step * TAU / 8.0) * 1.7
-		if _island.trail_distance(spot) > _island.trail_distance(well):
+		if _island.trail_distance(spot) > _island.trail_distance(well) and not _island.blocks_door(spot, 0.4):
 			well = spot
 	_add_structure(IslandProps.well, _on_ground(well, 0.0), _prop_scale)
 	var stalls := 0
-	for step in 12:
-		var side := out.rotated((step + 0.5) * TAU / 12.0)
-		var spot := square + side * 3.3
-		if stalls < 3 and step % 3 != 2 and _island.trail_distance(spot) > 1.5 and spot.distance_to(well) > 1.8:
-			_add_structure(IslandProps.market_stall.bind(stalls), _on_ground(spot, atan2(-side.x, -side.y)), _prop_scale)
+	var lamps: Array[Vector2] = []
+	for step in 24:
+		var side := out.rotated((step * 7 % 24) * TAU / 24.0)
+		var spot := square + side * 3.4
+		var facing := atan2(-side.x, -side.y)
+		if stalls < 3 and _island.trail_distance(spot) > 1.0 and spot.distance_to(well) > 1.9 \
+				and not _is_taken(spot.x * _across, spot.y * _across) and not _island.blocks_door(spot, 0.6):
+			_add_structure(IslandProps.market_stall.bind(stalls), _on_ground(spot, facing), _prop_scale)
 			stalls += 1
-		elif step % 3 == 2:
-			_add_lantern(_on_ground(square + side * 3.9, atan2(-side.x, -side.y) - PI * 0.5))
+			continue
+		spot = square + side * 4.0
+		var is_apart := lamps.all(func(lamp: Vector2) -> bool: return lamp.distance_to(spot) > 3.5)
+		if is_apart and _island.trail_distance(spot) > 1.0 and not _island.blocks_door(spot, 0.2) \
+				and not _is_taken(spot.x * _across, spot.y * _across):
+			_add_lantern(_on_ground(spot, facing - PI * 0.5))
+			lamps.append(spot)
+	for street in _island.paths().slice(2):
+		var spot := Vector2(street[-1].x, street[-1].z)
+		_add_lantern(_on_ground(spot, toward_sea))
 	var beach := _island.dock_shore() - out * 3.0
 	_add_structure(IslandProps.drying_rack, _on_ground(beach + across * 4.2, toward_sea), _prop_scale)
 	_add_structure(IslandProps.drying_rack, _on_ground(beach + across * 6.6 - out * 0.7, toward_sea + 0.3), _prop_scale)
@@ -195,6 +213,8 @@ func _add_smoke(at: Vector3) -> void:
 
 
 func _add_lantern(at: Transform3D) -> void:
+	if _ashore:
+		_collide_post(at.origin, 0.13, 2.6)
 	_show(IslandProps.lantern_post(), at.scaled_local(Vector3.ONE * (1.0 if _ashore else 0.6)))
 	_add_light(at * (Vector3(0.5, 2.0, 0) * (1.0 if _ashore else 0.6)), 8.0 if _ashore else 5.0, IslandProps.LAMP)
 
@@ -228,9 +248,9 @@ func _add_nature() -> void:
 	var trunk := 0.3 if _ashore else 0.0
 	_scatter(pines, int(trees * (1.0 - _island.dead_trees)), Vector2(0.75, 1.5), _is_wooded, trunk)
 	_scatter(dead, int(trees * _island.dead_trees), Vector2(0.8, 1.3), _is_open, trunk)
-	_scatter(rocks, 90 if _ashore else 60, Vector2(0.5, 2.6), _is_rocky, 0.75 if _ashore else 0.0, 1.0)
+	_scatter(rocks, 90 if _ashore else 60, Vector2(0.5, 2.6), _is_rocky, 0.75 if _ashore else 0.0, 1.45)
 	var bushes: Array[Mesh] = [IslandProps.bush(_island.tree_color, 0), IslandProps.bush(_island.grass_color, 1)]
-	_scatter(bushes, 120 if _ashore else 45, Vector2(0.6, 1.5), _is_open, 0.0, 0.8)
+	_scatter(bushes, 120 if _ashore else 45, Vector2(0.6, 1.5), _is_open, 0.5 if _ashore else 0.0, 1.3)
 	if _ashore:
 		# Small things that can't be seen from the boat.
 		var green := _island.grass_color
@@ -239,14 +259,15 @@ func _add_nature() -> void:
 		var flowers: Array[Mesh] = [IslandProps.flower(Color(0.85, 0.78, 0.62)), IslandProps.flower(Color(0.68, 0.45, 0.55))]
 		_scatter(flowers, 130, Vector2(0.8, 1.3), _is_open, 0.0, 0.0, 5, Island.CLEARING + 0.05)
 		var fallen: Array[Mesh] = [IslandProps.fallen_log(0), IslandProps.stump()]
-		_scatter(fallen, int(35 * _island.forest), Vector2(0.8, 1.3), _is_wooded, 0.4, 1.4)
+		_scatter(fallen, int(35 * _island.forest), Vector2(0.8, 1.3), _is_wooded, 0.4, 2.0)
 		var washed_up: Array[Mesh] = [IslandProps.driftwood(0), IslandProps.driftwood(1), IslandProps.grass_tuft(_island.sand_color * 0.95)]
-		_scatter(washed_up, 45, Vector2(0.7, 1.5), _is_beach, 0.0, 1.0)
+		_scatter(washed_up, 45, Vector2(0.7, 1.5), _is_beach, 0.0, 1.4)
 		var pebbles: Array[Mesh] = [IslandProps.pebbles(_island.rock_color, 0), IslandProps.pebbles(_island.rock_color * 1.2, 1)]
-		_scatter(pebbles, 220, Vector2(0.6, 1.7), _is_beach, 0.0, 0.8)
+		_scatter(pebbles, 220, Vector2(0.6, 1.7), _is_beach, 0.0, 1.25)
 
 
-## Spreads copies over all the ground a rule allows. A solid radius above 0 makes them block the player.
+## Spreads copies over all the ground a rule allows. A solid radius above 0 makes them block the
+## player: things that lie on the ground with their real shape, trees with a trunk of that radius.
 ## Things with a reach lie on the slope and cover that many metres around them.
 ## With a cluster above 1, every spot gets that many copies close together.
 func _scatter(meshes: Array[Mesh], amount: int, sizes: Vector2, allowed: Callable, solid: float,
@@ -254,6 +275,10 @@ func _scatter(meshes: Array[Mesh], amount: int, sizes: Vector2, allowed: Callabl
 	var places: Array[Array] = []
 	for i in meshes.size():
 		places.append([])
+	var outlines: Array[PackedVector3Array] = []
+	if solid > 0.0 and reach > 0.0:
+		for mesh in meshes:
+			outlines.append(mesh.create_convex_shape().points)
 	var half := _island.radius * 1.4 * _across
 	var made := 0
 	for attempt in amount * 12:
@@ -263,13 +288,14 @@ func _scatter(meshes: Array[Mesh], amount: int, sizes: Vector2, allowed: Callabl
 		var z := _rng.randf_range(-half, half)
 		var ground := _terrain.sample(x, z)
 		if ground.x < 0.1 * _up or ground.y > most_trodden or not allowed.call(x, z, ground.x / _up) \
-				or (cluster == 1 and _is_taken(x, z)):
+				or _is_taken(x, z, 0.8 if cluster == 1 else -0.15):
 			continue
 		made += 1
 		for extra in cluster - 1:
 			var near := Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(0.4, 1.8)
 			var spot := Vector3(x + near.x, 0.0, z + near.y)
-			if _terrain.sample(spot.x, spot.z).y > most_trodden:
+			# Every plant of a cluster needs soil of its own.
+			if not _is_soil(spot.x, spot.z, 0.22) or _is_taken(spot.x, spot.z, -0.15):
 				continue
 			spot.y = _terrain.surface_height(spot.x, spot.z) - 0.04
 			places[(made + extra) % meshes.size()].append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU), spot)
@@ -281,11 +307,13 @@ func _scatter(meshes: Array[Mesh], amount: int, sizes: Vector2, allowed: Callabl
 			at.basis *= Basis.from_euler(Vector3(_rng.randf_range(-0.06, 0.06), 0, _rng.randf_range(-0.06, 0.06)))
 		at.origin.y -= 0.05 * size
 		places[made % meshes.size()].append(at.scaled_local(Vector3.ONE * size))
-		if solid > 0.0:
-			var shape := CylinderShape3D.new()
-			shape.radius = solid * size
-			shape.height = 4.0 if solid < 0.5 else size * 1.5
-			_collide(shape, Transform3D(Basis.IDENTITY, Vector3(x, at.origin.y + (2.0 if solid < 0.5 else 0.0), z)))
+		if solid > 0.0 and reach > 0.0:
+			# A convex shape is solid inside. A shell of triangles would let the player slip in.
+			var shape := ConvexPolygonShape3D.new()
+			shape.points = at.scaled_local(Vector3.ONE * size) * outlines[made % meshes.size()]
+			_collide(shape, Transform3D.IDENTITY)
+		elif solid > 0.0:
+			_collide_post(at.origin, solid * size, 4.0)
 	for i in meshes.size():
 		if places[i].is_empty():
 			continue
@@ -300,10 +328,10 @@ func _scatter(meshes: Array[Mesh], amount: int, sizes: Vector2, allowed: Callabl
 		add_child(node)
 
 
-func _is_taken(x: float, z: float) -> bool:
+func _is_taken(x: float, z: float, margin := 0.8) -> bool:
 	for structure in _taken:
 		var spot: Vector3 = structure[0] * Vector3(x, 0, z)
-		var outline: AABB = structure[1]
+		var outline: AABB = structure[1].grow(margin)
 		if spot.x > outline.position.x and spot.x < outline.end.x and spot.z > outline.position.z and spot.z < outline.end.z:
 			return true
 	return false
@@ -312,26 +340,30 @@ func _is_taken(x: float, z: float) -> bool:
 ## Woods grow in patches that are in the same places at both sizes.
 func _is_wooded(x: float, z: float, height: float) -> bool:
 	var patch := sin(x / _across * 0.21 + _island.shape_seed) + cos(z / _across * 0.19 - _island.shape_seed * 2.0)
-	return height > 1.5 and patch > 0.9 - _island.forest * 2.4 and _terrain.flatness(x, z) > _grass_limit()
+	return height > 1.5 and patch > 0.9 - _island.forest * 2.4 and _is_soil(x, z, 0.35 * _prop_scale)
+
+
+## Whether plants can grow here: the ground is painted as grass all around the point.
+func _is_soil(x: float, z: float, reach: float) -> bool:
+	for step: Vector2 in [Vector2.ZERO, Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
+		if _terrain.surface_at(x + step.x * reach, z + step.y * reach) != IslandTerrain.Surface.GRASS:
+			return false
+	return true
 
 
 func _is_open(x: float, z: float, height: float) -> bool:
-	return height > 1.35 and _terrain.flatness(x, z) > _grass_limit()
+	return height > 1.35 and _is_soil(x, z, 0.25 * _prop_scale)
 
 
 func _is_beach(x: float, z: float, height: float) -> bool:
-	return height > 0.15 and height < 1.25 and _island.wildness(Vector2(x, z).angle()) < 0.45
+	return height > 0.15 and height < 1.25 and _terrain.surface_at(x, z) == IslandTerrain.Surface.SAND
 
 
 ## Boulders gather along the shore, a few lie further up.
 func _is_rocky(x: float, z: float, height: float) -> bool:
 	var in_cove := _island.wildness(Vector2(x, z).angle()) < 0.4
 	return not (in_cove and height < 1.2) and (height < 1.0 or _rng.randf() < 0.25) \
-			and _terrain.flatness(x, z) > _grass_limit() - 0.1
-
-
-func _grass_limit() -> float:
-	return 0.87 if _ashore else 0.66
+			and _terrain.flatness(x, z) > (0.77 if _ashore else 0.56)
 
 
 ## "make" is a model function from IslandProps that takes the ground around the model.
@@ -340,7 +372,7 @@ func _add_structure(make: Callable, at: Transform3D, size: float) -> void:
 		var spot := at * (Vector3(x, 0, z) * size)
 		return (_terrain.surface_height(spot.x, spot.z) - at.origin.y) / size
 	var mesh: ArrayMesh = make.call(ground)
-	_taken.append([at.scaled_local(Vector3.ONE * size).affine_inverse(), mesh.get_aabb().grow(0.8)])
+	_taken.append([at.scaled_local(Vector3.ONE * size).affine_inverse(), mesh.get_aabb()])
 	_show(mesh, at.scaled_local(Vector3.ONE * size))
 	if _ashore:
 		_collide(mesh.create_trimesh_shape(), at)
@@ -358,6 +390,14 @@ func _collide(shape: Shape3D, at: Transform3D) -> void:
 	node.shape = shape
 	node.transform = at
 	_body.add_child(node)
+
+
+## An upright post that blocks the player, standing at a point.
+func _collide_post(foot: Vector3, radius: float, height: float) -> void:
+	var shape := CylinderShape3D.new()
+	shape.radius = radius
+	shape.height = height
+	_collide(shape, Transform3D(Basis.IDENTITY, foot + Vector3.UP * height * 0.5))
 
 
 func _add_light(at: Vector3, reach: float, color: Color) -> void:

@@ -24,6 +24,15 @@ const CLEARING := 0.4
 ## Sizes of a village: its square, and the level ground for the houses.
 const SQUARE_RADIUS := 3.7
 const VILLAGE_RADIUS := 11.5
+## Half the width and depth of the largest house with everything beside it.
+const HOUSE_HALF := Vector2(1.75, 1.5)
+## Free space kept in front of every house.
+const YARD := 0.9
+## From the middle of the square, and of a road, to the middle of a house.
+const SQUARE_SETBACK := 5.7
+const ROAD_SETBACK := 2.75
+## Directions of the side streets, in degrees from the hall.
+const VILLAGE_LANES: Array[float] = [-68.0, 88.0]
 ## Level ground around the landmark.
 const LANDMARK_RADIUS := 4.6
 
@@ -65,6 +74,7 @@ var _noise: FastNoiseLite
 var _paths: Array[PackedVector3Array] = []
 var _pads := PackedVector3Array()
 var _square := Vector3.ZERO
+var _houses := PackedVector3Array()
 
 
 ## Height of the ground (x) and how trodden it is from 0 to 1 (y) at a point around the centre.
@@ -132,7 +142,8 @@ func second_place() -> Vector3:
 	return _pads[1]
 
 
-## Trails as points on the ground. The first one leads from the jetty to the landmark.
+## Trails as points on the ground. The first one leads from the jetty to the landmark,
+## the second to the other sight. The streets of a village follow.
 func paths() -> Array[PackedVector3Array]:
 	_prepare()
 	return _paths
@@ -152,25 +163,78 @@ func trail_distance(point: Vector2) -> float:
 
 
 ## Where houses stand: x and z, and the direction of the front door in radians.
-## The first one looks over the square to the sea.
+## The first one is the hall, which looks over the square to the sea. The others line the
+## square and the trails, always with a free way from the door to the road.
 func house_places() -> PackedVector3Array:
-	var places := PackedVector3Array()
-	if not village:
-		return places
-	var center := Vector2(square_place().x, square_place().z)
-	var shed := Vector2(paths()[0][0].x, paths()[0][0].z) - dock_direction().orthogonal() * 3.4
-	for ring: Vector2 in [Vector2(6, 5.7), Vector2(10, 10.2)]:
-		for i in int(ring.x):
-			var side := -dock_direction().rotated(TAU * (i + (0.0 if ring.x == 6 else 0.5)) / ring.x)
-			var spot := center + side * ring.y
-			var inland := 1.0 - spot.length() / shore_radius(spot.angle())
-			# The waterfront stays open: a roof there would hide the boat when it leaves.
-			if (side * ring.y).dot(dock_direction()) > 6.0:
-				continue
-			if inland < BEACH_WIDTH * 0.8 or trail_distance(spot) < 2.2 or spot.distance_to(shed) < 3.6:
-				continue
-			places.append(Vector3(spot.x, spot.y, atan2(-side.x, -side.y)))
-	return places
+	_prepare()
+	if not village or not _houses.is_empty():
+		return _houses
+	var center := Vector2(_square.x, _square.z)
+	for step: int in [0, 1, -1, 2, -2]:
+		var side := -dock_direction().rotated(step * TAU / 6.0)
+		_try_house(center + side * SQUARE_SETBACK, -side)
+	for path in _paths:
+		var walked := 0.0
+		var next := SQUARE_SETBACK + HOUSE_HALF.x
+		for i in path.size() - 1:
+			var here := Vector2(path[i].x, path[i].z)
+			var step := Vector2(path[i + 1].x, path[i + 1].z) - here
+			if here.distance_to(center) < 0.1:
+				walked = 0.0
+			while walked + step.length() > next:
+				var spot := here + step.normalized() * (next - walked)
+				# Not before the trail has passed the square.
+				if spot.distance_to(center) > SQUARE_RADIUS + 1.5 and spot.distance_to(center) < VILLAGE_RADIUS:
+					var side := step.normalized().orthogonal()
+					for way: Vector2 in [side, -side]:
+						_try_house(spot + way * ROAD_SETBACK, -way)
+				next += 0.5
+			walked += step.length()
+	return _houses
+
+
+## Whether something at a point would stand between a house and the road.
+func blocks_door(point: Vector2, margin: float) -> bool:
+	for house in house_places():
+		var local := (point - Vector2(house.x, house.y)).rotated(house.z)
+		if absf(local.x) < 0.6 + margin and local.y > 0.0 and local.y < HOUSE_HALF.y + 1.6 + margin:
+			return true
+	return false
+
+
+func _try_house(spot: Vector2, front: Vector2) -> void:
+	var out := dock_direction()
+	var shed := Vector2(_paths[0][0].x, _paths[0][0].z) - out.orthogonal() * 3.4 - out * 0.8
+	# The waterfront stays open: a roof there would hide the boat when it leaves.
+	if (spot - Vector2(_square.x, _square.z)).dot(out) > 6.0 or spot.distance_to(shed) < 4.2:
+		return
+	var side := front.orthogonal()
+	for x: float in [-1.0, 0.0, 1.0]:
+		for y: float in [-1.0, 0.0, 1.0]:
+			var corner := spot + side * x * HOUSE_HALF.x + front * y * HOUSE_HALF.y
+			if trail_distance(corner) < 0.95 or 1.0 - corner.length() / shore_radius(corner.angle()) < BEACH_WIDTH * 0.7:
+				return
+	# Neither above nor below the road.
+	if absf(sample(spot).x - sample(spot + front * ROAD_SETBACK).x) > 0.3:
+		return
+	var yaw := atan2(front.x, front.y)
+	for other in _houses:
+		if _overlap(spot, yaw, Vector2(other.x, other.y), other.z):
+			return
+	_houses.append(Vector3(spot.x, spot.y, yaw))
+
+
+## Whether two houses, each with a free yard in front, are in each other's way.
+func _overlap(a: Vector2, a_yaw: float, b: Vector2, b_yaw: float) -> bool:
+	var outline := func(spot: Vector2, yaw: float) -> PackedVector2Array:
+		var corners := PackedVector2Array()
+		for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+			var local := corner * (HOUSE_HALF + Vector2(0.2, 0.2))
+			if corner.y > 0.0:
+				local.y += YARD
+			corners.append(spot + local.rotated(-yaw))
+		return corners
+	return not Geometry2D.intersect_polygons(outline.call(a, a_yaw), outline.call(b, b_yaw)).is_empty()
 
 
 ## Rock spires standing in the water: x, z, and size.
@@ -204,6 +268,11 @@ func _prepare() -> void:
 		var place := Vector2.from_angle(angle) * shore_radius(angle) * spot.y
 		_pads.append(Vector3(place.x, _wild_height(place), place.y))
 		_paths.append(_make_path(stops, _pads[-1]))
+	if village:
+		# Side streets, left and right of the square.
+		for turn: float in VILLAGE_LANES:
+			var end := -dock_direction().rotated(deg_to_rad(turn)) * VILLAGE_RADIUS
+			_paths.append(_make_path(PackedVector3Array([_square]), _square + Vector3(end.x, 0, end.y)))
 
 
 ## A curved trail that climbs evenly from the beach.
@@ -220,7 +289,9 @@ func _make_path(stops: PackedVector3Array, goal: Vector3) -> PackedVector3Array:
 	for i in PATH_STEPS + 1:
 		var t := float(i) / PATH_STEPS
 		var spot := start.lerp(bend, t).lerp(bend.lerp(end, t), t)
-		path.append(Vector3(spot.x, lerpf(from_height, goal.y, t), spot.y))
+		# Roads stay level until they have left the village.
+		var climb := maxf(t - 0.35, 0.0) / 0.65 if village else t
+		path.append(Vector3(spot.x, lerpf(from_height, goal.y, climb), spot.y))
 	return path
 
 

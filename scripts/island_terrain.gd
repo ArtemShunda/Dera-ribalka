@@ -2,6 +2,8 @@ class_name IslandTerrain
 extends RefCounted
 ## Turns an Island into a flat-shaded ground mesh, at sea size or at walking size.
 
+enum Surface { GRASS, ROCK, SAND, PATH }
+
 var island: Island
 var mesh: ArrayMesh
 ## The mesh's triangles, for collision.
@@ -12,6 +14,8 @@ var _up := 1.0
 var _cell := 1.3
 var _bumps: FastNoiseLite
 var _points := PackedVector3Array()
+## What each triangle is painted as, two per grid cell.
+var _surfaces := PackedByteArray()
 var _count := 0
 var _half := 0.0
 
@@ -42,6 +46,16 @@ func sample(x: float, z: float) -> Vector2:
 ## Height of the drawn ground, which lies between the points that sample() was asked for.
 ## Things that touch the ground need this one.
 func surface_height(x: float, z: float) -> float:
+	return _touch(x, z).x
+
+
+## What the drawn ground is made of at a point.
+func surface_at(x: float, z: float) -> Surface:
+	return int(_touch(x, z).y) as Surface
+
+
+## Height (x) and Surface (y) of the triangle at a point.
+func _touch(x: float, z: float) -> Vector2:
 	var column := floori((x + _half) / _cell)
 	var row := floori((z + _half) / _cell)
 	for nearby: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1),
@@ -60,8 +74,8 @@ func surface_height(x: float, z: float) -> float:
 			var u := ((b.z - c.z) * (x - c.x) + (c.x - b.x) * (z - c.z)) / area
 			var v := ((c.z - a.z) * (x - c.x) + (a.x - c.x) * (z - c.z)) / area
 			if u >= -0.0001 and v >= -0.0001 and u + v <= 1.0001:
-				return u * a.y + v * b.y + (1.0 - u - v) * c.y
-	return sample(x, z).x
+				return Vector2(u * a.y + v * b.y + (1.0 - u - v) * c.y, _surfaces[(at.y * _count + at.x) * 2 + t])
+	return Vector2(sample(x, z).x, Surface.ROCK)
 
 
 ## The two triangles of a grid cell, as six indices of points.
@@ -89,6 +103,7 @@ func _build() -> void:
 	_count = count
 	_half = half
 	_points.resize(count * count)
+	_surfaces.resize(count * count * 2)
 	trodden.resize(count * count)
 	for row in count:
 		for column in count:
@@ -113,42 +128,56 @@ func _build() -> void:
 				var b := triangles[t * 3 + 1]
 				var c := triangles[t * 3 + 2]
 				var normal := (_points[c] - _points[a]).cross(_points[b] - _points[a]).normalized()
-				var color := _paint((_points[a] + _points[b] + _points[c]) / 3.0, normal.y,
-						(trodden[a] + trodden[b] + trodden[c]) / 3.0, rng.randf_range(-1.0, 1.0))
+				var middle := (_points[a] + _points[b] + _points[c]) / 3.0
+				# The sea size is steeper, so compare slopes as if both had the same proportions.
+				var steepness := sqrt(1.0 / maxf(normal.y * normal.y, 0.01) - 1.0) * _across / _up
+				var surface := _surface_of(middle, steepness, (trodden[a] + trodden[b] + trodden[c]) / 3.0)
+				_surfaces[i * 2 + t] = surface
+				var color := _paint(middle, surface, steepness, rng.randf_range(-1.0, 1.0))
 				for corner: int in [a, b, c]:
 					faces.append(_points[corner])
 					normals.append(normal)
 					colors.append(color)
-	var surface := []
-	surface.resize(Mesh.ARRAY_MAX)
-	surface[Mesh.ARRAY_VERTEX] = faces
-	surface[Mesh.ARRAY_NORMAL] = normals
-	surface[Mesh.ARRAY_COLOR] = colors
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = faces
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = colors
 	mesh = ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, surface)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	mesh.surface_set_material(0, LowPoly.SOLID)
 
 
-func _paint(point: Vector3, flat: float, path: float, luck: float) -> Color:
-	var angle := Vector2(point.x, point.z).angle()
+func _surface_of(point: Vector3, steepness: float, path: float) -> Surface:
 	var height := point.y / _up
-	# The sea size is steeper, so compare slopes as if both had the same proportions.
-	var steepness := sqrt(1.0 / maxf(flat * flat, 0.01) - 1.0) * _across / _up
-	var color := island.grass_color
-	if height < Island.BEACH_HEIGHT * 1.05 and island.wildness(angle) < 0.45:
-		color = island.sand_color
-	elif steepness > 1.25 or height < 1.0:
-		# Layers of darker and lighter stone.
-		var layer := posmod(floori(height / 0.95 + luck * 0.25), 3)
-		color = island.rock_color * [0.8, 1.0, 1.16][layer]
-	elif steepness > 1.0:
-		color = island.grass_color.lerp(island.rock_color, 0.45)
-	else:
-		color = island.grass_color.lerp(island.sand_color, 0.12 + 0.12 * sin(point.x / _across * 0.35) * cos(point.z / _across * 0.3))
-	if height < 0.22:
-		color = color * 0.72  # Wet from the waves.
 	if path > 0.45:
-		color = island.path_color
+		return Surface.PATH
+	if height < Island.BEACH_HEIGHT * 1.05 and island.wildness(Vector2(point.x, point.z).angle()) < 0.45:
+		return Surface.SAND
+	if steepness > 1.0 or height < 1.0:
+		return Surface.ROCK
+	return Surface.GRASS
+
+
+func _paint(point: Vector3, surface: Surface, steepness: float, luck: float) -> Color:
+	var height := point.y / _up
+	var color := island.grass_color
+	match surface:
+		Surface.PATH:
+			color = island.path_color
+		Surface.SAND:
+			color = island.sand_color
+		Surface.ROCK:
+			if steepness > 1.25 or height < 1.0:
+				# Layers of darker and lighter stone.
+				var layer := posmod(floori(height / 0.95 + luck * 0.25), 3)
+				color = island.rock_color * [0.8, 1.0, 1.16][layer]
+			else:
+				color = island.grass_color.lerp(island.rock_color, 0.45)
+		Surface.GRASS:
+			color = island.grass_color.lerp(island.sand_color, 0.12 + 0.12 * sin(point.x / _across * 0.35) * cos(point.z / _across * 0.3))
+	if height < 0.22 and surface != Surface.PATH:
+		color = color * 0.72  # Wet from the waves.
 	color = color * (1.0 + luck * 0.045)
 	color.a = 1.0
 	return color

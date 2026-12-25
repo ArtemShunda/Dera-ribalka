@@ -101,7 +101,7 @@ static func flower(petals: Color) -> ArrayMesh:
 static func fallen_log(variant: int) -> ArrayMesh:
 	var made := LowPoly.new(variant + 14)
 	made.beam(Vector3(-1.9, 0.25, 0), Vector3(1.9, 0.3, 0.2), 0.32, WOOD, 0.25, 7)
-	made.beam(Vector3(0.6, 0.4, 0), Vector3(0.9, 1.0, 0.5), 0.09, WOOD, 0.04, 4)
+	made.beam(Vector3(0.6, 0.4, 0), Vector3(0.95, 0.72, 0.6), 0.09, WOOD, 0.04, 4)
 	made.boulder(_at(-0.8, 0.5, 0.05), Vector3(0.5, 0.12, 0.28), Color(0.34, 0.43, 0.22), 0.2)
 	return made.build()
 
@@ -146,12 +146,20 @@ static func jetty(length: float, width: float, legs: float) -> ArrayMesh:
 				Vector3(width * rng.randf_range(0.96, 1.05), 0.06 * width, plank * 0.86), WOOD)
 	for side: float in [-1.0, 1.0]:
 		made.box(_at(side * width * 0.36, -0.11 * width, length * 0.5), Vector3(0.08 * width, 0.1 * width, length), DARK_WOOD)
+	for post in jetty_posts(length, width):
+		var tall := width * rng.randf_range(0.12, 0.4)
+		made.column(_at(post.x, -legs, post.z), 0.07 * width, 0.06 * width, legs + tall, 6, DARK_WOOD)
+	return made.build()
+
+
+## Where the posts of a jetty pass the deck.
+static func jetty_posts(length: float, width: float) -> PackedVector3Array:
+	var posts := PackedVector3Array()
 	var pairs := maxi(int(length / (width * 1.7)), 2)
 	for i in pairs + 1:
 		for side: float in [-1.0, 1.0]:
-			var tall := width * rng.randf_range(0.12, 0.4)
-			made.column(_at(side * width * 0.53, -legs, length * i / pairs * 0.985 + 0.02), 0.07 * width, 0.06 * width, legs + tall, 6, DARK_WOOD)
-	return made.build()
+			posts.append(Vector3(side * width * 0.53, 0, length * i / pairs * 0.985 + 0.02))
+	return posts
 
 
 static func lantern_post(ground := Callable()) -> ArrayMesh:
@@ -246,7 +254,7 @@ const VILLAGE_ROOFS: Array[Color] = [SLATE, RED, Color(0.24, 0.36, 0.37), Color(
 static func village_house(ground: Callable, variant: int) -> ArrayMesh:
 	var made := LowPoly.new(variant + 100, ground)
 	var size := _village_size(variant)
-	_house(made, Transform3D.IDENTITY, size, VILLAGE_WALLS[variant % 5], VILLAGE_ROOFS[variant % 4])
+	_house(made, Transform3D.IDENTITY, size, VILLAGE_WALLS[variant % 5], VILLAGE_ROOFS[variant % 4], true, variant % 2 == 1)
 	made.box(_at(0, -0.65, size.z * 0.5 + 0.6), Vector3(1.7, 1.6, 1.0), STONE)
 	if variant % 2 == 0:  # A lean-to for firewood and nets.
 		var side := size.x * 0.5 + 0.75
@@ -486,7 +494,8 @@ static func light_of(kind: Island.Sight) -> Vector4:
 
 
 ## A house with its front door towards +Z.
-static func _house(made: LowPoly, at: Transform3D, size: Vector3, wall: Color, tiles: Color, chimney := true) -> void:
+static func _house(made: LowPoly, at: Transform3D, size: Vector3, wall: Color, tiles: Color, chimney := true,
+		right_windows := true) -> void:
 	var w := size.x * 0.5
 	var d := size.z * 0.5
 	made.box(at * _at(0, -0.8, 0), Vector3(size.x + 0.3, 2.0, size.z + 0.3), STONE)
@@ -514,6 +523,8 @@ static func _house(made: LowPoly, at: Transform3D, size: Vector3, wall: Color, t
 	made.box(at * _at(0.35, 1.15, d + 0.14), Vector3(0.09, 0.09, 0.09), LAMP)
 	for side: float in [-1.0, 1.0]:
 		_window(made, at * _at(side * w * 0.62, 1.75, d))
+		if side > 0.0 and not right_windows:
+			continue
 		for z: float in [-d * 0.45, d * 0.45]:
 			_window(made, at * Transform3D(Basis(Vector3.UP, side * PI * 0.5), Vector3(side * w, 1.75, z)))
 
