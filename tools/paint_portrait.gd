@@ -1,11 +1,15 @@
 extends SceneTree
 ## Paints a drawn portrait at a high resolution, with brush strokes that follow its shapes: broad
-## ones first, and finer ones wherever there is more to see.
+## ones first, and finer ones wherever there is more to see. The drawing keeps its clean edges:
+## the strokes only lie over it like a glaze.
 ## Run with: --script tools/paint_portrait.gd -- old_fisherman
 
 const SIZE := Vector2i(2400, 3000)
-## The width of the strokes in pixels, how much their colours differ, and how opaque they are.
-const LAYERS := [[92.0, 0.05, 0.95], [46.0, 0.05, 0.9], [23.0, 0.045, 0.88], [12.0, 0.04, 0.88], [6.5, 0.03, 0.9]]
+## How much of the strokes shows.
+## Then: the width of the strokes in pixels, how much their colours differ, how opaque they are, and
+## how much a broader brush must have left out before this one is used.
+const GLAZE := 0.2
+const LAYERS := [[92.0, 0.05, 0.95, 0.0], [46.0, 0.05, 0.9, 0.05], [24.0, 0.045, 0.9, 0.06], [12.0, 0.03, 0.9, 0.08], [6.5, 0.02, 0.92, 0.12]]
 
 var _rng := RandomNumberGenerator.new()
 
@@ -34,10 +38,21 @@ func _initialize() -> void:
 	for f in 12:
 		await process_frame
 	var painting := easel.get_texture().get_image()
+	painting.convert(Image.FORMAT_RGBA8)
+	drawing.blend_rect(_thin(painting), Rect2i(Vector2i.ZERO, SIZE), Vector2i.ZERO)
+	painting = drawing
 	painting.convert(Image.FORMAT_RGB8)
 	painting.save_webp(folder + title + ".webp", true, 0.93)
 	print("painted ", painting.get_size())
 	quit()
+
+
+func _thin(painting: Image) -> Image:
+	var data := painting.get_data()
+	var opacity := int(GLAZE * 255.0)
+	for i in range(3, data.size(), 4):
+		data[i] = opacity
+	return Image.create_from_data(SIZE.x, SIZE.y, false, Image.FORMAT_RGBA8, data)
 
 
 ## The picture as seen through half-closed eyes, small enough to look things up quickly.
@@ -71,7 +86,7 @@ func _strokes(seen: Image, coarser: Image, layer: Array, brush: Texture2D) -> Mu
 				# Only where the broader brush left something out.
 				var before := _look(coarser, place)
 				var missing := absf(color.r - before.r) + absf(color.g - before.g) + absf(color.b - before.b)
-				if missing < 0.05 and _rng.randf() > 0.06:
+				if missing < layer[3] and (width < 20.0 or _rng.randf() > 0.06):
 					continue
 			places.append([place, color])
 	# Painted in no particular order, or the rows would show.
