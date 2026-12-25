@@ -13,6 +13,10 @@ const COUNTER := Vector3(0.27, 1.07, -0.56)
 
 ## What the player calls them, after "the".
 var title := ""
+## Painted for the dialogue window. Most people have none yet.
+var portrait: Texture2D
+## While they talk to the player they stay where they are.
+var is_in_conversation := false
 var _lines: Array[String] = []
 var _work := Work.MIND_THE_SHOP
 ## A PlayerBody, or a FolkBody for the new people.
@@ -40,6 +44,7 @@ static func fishmonger() -> Villager:
 		"New to fishing? Try the lake first. The perch there forgive a clumsy hand.",
 		"Bring me your catch one day, and I'll give you a fair price for it.",
 	]
+	who.portrait = load("res://assets/portraits/old_fisherman.webp")
 	who._become(Folk.old_fisherman())
 	return who
 
@@ -78,6 +83,16 @@ func next_line() -> String:
 	_next_line = (_next_line + 1) % _lines.size()
 	_since_word = 0.0
 	return line
+
+
+## How many lines are left until they begin again from the first.
+func lines_left() -> int:
+	return _lines.size() - _next_line
+
+
+## The middle of their face in the world, for whoever looks at them.
+func face() -> Vector3:
+	return _body.global_transform * _body.head_place() * Vector3(0, 0.16, 0)
 
 
 ## Tells them where the player is.

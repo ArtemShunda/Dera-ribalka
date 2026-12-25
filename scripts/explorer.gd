@@ -20,7 +20,21 @@ extends CharacterBody3D
 ## How far the view dips with every step, in metres.
 @export var head_bob := 0.045
 
+## While somebody talks to the player, the player stands still and looks at them.
+const LISTENING_FOV := 50.0
+## They are seen right of the middle and above it, beside the portrait and over the words.
+const LISTENING_AIM := Vector2(0.15, -0.09)
+
 var level: IslandLevel
+var listening_to: Villager:
+	set(who):
+		if who == null and listening_to != null:
+			# The key that ended the talk must not make the player jump.
+			_until_free = 0.2
+		listening_to = who
+var _until_free := 0.0
+## 1 while listening.
+var _closeness := 0.0
 var _yaw := 0.0
 var _pitch := 0.0
 var _walked := 0.0
@@ -47,6 +61,7 @@ var _fall_speed := 0.0
 var _idle_time := 0.0
 
 @onready var _camera: Camera3D = $Camera
+@onready var _usual_fov := _camera.fov
 @onready var _soft_step: AudioStreamPlayer = $SoftStep
 @onready var _wood_step: AudioStreamPlayer = $WoodStep
 
@@ -77,7 +92,7 @@ func place(spot: Vector3, yaw: float) -> void:
 
 func _input(event: InputEvent) -> void:
 	var locked := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
-	if event is InputEventMouseMotion and locked:
+	if event is InputEventMouseMotion and locked and listening_to == null:
 		turn(event.screen_relative)
 	elif event is InputEventMouseButton and event.pressed and not locked \
 			and event.button_index == MOUSE_BUTTON_LEFT:
@@ -93,7 +108,9 @@ func turn(pixels: Vector2) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	var wish := Input.get_vector("turn_left", "turn_right", "move_forward", "move_back")
+	_until_free -= delta
+	var is_free := listening_to == null and _until_free <= 0.0
+	var wish := Input.get_vector("turn_left", "turn_right", "move_forward", "move_back") if is_free else Vector2.ZERO
 	var speed := run_speed if Input.is_action_pressed(GameInput.RUN) else walk_speed
 	var target := Basis(Vector3.UP, _yaw) * Vector3(wish.x, 0.0, wish.y) * speed
 	var weight := 1.0 - exp(-(acceleration if is_on_floor() else acceleration * 0.25) * delta)
@@ -101,7 +118,7 @@ func _physics_process(delta: float) -> void:
 	velocity.z = lerpf(velocity.z, target.z, weight)
 	if not is_on_floor():
 		velocity.y -= gravity * delta
-	elif Input.is_action_just_pressed(GameInput.JUMP):
+	elif is_free and Input.is_action_just_pressed(GameInput.JUMP):
 		velocity.y = jump_speed
 
 	var before := global_position
@@ -117,8 +134,21 @@ func _process(delta: float) -> void:
 	_eyes_y = lerpf(_eyes_y, feet.y, 1.0 - exp(-22.0 * delta))
 	_eyes_y = clampf(_eyes_y, feet.y - 0.4, feet.y + 0.4)
 	_camera.global_position = Vector3(feet.x, _eyes_y + eye_height + _bob - _landing * 0.16, feet.z)
+	_listen(delta)
 	_camera.global_basis = Basis.from_euler(Vector3(_pitch, _yaw, 0.0))
 	_move_body(delta, Vector3(feet.x, _eyes_y, feet.z))
+
+
+## Turns to whoever is talking, and looks a little closer.
+func _listen(delta: float) -> void:
+	_closeness = move_toward(_closeness, 1.0 if listening_to else 0.0, delta * 2.2)
+	_camera.fov = lerpf(_usual_fov, LISTENING_FOV, smoothstep(0.0, 1.0, _closeness))
+	if listening_to == null:
+		return
+	var way := listening_to.face() - _camera.global_position
+	var weight := 1.0 - exp(-6.0 * delta)
+	_yaw = lerp_angle(_yaw, atan2(-way.x, -way.z) + LISTENING_AIM.x, weight)
+	_pitch = lerpf(_pitch, atan2(way.y, Vector2(way.x, way.z).length()) + LISTENING_AIM.y, weight)
 
 
 ## Walks the body under the camera, so that looking down shows the coat and boots.

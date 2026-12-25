@@ -1,14 +1,14 @@
 class_name Hud
 extends CanvasLayer
 ## Plain white text over the game: what the player can do here, and the names of places.
-## It also brings the map along, see SeaMap.
+## It also brings along the map, see SeaMap, and the window in which people talk, see DialogueWindow.
 
 var _title_fade: Tween
-var _speech_fade: Tween
+
+var _dialogue := DialogueWindow.new()
 
 @onready var _prompt: Label = $Prompt
 @onready var _title: Label = $Title
-@onready var _speech: Label = $Speech
 
 
 func _ready() -> void:
@@ -16,8 +16,14 @@ func _ready() -> void:
 	GameInput.ensure()
 	_prompt.modulate.a = 0.0
 	_title.modulate.a = 0.0
-	_speech.modulate.a = 0.0
+	# Speech has a window of its own now.
+	$Speech.hide()
 	add_child(SeaMap.new())
+	# After the map, so that it hears of a key first.
+	add_child(_dialogue)
+	_dialogue.closed.connect(func() -> void:
+		_prompt.show()
+		_title.show())
 
 
 func show_prompt(action: StringName, text: String) -> void:
@@ -42,23 +48,15 @@ func announce(text: String) -> void:
 	tween.tween_property(_title, "modulate:a", 0.0, 1.5)
 
 
-## Shows what somebody says to the player, until it has been read.
-func say(text: String) -> void:
-	_speech.text = text
-	if _speech_fade:
-		_speech_fade.kill()
-	_speech_fade = create_tween()
-	_speech_fade.tween_property(_speech, "modulate:a", 1.0, 0.25)
-	_speech_fade.tween_interval(1.6 + text.length() * 0.055)
-	_speech_fade.tween_property(_speech, "modulate:a", 0.0, 0.5)
+## Lets somebody talk to the player.
+func talk_to(who: Villager) -> void:
+	_prompt.hide()
+	_title.hide()
+	_dialogue.open(who)
 
 
-## The other one is no longer near enough to be heard.
-func hush() -> void:
-	if _speech_fade:
-		_speech_fade.kill()
-	_speech_fade = create_tween()
-	_speech_fade.tween_property(_speech, "modulate:a", 0.0, 0.3)
+func is_talking() -> bool:
+	return _dialogue.is_open
 
 
 func _fade(label: Label, alpha: float, time: float) -> void:

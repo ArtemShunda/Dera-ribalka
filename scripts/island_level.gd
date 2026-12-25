@@ -76,6 +76,7 @@ func _ready() -> void:
 
 
 func _physics_process(_delta: float) -> void:
+	_explorer.listening_to = _neighbour if _hud.is_talking() else null
 	var away := _explorer.global_position - _boat.global_position
 	var is_close := Vector2(away.x, away.z).length() < boarding_distance
 	var neighbour: Villager = null
@@ -88,10 +89,8 @@ func _physics_process(_delta: float) -> void:
 			neighbour = villager
 	if _scenery.life:
 		_scenery.life.notice(_explorer.global_position)
-	if is_close == _can_board and neighbour == _neighbour:
+	if _hud.is_talking() or is_close == _can_board and neighbour == _neighbour:
 		return
-	if _neighbour and neighbour != _neighbour:
-		_hud.hush()
 	_can_board = is_close
 	_neighbour = neighbour
 	if _neighbour:
@@ -105,7 +104,7 @@ func _physics_process(_delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if _neighbour and event.is_action_pressed(GameInput.INTERACT):
 		get_viewport().set_input_as_handled()
-		_hud.say(_neighbour.next_line())
+		_hud.talk_to(_neighbour)
 	elif _can_board and event.is_action_pressed(GameInput.INTERACT):
 		get_viewport().set_input_as_handled()
 		Voyage.set_sail(self)

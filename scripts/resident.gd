@@ -187,7 +187,9 @@ func _process(delta: float) -> void:
 	delta = _saved_time
 	_saved_time = 0.0
 	_time += delta
-	if leader:
+	if is_in_conversation:
+		_speed = 0.0
+	elif leader:
 		_follow(delta)
 	else:
 		_go_about(delta)

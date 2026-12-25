@@ -84,6 +84,10 @@ func palm(side: int) -> Vector3:
 	return _parts["forearm_%d" % side].transform * Vector3(0, -FOREARM, 0)
 
 
+func head_place() -> Transform3D:
+	return _parts.head.transform
+
+
 ## Bends a two-part limb towards "pole" so that it ends at "to", or as near as it can reach.
 func _limb(upper: String, lower: String, from: Vector3, to: Vector3, upper_length: float, lower_length: float, pole: Vector3) -> Vector3:
 	var way := to - from

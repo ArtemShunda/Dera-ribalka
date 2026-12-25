@@ -139,6 +139,10 @@ func palm(side: int) -> Vector3:
 	return _palms[side]
 
 
+func head_place() -> Transform3D:
+	return _head.transform
+
+
 func _place_arm(i: int, pose: BodyPose, torso: Transform3D) -> void:
 	var side := i * 2.0 - 1.0
 	var goal := pose.hands[i]
