@@ -41,6 +41,12 @@ const MAP_PIXELS := 384
 ## As many as the water shader has room for.
 const MAX_FLOATING := 16
 
+## How high the waves are, compared to a fair day.
+var swell := 1.0:
+	set(value):
+		swell = value
+		_material.set_shader_parameter("swell", swell)
+
 var _floating: Array[Node] = []
 var _depths := PackedFloat32Array()
 var _depth_texture: ImageTexture
@@ -115,6 +121,13 @@ func get_depth(point: Vector3) -> float:
 	var near_row := lerpf(_depths[i], _depths[i + 1], x - x0)
 	var far_row := lerpf(_depths[i + MAP_PIXELS], _depths[i + MAP_PIXELS + 1], x - x0)
 	return lerpf(near_row, far_row, y - y0)
+
+
+## Rain draws rings on the water, and the sun or moon glitters in its own colour.
+func show_weather(rain: float, light: Color, shadows: float) -> void:
+	_material.set_shader_parameter("shadows", shadows)
+	_material.set_shader_parameter("rain", rain)
+	_material.set_shader_parameter("glint_color", light)
 
 
 func get_depth_level(point: Vector3) -> DepthLevel:
@@ -197,11 +210,11 @@ func _drawn_time() -> float:
 
 
 func _height_at(point: Vector3, time: float) -> float:
-	var height := global_position.y
+	var height := 0.0
 	for wave in waves:
 		var k := TAU / wave.z
 		height += wave.w * sin((wave.x * point.x + wave.y * point.z) * k - sqrt(GRAVITY * k) * time)
-	return height
+	return global_position.y + height * swell
 
 
 ## Tells the water where floating things are, because shore foam would outline them.

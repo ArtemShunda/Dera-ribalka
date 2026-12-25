@@ -189,6 +189,7 @@ func _add_smoke(at: Vector3) -> void:
 	var paint := StandardMaterial3D.new()
 	paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	paint.albedo_color = Color(0.86, 0.77, 0.7)
+	Climate.follow_daylight(paint)
 	puff.material = paint
 	var size := Curve.new()
 	size.add_point(Vector2(0.0, 0.35))
@@ -401,7 +402,7 @@ func _collide_post(foot: Vector3, radius: float, height: float) -> void:
 
 
 func _add_light(at: Vector3, reach: float, color: Color) -> void:
-	var light := OmniLight3D.new()
+	var light := Lamp.new()
 	light.position = at
 	light.omni_range = reach
 	light.light_color = color

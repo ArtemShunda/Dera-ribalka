@@ -35,6 +35,14 @@ uniform sampler2D depth_texture : hint_depth_texture, repeat_disable, filter_nea
 // Set by sea.gd. Each wave is (direction x, direction z, wavelength, amplitude).
 uniform vec4 waves[WAVE_COUNT];
 uniform float wave_time = 0.0;
+// Multiplies the height of the waves.
+uniform float swell = 1.0;
+// The brightness and colour of the day; white is the golden hour. The sea makes its own light.
+uniform vec3 daylight = vec3(1.0);
+// How dark shadows on the water are.
+uniform float shadows : hint_range(0.0, 1.0) = 1.0;
+// 0 is dry, 1 is a downpour.
+uniform float rain = 0.0;
 // Depth in metres for the whole world, centred on the origin.
 uniform sampler2D depth_map : repeat_disable, filter_linear;
 uniform float depth_map_size = 1.0;
@@ -60,6 +68,8 @@ void vertex() {
 		height += waves[i].w * sin(phase);
 		slope += waves[i].xy * waves[i].w * k * cos(phase);
 	}
+	height *= swell;
+	slope *= swell;
 	VERTEX.y += height;
 	world_pos.y += height;
 	wave_normal = vec3(-slope.x, 1.0, -slope.y);
@@ -68,6 +78,18 @@ void vertex() {
 // 0 on the shallow side of a border, 1 on the deep side.
 float level_border(float depth, float border) {
 	return smoothstep(border * (1.0 - border_softness), border * (1.0 + border_softness), depth);
+}
+
+// Rings where raindrops hit the water, one in each cell at a time.
+float drop_rings(vec2 uv, float speed) {
+	vec2 cell = floor(uv);
+	float chance = fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453);
+	float beat = wave_time * speed + chance * 9.0;
+	float age = fract(beat);
+	float place = fract(sin(dot(cell + floor(beat), vec2(269.5, 183.3))) * 43758.5453);
+	vec2 middle = vec2(0.3) + vec2(place, fract(place * 37.0)) * 0.4;
+	float edge = abs(length(fract(uv) - middle) - age * 0.28);
+	return (1.0 - smoothstep(0.018, 0.034, edge)) * (1.0 - age) * step(chance, rain);
 }
 
 void fragment() {
@@ -102,6 +124,11 @@ void fragment() {
 	lace *= smoothstep(0.0, 0.12, patch_mask) * (1.0 - smoothstep(60.0, 220.0, dist));
 	color = mix(color, foam_color, lace * foam_opacity);
 
+	if (rain > 0.0) {
+		float rings = max(drop_rings(uv * 1.1, 1.5), drop_rings(uv.yx * 1.6 + 3.7, 1.9));
+		color = mix(color, color * 1.5 + 0.03, rings * (1.0 - smoothstep(12.0, 38.0, dist)));
+	}
+
 	// Ragged foam along the shores.
 	float raw_depth = texture(depth_texture, SCREEN_UV).r;
 	vec4 behind = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, raw_depth, 1.0);
@@ -121,7 +148,7 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(normalize(wave_normal), 0.0)).xyz);
 	ALBEDO = color;
 	// Mostly self-coloured, so the sky and sun can't add realistic reflections.
-	EMISSION = color * 0.7;
+	EMISSION = color * 0.7 * daylight;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 }
@@ -130,7 +157,7 @@ void light() {
 	if (LIGHT_IS_DIRECTIONAL) {
 		// Clean-edged shadows, and a sun path made of solid flecks.
 		float lit = smoothstep(0.45, 0.55, ATTENUATION);
-		DIFFUSE_LIGHT += vec3(0.4) * lit;
+		DIFFUSE_LIGHT += 0.4 * daylight * mix(1.0, lit, shadows);
 		float shine = dot(NORMAL, normalize(LIGHT + VIEW));
 		float glint_edge = mix(1.012, 0.955, smoothstep(0.42, 0.85, glint_noise - (1.0 - glint_amount) * 0.3));
 		SPECULAR_LIGHT += glint_color * smoothstep(glint_edge - 0.001, glint_edge + 0.001, shine) * lit * 0.8;

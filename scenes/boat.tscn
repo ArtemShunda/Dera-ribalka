@@ -11,6 +11,7 @@
 
 [ext_resource type="Script" path="res://scripts/oars.gd" id="9_oars"]
 [ext_resource type="Script" path="res://scripts/crew.gd" id="10_crew"]
+[ext_resource type="Script" path="res://scripts/lamp.gd" id="12_lamp"]
 [ext_resource type="Script" path="res://scripts/boat_crash.gd" id="11_crash"]
 [ext_resource type="Resource" path="res://boats/skiff.tres" id="8_model"]
 
@@ -62,6 +63,8 @@ position = Vector3(0, 2.3, -1.4)
 light_color = Color(1, 0.75, 0.42, 1)
 light_energy = 1.5
 omni_range = 7.0
+script = ExtResource("12_lamp")
+night_reach = 2.2
 
 [node name="FishingRod" parent="Hull" instance=ExtResource("5_rod")]
 position = Vector3(0.95, 0.85, 0.95)

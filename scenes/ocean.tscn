@@ -7,6 +7,8 @@
 [ext_resource type="AudioStream" uid="uid://bmcu5u383jx4n" path="res://assets/audio/music_calm_sea.ogg" id="9_music"]
 [ext_resource type="AudioStream" uid="uid://dg5t8pop7fus" path="res://assets/audio/sea.ogg" id="10_sea"]
 
+[ext_resource type="Script" path="res://scripts/sky_weather.gd" id="11_weather"]
+
 [sub_resource type="FastNoiseLite" id="Noise_cloud_puffs"]
 noise_type = 2
 seed = 4
@@ -146,3 +148,6 @@ volume_db = -20.0
 script = ExtResource("8_fade")
 sound_group = &"Sea"
 fade_time = 3.0
+
+[node name="Weather" type="Node3D" parent="."]
+script = ExtResource("11_weather")

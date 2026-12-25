@@ -7,6 +7,7 @@ const GROUPS := {
 	&"Master": "Master",
 	SoundGroups.MUSIC: "Music",
 	SoundGroups.SEA: "Sea and waves",
+	SoundGroups.WEATHER: "Weather",
 	SoundGroups.BOAT: "Boat",
 	SoundGroups.FISHING: "Fishing",
 	SoundGroups.STEPS: "Footsteps",
@@ -17,6 +18,7 @@ const PREVIEW_TIME := 1.2
 
 var _sliders := {}
 var _changed := false
+var _weather_preview := AudioStreamPlayer.new()
 
 @onready var _boat_preview: AudioStreamPlayer = $BoatPreview
 @onready var _fishing_preview: AudioStreamPlayer = $FishingPreview
@@ -34,9 +36,14 @@ func _ready() -> void:
 		_apply(bus, value)
 	SoundGroups.assign(_boat_preview, SoundGroups.BOAT)
 	SoundGroups.assign(_fishing_preview, SoundGroups.FISHING)
+	SoundGroups.assign(_weather_preview, SoundGroups.WEATHER)
+	_weather_preview.stream = SkyWeather.RAIN_SOUND
+	_weather_preview.volume_linear = 0.12
+	add_child(_weather_preview)
 	SoundGroups.assign(_steps_preview, SoundGroups.STEPS)
 	%Reset.pressed.connect(_reset)
 	_preview_timer.timeout.connect(_boat_preview.stop)
+	_preview_timer.timeout.connect(_weather_preview.stop)
 	visibility_changed.connect(_on_visibility_changed)
 
 
@@ -88,6 +95,10 @@ func _preview(bus: StringName) -> void:
 		if not _boat_preview.playing:
 			_boat_preview.play()
 		_preview_timer.start(PREVIEW_TIME)
+	elif bus == SoundGroups.WEATHER:
+		if not _weather_preview.playing:
+			_weather_preview.play()
+		_preview_timer.start(PREVIEW_TIME)
 	elif bus == &"Fishing" and not _fishing_preview.playing:
 		_fishing_preview.play()
 	elif bus == SoundGroups.STEPS and not _steps_preview.playing:
@@ -98,12 +109,14 @@ func _reset() -> void:
 	for bus: StringName in _sliders:
 		_sliders[bus].value = 100.0
 	_boat_preview.stop()
+	_weather_preview.stop()
 	_fishing_preview.stop()
 
 
 func _on_visibility_changed() -> void:
 	if not is_visible_in_tree():
 		_boat_preview.stop()
+		_weather_preview.stop()
 		_save()
 
 

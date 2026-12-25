@@ -35,6 +35,7 @@ func _ready() -> void:
 	# The sea keeps shore foam away from one hull only, and there is no shore here.
 	_shore_foam = _water.get_shader_parameter("foam_width")
 	_water.set_shader_parameter("foam_width", 0.0)
+	($Ocean/Weather as SkyWeather).is_frozen = true
 	_camera.look_from(deg_to_rad(207.0))
 	_hud.show_prompt(GameInput.INTERACT, "Sail this boat          A / D  –  Next boat")
 	_show(0)

@@ -309,7 +309,18 @@ func _add_buoy(spot: Vector2, paint: Color) -> void:
 	made.column(_at(0, 0.98, 0), 0.15, 0.06, 0.2, 7, BoatBuilder.BRASS)
 	made.column(_at(0, 1.72, 0), 0.25, 0.25, 0.06, 8, BoatBuilder.CREAM)
 	made.ship_lamp(Vector3(0, 1.76, 0), 0.24)
-	_add_floating(spot, made, _pillar(0.75), 0.5, 0.8, 1.0).is_anchored = true
+	var buoy := _add_floating(spot, made, _pillar(0.75), 0.5, 0.8, 1.0)
+	buoy.is_anchored = true
+	var lamp := Lamp.new()
+	lamp.only_at_night = true
+	lamp.position.y = 2.3 * _size
+	lamp.omni_range = 9.0 * _size
+	lamp.light_color = Color(1.0, 0.78, 0.45)
+	lamp.light_energy = 1.6
+	lamp.light_specular = 0.0
+	lamp.distance_fade_enabled = true
+	lamp.distance_fade_begin = 160.0
+	buoy.add_child(lamp)
 
 
 func _new_body(spot: Vector2) -> StaticBody3D:

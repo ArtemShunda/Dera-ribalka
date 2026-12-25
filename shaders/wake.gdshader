@@ -12,6 +12,9 @@ uniform vec3 foam_color : source_color = vec3(0.86, 0.9, 0.83);
 uniform float stroke_length = 4.5;
 uniform float opacity : hint_range(0.0, 1.0) = 0.85;
 
+// The brightness and colour of the day; white is the golden hour.
+uniform vec3 daylight = vec3(1.0);
+
 varying vec3 world_pos;
 
 void vertex() {
@@ -52,6 +55,6 @@ void fragment() {
 	float lace = (1.0 - smoothstep(lace_width - lace_soft, lace_width + lace_soft, cells)) * smoothstep(0.0, 0.04, lace_width);
 
 	ALBEDO = foam_color;
-	EMISSION = foam_color * 0.75;
+	EMISSION = foam_color * 0.75 * daylight;
 	ALPHA = max(strokes, lace) * (1.0 - smoothstep(0.7, 1.0, age)) * COLOR.a * opacity;
 }

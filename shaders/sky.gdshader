@@ -1,7 +1,7 @@
 shader_type sky;
 
-// Evening sky: soft gradient, a low glowing sun and flat 2D clouds in a few solid tones.
-// The sun follows the scene's DirectionalLight3D. Weather is driven by cloud_cover and gloom.
+// Stylised sky: soft gradient, a low glowing sun and flat 2D clouds in a few solid tones.
+// The sun or moon follows the scene's DirectionalLight3D. sky_weather.gd sets the colours.
 
 group_uniforms gradient;
 uniform vec3 top_color : source_color = vec3(0.16, 0.29, 0.4);
@@ -15,6 +15,13 @@ uniform vec3 sun_rim_color : source_color = vec3(1.0, 0.76, 0.42);
 uniform vec3 glow_color : source_color = vec3(1.0, 0.58, 0.28);
 uniform float sun_size_degrees = 2.6;
 uniform float glow_strength : hint_range(0.0, 2.0) = 0.7;
+
+group_uniforms night;
+// 1 draws the moon instead of the sun.
+uniform float moon : hint_range(0.0, 1.0) = 0.0;
+uniform float star_amount : hint_range(0.0, 1.0) = 0.0;
+uniform vec3 moon_color : source_color = vec3(0.93, 0.94, 0.86);
+uniform vec3 moon_mark : source_color = vec3(0.74, 0.78, 0.76);
 
 group_uniforms weather;
 // 0 is a clear sky, 1 is fully overcast.
@@ -64,6 +71,20 @@ vec3 cloud_layer(vec3 color, vec3 dir, vec3 to_sun, float scale, float cover, ve
 	return mix(color, tone, inside * smoothstep(0.015, 0.07, dir.y));
 }
 
+// A few small, still stars in flat colour. The sky is cut into the six sides of a cube, so
+// they are spread evenly.
+float stars(vec3 dir) {
+	vec3 size = abs(dir);
+	float longest = max(size.x, max(size.y, size.z));
+	vec2 side = longest == size.y ? dir.xz / size.y : (longest == size.x ? dir.zy / size.x + 7.0 : dir.xy / size.z + 13.0);
+	vec2 place = side * 17.0;
+	vec2 cell = floor(place);
+	vec3 chance = fract(sin(vec3(dot(cell, vec2(127.1, 311.7)), dot(cell, vec2(269.5, 183.3)), dot(cell, vec2(419.2, 371.9)))) * 43758.5453);
+	float radius = mix(0.018, 0.055, chance.z * chance.z * chance.z) * step(0.45, fract(chance.x * 57.0));
+	float away = length(fract(place) - 0.2 - chance.xy * 0.6);
+	return (1.0 - smoothstep(radius * 0.7, radius, away)) * mix(0.55, 1.0, chance.z);
+}
+
 void sky() {
 	vec3 dir = EYEDIR;
 	float up = max(dir.y, 0.0);
@@ -75,16 +96,24 @@ void sky() {
 
 	color = mix(color, storm_sky * mix(1.1, 0.75, up), gloom);
 	float sun_strength = 1.0 - gloom;
+	color += vec3(0.75, 0.8, 0.8) * stars(dir) * star_amount * sun_strength * smoothstep(0.03, 0.3, up);
 
 	// Tight glow around the disc, and a wide one that hugs the horizon.
 	float tight = exp(-max(from_sun - sun_size_degrees, 0.0) / 4.5);
 	float wide = exp(-from_sun / 24.0) * (1.0 - smoothstep(0.1, 0.6, up));
 	color = mix(color, glow_color, clamp(wide * 0.6 * glow_strength, 0.0, 1.0) * sun_strength);
-	color += sun_rim_color * tight * 0.45 * glow_strength * sun_strength;
+	color += mix(sun_rim_color, glow_color, moon) * tight * 0.45 * glow_strength * sun_strength;
 
 	// Bright core that warms towards a slightly soft edge.
 	float disc = 1.0 - smoothstep(sun_size_degrees - 0.2, sun_size_degrees + 0.15, from_sun);
 	vec3 sun = mix(sun_core_color * 1.7, sun_rim_color * 1.4, pow(clamp(from_sun / sun_size_degrees, 0.0, 1.0), 3.0));
+	// The moon is a flat pale disc with three darker marks.
+	vec3 right = normalize(cross(to_sun, vec3(0.0, 1.0, 0.001)));
+	vec2 on_disc = vec2(dot(dir, right), dot(dir, cross(right, to_sun))) * 57.3 / sun_size_degrees;
+	float mark = 1.0 - smoothstep(0.27, 0.3, length(on_disc - vec2(-0.32, 0.28)));
+	mark = max(mark, 1.0 - smoothstep(0.17, 0.2, length(on_disc - vec2(0.34, 0.02))));
+	mark = max(mark, 1.0 - smoothstep(0.13, 0.16, length(on_disc - vec2(-0.12, -0.45))));
+	sun = mix(sun, mix(moon_color, moon_mark, mark), moon);
 	color = mix(color, sun, disc * sun_strength);
 
 	if (dir.y > 0.0) {

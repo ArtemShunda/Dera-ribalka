@@ -1,0 +1,22 @@
+class_name Lamp
+extends OmniLight3D
+## A lamp that shines stronger in the dark. SkyWeather tells it how dark it is.
+
+## Some lamps are only lit at night.
+@export var only_at_night := false
+## How many times further it reaches at night.
+@export var night_reach := 1.0
+
+@onready var _full_energy := light_energy
+@onready var _full_range := omni_range
+
+
+func _ready() -> void:
+	add_to_group("lamps")
+
+
+## "strength" is 1 in the golden hour. "dark" goes from 0 by day to 1 at night.
+func adjust(strength: float, dark: float) -> void:
+	light_energy = _full_energy * (dark if only_at_night else strength)
+	omni_range = _full_range * lerpf(1.0, night_reach, dark)
+	visible = light_energy > 0.02

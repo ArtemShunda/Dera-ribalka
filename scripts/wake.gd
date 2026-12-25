@@ -33,6 +33,7 @@ var _ribbon := ImmediateMesh.new()
 
 
 func _ready() -> void:
+	Climate.follow_daylight(material)
 	mesh = _ribbon
 	global_transform = Transform3D.IDENTITY
 

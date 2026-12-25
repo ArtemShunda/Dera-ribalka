@@ -48,6 +48,7 @@ func _ready() -> void:
 	for player: Node in [_cast_sound, _splash_sound, _reel_sound]:
 		SoundGroups.assign(player, SoundGroups.FISHING)
 	_line.mesh = _line_mesh
+	Climate.follow_daylight(_line.material_override)
 	_line.global_transform = Transform3D.IDENTITY
 	_pivot.rotation.x = REST_ANGLE
 	_bobber.hide()
