@@ -8,6 +8,8 @@ const ISLAND_SCENE := "res://scenes/island_level.tscn"
 static var island: Island
 ## The boat the player chose, or null for the usual one.
 static var boat: BoatModel
+## Where the rocks, wrecks and buoys lie, for the islands to show them too.
+static var chart: SeaChart
 static var _berth := Transform3D.IDENTITY
 static var _is_returning := false
 

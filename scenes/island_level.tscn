@@ -14,6 +14,9 @@ default_island = ExtResource("7_island")
 
 [node name="Ocean" parent="." instance=ExtResource("2_ocean")]
 
+[node name="Water" parent="Ocean" index="3"]
+far_reach = 1200.0
+
 [node name="Boat" parent="." instance=ExtResource("3_boat")]
 moored = true
 size = 1.6

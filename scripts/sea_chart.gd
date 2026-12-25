@@ -17,11 +17,18 @@ class Rocks:
 	var count: int
 	var has_stack: bool
 
+## An island and where its middle is.
+class Land:
+	var island: Island
+	var center: Vector2
+
 ## A ship on the rocks, with its stern towards "stern".
 class Wreck:
 	var spot: Vector2
 	var stern: Vector2
 
+## The seed that all of this came from.
+var layout_seed := 0
 var routes: Array[PackedVector2Array] = []
 var rocks: Array[Rocks] = []
 ## Where the seabed rises: x, z and radius.
@@ -35,17 +42,18 @@ var green_buoys := PackedVector2Array()
 var logs := PackedVector2Array()
 var net_floats := PackedVector2Array()
 
-var _islands: Array[SeaIsland] = []
+var _islands: Array[Land] = []
 var _start: Vector2
 var _clearance: float
-var _rng: RandomNumberGenerator
+var _rng := RandomNumberGenerator.new()
 
 
-func _init(islands: Array[SeaIsland], start: Vector2, start_clearance: float, rng: RandomNumberGenerator) -> void:
+func _init(islands: Array[Land], start: Vector2, start_clearance: float, from_seed: int) -> void:
 	_islands = islands
 	_start = start
 	_clearance = start_clearance
-	_rng = rng
+	layout_seed = from_seed
+	_rng.seed = from_seed
 	_plan_routes()
 
 
@@ -58,7 +66,7 @@ func plan_reefs(headlands: int) -> void:
 			var end := Vector2.INF
 			for i in length:
 				var out := Vector2.from_angle(angle + bend * i)
-				var spot := _center(island) + out * (island.island.shore_radius(angle) + 13.0 + i * _rng.randf_range(12.0, 15.0))
+				var spot := island.center + out * (island.island.shore_radius(angle) + 13.0 + i * _rng.randf_range(12.0, 15.0))
 				var part := float(i) / length
 				if _add_rocks(spot, lerpf(2.9, 1.5, part), lerpf(6.0, 4.0, part), _rng.randi_range(2, 4), i == 1 and _rng.randf() < 0.5):
 					end = spot
@@ -105,7 +113,7 @@ func plan_shoals(count: int, spread: float, wreck_count: int) -> void:
 ## A pair of buoys on both sides of the way into every harbour.
 func plan_harbours() -> void:
 	for island in _islands:
-		var berth := _flat(island.berth().origin)
+		var berth := _berth(island)
 		var out := _way_out(island)
 		var gate := berth + out * 38.0
 		# "out" points to sea, so this is the right hand of somebody coming in.
@@ -125,7 +133,7 @@ func plan_logs(count: int) -> void:
 				var angle := _rng.randf() * TAU
 				# Squared, so that most of them stay close to the shore.
 				var off := 6.0 + pow(_rng.randf(), 2.0) * 45.0
-				var spot := _center(island) + Vector2.from_angle(angle) * (island.island.shore_radius(angle) + off)
+				var spot := island.center + Vector2.from_angle(angle) * (island.island.shore_radius(angle) + off)
 				if _is_free(spot, 5.0) and _distance_to_route(spot) > 6.0:
 					logs.append(spot)
 					break
@@ -140,7 +148,7 @@ func plan_nets(count: int) -> void:
 			for attempt in 60:
 				var out := _way_out(island).rotated(_rng.randf_range(0.45, 1.3) * (1.0 if i % 2 else -1.0))
 				var row := PackedVector2Array()
-				var spot := _center(island) + out * (island.island.radius * 1.3 + _rng.randf_range(15.0, 55.0))
+				var spot := island.center + out * (island.island.radius * 1.3 + _rng.randf_range(15.0, 55.0))
 				var step := Vector2.from_angle(_rng.randf() * TAU) * 5.5
 				for j in 5:
 					row.append(spot)
@@ -156,16 +164,16 @@ func _plan_routes() -> void:
 	var ends := PackedVector2Array()
 	var nearest := 0
 	for island in _islands:
-		var berth := _flat(island.berth().origin)
+		var berth := _berth(island)
 		var end := berth + _way_out(island) * WAY_OUT
 		routes.append(PackedVector2Array([berth, end]))
 		ends.append(end)
-		if berth.distance_to(_start) < _flat(_islands[nearest].berth().origin).distance_to(_start):
+		if berth.distance_to(_start) < _berth(_islands[nearest]).distance_to(_start):
 			nearest = ends.size() - 1
 	if ends.is_empty():
 		return
 	routes.append(_route(_start, ends[nearest]))
-	routes.append(PackedVector2Array([_start, _flat(_islands[nearest].berth().origin)]))
+	routes.append(PackedVector2Array([_start, _berth(_islands[nearest])]))
 	for i in ends.size():
 		for j in range(i + 1, ends.size()):
 			routes.append(_route(ends[i], ends[j]))
@@ -174,7 +182,7 @@ func _plan_routes() -> void:
 ## The straight line, with a detour around every island in the way.
 func _route(from: Vector2, to: Vector2, depth := 0) -> PackedVector2Array:
 	for island in _islands:
-		var middle := _center(island)
+		var middle := island.center
 		var closest := Geometry2D.get_closest_point_to_segment(middle, from, to)
 		var room := island.island.radius * 1.7
 		if depth < 4 and closest.distance_to(middle) < room and closest != from and closest != to:
@@ -242,7 +250,7 @@ func _is_free(spot: Vector2, margin: float) -> bool:
 			return false
 	for island in _islands:
 		for stack in island.island.stack_places():
-			if (_center(island) + Vector2(stack.x, stack.y)).distance_to(spot) < stack.z + margin * 0.5:
+			if (island.center + Vector2(stack.x, stack.y)).distance_to(spot) < stack.z + margin * 0.5:
 				return false
 	return true
 
@@ -250,7 +258,7 @@ func _is_free(spot: Vector2, margin: float) -> bool:
 func _distance_to_shore(spot: Vector2) -> float:
 	var nearest := INF
 	for island in _islands:
-		var from := spot - _center(island)
+		var from := spot - island.center
 		nearest = minf(nearest, from.length() - island.island.shore_radius(from.angle()))
 	return nearest
 
@@ -269,13 +277,22 @@ func _nearest_on_route(spot: Vector2) -> Vector2:
 	return nearest
 
 
-func _way_out(island: SeaIsland) -> Vector2:
-	return (_flat(island.berth().origin) - _center(island)).normalized()
+func _way_out(land: Land) -> Vector2:
+	return (_berth(land) - land.center).normalized()
 
 
-func _center(island: SeaIsland) -> Vector2:
-	return _flat(island.global_position)
+## Where the boat lies at the jetty.
+func _berth(land: Land) -> Vector2:
+	var spot := IslandScenery.berth(land.island, false).origin
+	return land.center + Vector2(spot.x, spot.z)
 
 
-static func _flat(point: Vector3) -> Vector2:
-	return Vector2(point.x, point.z)
+func lands() -> Array[Land]:
+	return _islands
+
+
+func center_of(island: Island) -> Vector2:
+	for land in _islands:
+		if land.island == island:
+			return land.center
+	return Vector2.INF

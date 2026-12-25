@@ -10,12 +10,19 @@ const WALL_SIDES := 72
 ## How close the boat must come to its berth.
 @export var landing_distance := 9.0
 
+## Only to be looked at, from another island.
+var is_backdrop := false
+
 var _berth := Transform3D.IDENTITY
 var _can_land := false
 
 
 func _ready() -> void:
-	add_to_group("islands")
+	if is_backdrop:
+		set_physics_process(false)
+		set_process_unhandled_input(false)
+	else:
+		add_to_group("islands")
 	GameInput.ensure()
 	var terrain := IslandTerrain.new(island, false)
 	var ground := MeshInstance3D.new()
@@ -23,6 +30,8 @@ func _ready() -> void:
 	add_child(ground)
 	add_child(IslandScenery.new(terrain, false))
 
+	if is_backdrop:
+		return
 	var hills := ConcavePolygonShape3D.new()
 	hills.set_faces(terrain.faces)
 	_add_body(hills, CAMERA_LAYER)

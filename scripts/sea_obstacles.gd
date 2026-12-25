@@ -17,6 +17,10 @@ extends Node3D
 ## Open water around the place where the game starts.
 @export var start_clearance := 38.0
 
+## Ashore, haze hides everything further away than this: as far as one can see from the boat, but
+## enlarged like the water. Small things are too small to see even before that.
+const SIGHT := 600.0
+const SMALL_SIGHT := 430.0
 const DANGER := Color(0.8, 0.58, 0.16)
 const GREEN := Color(0.2, 0.42, 0.3)
 const ROCK := Color(0.4, 0.38, 0.39)
@@ -30,44 +34,125 @@ var _solid := PackedVector3Array()
 var _chart: SeaChart
 
 
+## The island they are seen from, at walking size. Null at sea.
+var _seen_from: Island
+var _middle := Vector2.ZERO
+## How many times larger than at sea everything is.
+var _size := 1.0
+
+
+## The same obstacles, as they lie around an island that the player walks on.
+static func around(island: Island) -> SeaObstacles:
+	var made := SeaObstacles.new()
+	if Voyage.chart == null:
+		# The island was started on its own from the editor.
+		var world: Node = load(Voyage.SEA_SCENE).instantiate()
+		var lands: Array[Node] = world.find_children("*", "SeaIsland", true, false)
+		for node: SeaObstacles in world.find_children("*", "SeaObstacles", true, false):
+			Voyage.chart = node._plan(lands)
+		world.free()
+	made._chart = Voyage.chart
+	made._seen_from = island
+	return made
+
+
 func _ready() -> void:
 	add_to_group("obstacles")
-	_rng.seed = layout_seed
-	var islands: Array[SeaIsland] = []
-	islands.assign(get_tree().get_nodes_in_group("islands"))
-	_chart = SeaChart.new(islands, Vector2.ZERO, start_clearance, _rng)
-	_chart.plan_shoals(shoals, spread, wrecks)
-	_chart.plan_reefs(reefs_per_island)
-	_chart.plan_harbours()
-	_chart.plan_logs(logs)
-	_chart.plan_nets(nets)
+	if _seen_from:
+		_size = Island.DOCK
+		_middle = _chart.center_of(_seen_from) if _chart else Vector2.INF
+		if _middle == Vector2.INF:
+			return
+		_add_neighbours()
+	else:
+		_chart = _plan(get_tree().get_nodes_in_group("islands"))
+		Voyage.chart = _chart
 
 	for i in _chart.rocks.size():
-		_add_rocks(_chart.rocks[i], i)
+		if _is_in_sight(_chart.rocks[i].spot, SIGHT):
+			_add_rocks(_chart.rocks[i], i)
 	for i in _chart.wrecks.size():
-		_add_wreck(_chart.wrecks[i], i)
+		if _is_in_sight(_chart.wrecks[i].spot, SIGHT):
+			_add_wreck(_chart.wrecks[i], i)
 	for spot in _chart.danger_buoys:
-		_add_buoy(spot, DANGER)
+		if _is_in_sight(spot):
+			_add_buoy(spot, DANGER)
 	for spot in _chart.red_buoys:
-		_add_buoy(spot, BoatBuilder.RED)
+		if _is_in_sight(spot):
+			_add_buoy(spot, BoatBuilder.RED)
 	for spot in _chart.green_buoys:
-		_add_buoy(spot, GREEN)
+		if _is_in_sight(spot):
+			_add_buoy(spot, GREEN)
 	for i in _chart.logs.size():
-		_add_log(_chart.logs[i], i)
+		if _is_in_sight(_chart.logs[i]):
+			_add_log(_chart.logs[i], i)
 	for i in _chart.net_floats.size():
-		_add_net_float(_chart.net_floats[i], i / 5)
-	_raise_seabed(islands)
+		if _is_in_sight(_chart.net_floats[i]):
+			_add_net_float(_chart.net_floats[i], i / 5)
+	_raise_seabed()
+
+
+func _plan(islands: Array[Node]) -> SeaChart:
+	var lands: Array[SeaChart.Land] = []
+	for node: SeaIsland in islands:
+		var land := SeaChart.Land.new()
+		land.island = node.island
+		# They may not be in the tree, where only the local position is known.
+		land.center = _flat(node.position)
+		lands.append(land)
+	var chart := SeaChart.new(lands, Vector2.ZERO, start_clearance, layout_seed)
+	chart.plan_shoals(shoals, spread, wrecks)
+	chart.plan_reefs(reefs_per_island)
+	chart.plan_harbours()
+	chart.plan_logs(logs)
+	chart.plan_nets(nets)
+	return chart
+
+
+## Where something on the chart lies in this scene. Ashore, the island is ACROSS times wider, but
+## the water around it grows only as much as the jetty and the boat do.
+func _place(spot: Vector2) -> Vector3:
+	if _seen_from:
+		# The reefs of another island keep their place beside it.
+		for land in _chart.lands():
+			var beside := spot - land.center
+			if land.island != _seen_from and beside.length() > 0.1 and beside.length() < land.island.radius * 1.4 + 60.0 \
+					and beside.length() < spot.distance_to(_middle):
+				return _place(land.center) + Vector3(beside.x, 0, beside.y) * _size
+		var from := spot - _middle
+		var shore := _seen_from.shore_radius(from.angle())
+		spot = from.normalized() * (shore * Island.ACROSS + (from.length() - shore) * _size)
+	return Vector3(spot.x, 0, spot.y)
+
+
+func _is_in_sight(spot: Vector2, sight := SMALL_SIGHT) -> bool:
+	return _seen_from == null or _place(spot).length() < sight
+
+
+## The neighbouring islands, as far away and as large as the boat makes them seem.
+func _add_neighbours() -> void:
+	for land in _chart.lands():
+		if land.island == _seen_from or not _is_in_sight(land.center, SIGHT):
+			continue
+		var neighbour := SeaIsland.new()
+		neighbour.island = land.island
+		neighbour.is_backdrop = true
+		neighbour.position = _place(land.center)
+		neighbour.scale = Vector3.ONE * _size
+		add_child(neighbour)
 
 
 ## Rocks stand in shallow water, so the sea is never dark around islands and shoals.
-func _raise_seabed(islands: Array[SeaIsland]) -> void:
+func _raise_seabed() -> void:
 	var sea := get_tree().get_first_node_in_group("sea") as Sea
 	if sea == null:
 		return
+	if _seen_from:
+		sea.level_seabed()
+		return
 	var banks := _chart.banks.duplicate()
-	for island in islands:
-		var middle := _flat(island.global_position)
-		banks.append(Vector3(middle.x, middle.y, island.island.radius + 120.0))
+	for island: SeaIsland in get_tree().get_nodes_in_group("islands"):
+		banks.append(Vector3(island.position.x, island.position.z, island.island.radius + 120.0))
 	sea.raise_seabed(banks)
 
 
@@ -84,7 +169,8 @@ func touches(point: Vector3, margin: float) -> bool:
 
 
 func _add_rocks(group: SeaChart.Rocks, index: int) -> void:
-	var made := LowPoly.new(layout_seed * 100 + index)
+	_rng.seed = _chart.layout_seed * 1000 + index
+	var made := LowPoly.new(_chart.layout_seed * 100 + index)
 	made.shade_variation = 0.05
 	var body := _new_body(group.spot)
 	var tint := _rng.randf_range(0.88, 1.12)
@@ -98,7 +184,7 @@ func _add_rocks(group: SeaChart.Rocks, index: int) -> void:
 			tall = size * _rng.randf_range(2.6, 3.8)
 		_add_rock(made, place, size, tall, tint)
 		_add_wall(body, place, size, tall > 4.0)
-		_solid.append(Vector3(group.spot.x + place.x, group.spot.y + place.y, size))
+		_add_solid(body, Vector3(place.x, 0, place.y), size)
 	_show(body, made)
 
 
@@ -133,10 +219,11 @@ func _add_rock(made: LowPoly, place: Vector2, size: float, tall: float, tint: fl
 
 ## The back half of a fishing boat, thrown onto rocks.
 func _add_wreck(wreck: SeaChart.Wreck, index: int) -> void:
+	_rng.seed = _chart.layout_seed * 1000 + 500 + index
 	var body := _new_body(wreck.spot)
 	# It ran onto the bank bow first, and the bow is at -z.
 	body.rotation.y = atan2(wreck.stern.x, wreck.stern.y)
-	var made := BoatBuilder.new(layout_seed + index)
+	var made := BoatBuilder.new(_chart.layout_seed + index)
 	made.shade_variation = 0.07
 	for rock: Vector3 in [Vector3(-1.9, 1.7, 1.7), Vector3(1.7, -1.6, 1.9), Vector3(0.6, -5.0, 1.3)]:
 		_add_rock(made, Vector2(rock.x, rock.y), rock.z, rock.z * 0.6, 1.0)
@@ -175,16 +262,14 @@ func _add_wreck(wreck: SeaChart.Wreck, index: int) -> void:
 
 ## A drifting log with the stump of a branch.
 func _add_log(spot: Vector2, index: int) -> void:
-	var made := BoatBuilder.new(layout_seed * 10 + index)
+	var made := BoatBuilder.new(_chart.layout_seed * 10 + index)
 	made.base = Transform3D(Basis.IDENTITY, Vector3(0, -0.07, 0))
 	made.beam(Vector3(-0.03, 0.02, -1.6), Vector3(0.05, 0.04, 1.5), 0.25, OLD_WOOD * 0.85, 0.19, 7)
 	made.beam(Vector3(0, 0.1, 0.5), Vector3(0.35, 0.5, 0.85), 0.08, OLD_WOOD * 0.85, 0.05, 5)
 	made.beam(Vector3(-0.032, 0.02, -1.63), Vector3(-0.03, 0.02, -1.59), 0.19, OLD_WOOD * 1.5, -1.0, 7)
 	var box := BoxShape3D.new()
 	box.size = Vector3(0.5, 2.0, 3.2)
-	var thing := _add_floating(spot, made, box, 0.38)
-	thing.reach = 1.2
-	thing.size = 1.5
+	_add_floating(spot, made, box, 0.38, 1.2, 1.5)
 
 
 ## One of a row of floats that hold up a net. A row has one colour.
@@ -194,12 +279,18 @@ func _add_net_float(spot: Vector2, row: int) -> void:
 	_add_floating(spot, made, _pillar(0.32), 0.06).is_anchored = true
 
 
-func _add_floating(spot: Vector2, made: LowPoly, shape: Shape3D, weight: float) -> FloatingThing:
+func _add_floating(spot: Vector2, made: LowPoly, shape: Shape3D, weight: float, reach := 0.4, size := 0.6) -> FloatingThing:
 	var thing := FloatingThing.new()
-	thing.set_up(made.build(), shape)
+	thing.set_up(made.build(), shape, _size)
 	thing.weight = weight
-	thing.position = Vector3(spot.x, 0, spot.y)
-	thing.rotation.y = _rng.randf() * TAU
+	thing.reach = reach * _size
+	thing.size = size * _size
+	thing.position = _place(spot)
+	# The same at sea and ashore.
+	thing.rotation.y = fposmod(spot.x * 1.7 + spot.y * 2.3, TAU)
+	if _seen_from:
+		# The boat stays at its jetty, but the player sees them all.
+		thing.awake_distance = SMALL_SIGHT * 2.0
 	add_child(thing)
 	return thing
 
@@ -218,22 +309,20 @@ func _add_buoy(spot: Vector2, paint: Color) -> void:
 	made.column(_at(0, 0.98, 0), 0.15, 0.06, 0.2, 7, BoatBuilder.BRASS)
 	made.column(_at(0, 1.72, 0), 0.25, 0.25, 0.06, 8, BoatBuilder.CREAM)
 	made.ship_lamp(Vector3(0, 1.76, 0), 0.24)
-	var thing := _add_floating(spot, made, _pillar(0.75), 0.5)
-	thing.is_anchored = true
-	thing.reach = 0.8
-	thing.size = 1.0
+	_add_floating(spot, made, _pillar(0.75), 0.5, 0.8, 1.0).is_anchored = true
 
 
 func _new_body(spot: Vector2) -> StaticBody3D:
 	var body := StaticBody3D.new()
-	body.position = Vector3(spot.x, 0, spot.y)
+	body.position = _place(spot)
+	body.scale = Vector3.ONE * _size
 	add_child(body)
 	return body
 
 
 func _add_solid(body: Node3D, place: Vector3, radius: float) -> void:
 	var spot := body.transform * place
-	_solid.append(Vector3(spot.x, spot.z, radius))
+	_solid.append(Vector3(spot.x, spot.z, radius * _size))
 
 
 ## An upright wall around a rock, so that boats cannot ride up on it.

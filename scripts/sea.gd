@@ -33,6 +33,9 @@ const GRID_STEP := 2.5
 ## Side of the mapped square in metres. Everything beyond it continues at the edge's depth.
 @export var map_size := 2400.0
 
+## Set this to continue the sea, without real waves, up to this distance from the camera.
+@export var far_reach := 0.0
+
 const MAP_PIXELS := 384
 
 ## As many as the water shader has room for.
@@ -54,6 +57,8 @@ func _ready() -> void:
 	_material = mesh.surface_get_material(0)
 	_material.set_shader_parameter("waves", PackedVector4Array(waves))
 	_build_depth_map()
+	if far_reach > 0.0:
+		_add_far_sea()
 
 
 func _physics_process(delta: float) -> void:
@@ -155,6 +160,31 @@ func raise_seabed(banks: PackedVector3Array) -> void:
 				var rise := 1.0 - smoothstep(0.5, 1.0, Vector2(x, y).distance_to(middle) / reach)
 				_depths[i] = lerpf(_depths[i], minf(_depths[i], start_depth), rise)
 	_depth_texture.update(_depth_image())
+
+
+## The starting depth everywhere.
+func level_seabed() -> void:
+	_depths.fill(start_depth)
+	_depth_texture.update(_depth_image())
+
+
+## Four strips around the sea, a little lower so that the waves cover the seam.
+func _add_far_sea() -> void:
+	var half := (mesh as PlaneMesh).size.x * 0.5 - 6.0
+	var width := far_reach - half
+	for i in 4:
+		var plane := PlaneMesh.new()
+		plane.size = Vector2(far_reach + half, width)
+		plane.subdivide_width = 40
+		plane.subdivide_depth = 24
+		plane.material = _material
+		var strip := MeshInstance3D.new()
+		strip.mesh = plane
+		strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# Each one starts where the last one ends, like a pinwheel.
+		strip.transform = Transform3D(Basis(Vector3.UP, i * PI * 0.5), Vector3.ZERO) \
+				* Transform3D(Basis.IDENTITY, Vector3(width * 0.5, -0.4, half + width * 0.5))
+		add_child(strip)
 
 
 func _depth_image() -> Image:

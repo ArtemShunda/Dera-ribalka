@@ -2,12 +2,12 @@ class_name FloatingThing
 extends CharacterBody3D
 ## Something light that floats: it bobs on the waves and boats push it aside.
 
-## Boats further away than this are not worth moving for.
-const AWAKE_DISTANCE := 130.0
 const DRAG := 0.55
 ## How far an anchored thing can be pushed.
 const CHAIN := 3.5
 
+## Boats further away than this are not worth moving for.
+var awake_distance := 130.0
 ## How much a boat is slowed by hitting it: 0 is nothing, 1 is a wall.
 var weight := 0.2
 var is_anchored := false
@@ -26,12 +26,14 @@ var _check_time := 0.0
 var _sea: Sea
 
 
-func set_up(mesh: Mesh, shape: Shape3D) -> void:
+func set_up(mesh: Mesh, shape: Shape3D, enlarged := 1.0) -> void:
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
 	_model.mesh = mesh
+	_model.scale = Vector3.ONE * enlarged
 	add_child(_model)
 	var node := CollisionShape3D.new()
 	node.shape = shape
+	node.scale = Vector3.ONE * enlarged
 	add_child(node)
 
 
@@ -82,6 +84,6 @@ func _physics_process(delta: float) -> void:
 
 func _is_boat_near() -> bool:
 	for boat: Node3D in get_tree().get_nodes_in_group("boat"):
-		if boat.global_position.distance_to(global_position) < AWAKE_DISTANCE:
+		if boat.global_position.distance_to(global_position) < awake_distance:
 			return true
 	return false

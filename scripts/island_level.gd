@@ -34,6 +34,7 @@ func _ready() -> void:
 	body.add_child(collider)
 	add_child(body)
 	add_child(IslandScenery.new(_terrain, true))
+	add_child(SeaObstacles.around(island))
 
 	_jetty = IslandScenery.jetty_transform(island, true)
 	_jetty_length = IslandScenery.jetty_length(island, true)
@@ -64,12 +65,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		Voyage.set_sail(self)
 
 
-## The haze that hides distant islands at sea would swallow this one's own hills.
+## Everything is larger here, so the haze of the open sea would swallow this island's own hills
+## and the neighbours that can be seen from the boat.
 func _clear_the_air() -> void:
 	var world: WorldEnvironment = $Ocean/WorldEnvironment
 	world.environment = world.environment.duplicate()
 	world.environment.fog_depth_begin = 70.0
-	world.environment.fog_depth_end = 390.0
+	world.environment.fog_depth_end = SeaObstacles.SIGHT
 
 
 ## Whether the player may be at a point: on land, in shallow water or on the jetty.
