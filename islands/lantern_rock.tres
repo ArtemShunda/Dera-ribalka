@@ -13,6 +13,7 @@ village = true
 is_poor = true
 village_radius = 14.5
 village_lanes = PackedFloat32Array(-68, 88, -22)
+more_houses = PackedVector3Array(3.51, -6.31, -100, -1.21, -8.13, 75, -4.85, 4.96, 75)
 landmark = 1
 landmark_spot = Vector2(-80, 0.6)
 second_sight = 4

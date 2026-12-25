@@ -90,6 +90,9 @@ const FLOOR_EDGE := 1.7
 @export var village_radius := 11.5
 ## Directions of the side streets, in degrees from the hall.
 @export var village_lanes := PackedFloat32Array([-68.0, 88.0])
+## Houses set by hand, where the streets leave a gap: x and z from the middle of the square, and the
+## direction of the front door in degrees. Each needs a free way from its door to a road.
+@export var more_houses := PackedVector3Array()
 ## One of the houses on the square sells fish, and can be entered.
 @export var fish_shop := false
 ## Where on the beach boats are built, in degrees from the jetty. 0 for no shipyard.
@@ -417,6 +420,8 @@ func house_places() -> PackedVector3Array:
 						_try_house(spot + way * ROAD_SETBACK, -way)
 				next += 0.5
 			walked += step.length()
+	for house in more_houses:
+		_houses.append(Vector3(center.x + house.x, center.y + house.y, deg_to_rad(house.z)))
 	return _houses
 
 
