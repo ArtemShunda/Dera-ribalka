@@ -6,8 +6,8 @@ extends Node3D
 const SHADER := preload("res://shaders/fish.gdshader")
 ## Water hides everything further away than this (at sea size), so it is not drawn.
 const SIGHT := 200.0
-## No fish swims closer than this to still water, or it would stick out between waves.
-const TOP := 1.3
+## No fish swims closer than this to still water, so that they stay well under boats and waves.
+const TOP := 2.0
 ## Half the length, width and height of a school with 100 fish.
 const SPREAD := Vector3(6.5, 2.6, 0.7)
 
@@ -15,11 +15,11 @@ const SPREAD := Vector3(6.5, 2.6, 0.7)
 ## metres per second, and how deep it likes to swim.
 const LOOKS: Array[Dictionary] = [
 	# Herring
-	{ "length": 0.6, "height": 0.19, "back": Color(0.5, 0.64, 0.68), "belly": Color(0.86, 0.9, 0.86), "speed": 1.7, "depth": 2.3 },
+	{ "length": 0.6, "height": 0.19, "back": Color(0.5, 0.64, 0.68), "belly": Color(0.86, 0.9, 0.86), "speed": 1.7, "depth": 4.8 },
 	# Mackerel
-	{ "length": 0.8, "height": 0.22, "back": Color(0.1, 0.17, 0.22), "belly": Color(0.7, 0.76, 0.72), "speed": 2.1, "depth": 2.6 },
+	{ "length": 0.8, "height": 0.22, "back": Color(0.1, 0.17, 0.22), "belly": Color(0.7, 0.76, 0.72), "speed": 2.1, "depth": 5.5 },
 	# Larger loners
-	{ "length": 1.25, "height": 0.4, "back": Color(0.46, 0.34, 0.25), "belly": Color(0.75, 0.6, 0.44), "speed": 1.0, "depth": 3.8 },
+	{ "length": 1.25, "height": 0.4, "back": Color(0.46, 0.34, 0.25), "belly": Color(0.75, 0.6, 0.44), "speed": 1.0, "depth": 6.5 },
 ]
 
 var _size := 1.0
@@ -97,10 +97,6 @@ func add_school(school: SeaChart.School, middle: Vector3, is_land: Callable) -> 
 func _process(_delta: float) -> void:
 	_material.set_shader_parameter("swim_time", _sea.get_drawn_time())
 	_material.set_shader_parameter("dive", maxf(_sea.swell - 1.0, 0.0) * 0.7 + _sea.chop * 1.8)
-	var boat := get_tree().get_first_node_in_group("boat") as Boat
-	if boat:
-		_material.set_shader_parameter("boat_position", boat.get_global_transform_interpolated().origin)
-		_material.set_shader_parameter("boat_room", boat.reach() / _size + 5.0)
 
 
 ## A few flat faces: a body with four sides and a tail fin. The nose is at -z.

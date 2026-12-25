@@ -5,9 +5,6 @@ shader_type spatial;
 // All lengths are in metres at sea size; ashore everything is "size" times larger.
 uniform float size = 1.0;
 uniform float swim_time = 0.0;
-// Fish keep out of the way of the boat: its position, and how close they let it come.
-uniform vec3 boat_position = vec3(0.0, -1000.0, 0.0);
-uniform float boat_room = 8.0;
 // How much deeper they swim in high waves.
 uniform float dive = 0.0;
 
@@ -32,20 +29,13 @@ void vertex() {
 	vec2 spot = middle + vec2(-ahead.y, ahead.x) * (place.y + 0.35 * sin(swim_time * 0.5 + own));
 	float height = place.z + 0.12 * sin(swim_time * 0.7 + own * 2.0);
 
-	// The boat makes a hole in the school, which closes again behind it.
-	vec2 away = NODE_POSITION_WORLD.xz / size + spot - boat_position.xz / size;
-	float far = max(length(away), 0.01);
-	float fear = clamp(1.0 - far / boat_room, 0.0, 1.0);
-	away /= far;
-	spot += away * boat_room * 0.5 * fear * fear;
-	ahead = normalize(ahead + away * fear * 0.9);
-	height -= min(dive + fear * 1.2, start_and_room.y);
+	height -= min(dive, start_and_room.y);
 
 	vec3 forward = vec3(ahead.x, 0.0, ahead.y);
 	vec3 right = vec3(-ahead.y, 0.0, ahead.x);
 	vec3 body = VERTEX * (0.8 + 0.4 * fract(place.w * 7.0));
 	// The tail beats, the nose hardly moves. The nose is at -z.
-	float wag = sin(swim_time * (7.0 + 5.0 * fear) + own * 5.0 - body.z * 4.0);
+	float wag = sin(swim_time * 7.0 + own * 5.0 - body.z * 4.0);
 	body.x += wag * 0.22 * max(body.z + 0.1, 0.0);
 	VERTEX = (vec3(spot.x, height, spot.y) + right * body.x + vec3(0.0, body.y, 0.0) - forward * body.z) * size;
 	NORMAL = right * NORMAL.x + vec3(0.0, NORMAL.y, 0.0) - forward * NORMAL.z;
