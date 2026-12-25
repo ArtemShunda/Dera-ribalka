@@ -1,5 +1,5 @@
 extends SceneTree
-## Paints a portrait and shows it in a mock-up of the dialogue window, with the person behind it.
+## Shows a painted portrait in a mock-up of the dialogue window, with the person behind it.
 ## Run with: --script tools/show_portrait.gd -- <folder>
 
 const LINE := "New to fishing? Try the lake first.\nThe perch there forgive a clumsy hand."
@@ -9,31 +9,8 @@ func _initialize() -> void:
 	root.size = Vector2i(1600, 900)
 	root.msaa_3d = Viewport.MSAA_4X
 	var folder: String = OS.get_cmdline_user_args()[0]
-	var picture := Image.new()
-	picture.load_svg_from_string(FileAccess.get_file_as_string("res://assets/portraits/old_fisherman.svg"), 1.0)
-	var noise := FastNoiseLite.new()
-	noise.frequency = 0.02
-	noise.fractal_octaves = 4
-	var grain := NoiseTexture2D.new()
-	grain.width = 512
-	grain.height = 512
-	grain.seamless = true
-	grain.noise = noise
-	var look := ShaderMaterial.new()
-	look.shader = load("res://shaders/painted.gdshader")
-	look.set_shader_parameter("grain", grain)
-	var easel := SubViewport.new()
-	easel.size = picture.get_size()
-	easel.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	root.add_child(easel)
-	var canvas := TextureRect.new()
-	canvas.texture = ImageTexture.create_from_image(picture)
-	canvas.material = look
-	easel.add_child(canvas)
-	for f in 90:
-		await process_frame
-	var painted := easel.get_texture().get_image()
-	painted.save_png(folder + "/portrait.png")
+	var painted := Image.load_from_file("res://assets/portraits/old_fisherman.webp")
+	painted.generate_mipmaps()
 
 	var world := Node3D.new()
 	root.add_child(world)
@@ -77,6 +54,7 @@ func _initialize() -> void:
 	layer.add_child(frame)
 	var portrait := TextureRect.new()
 	portrait.texture = ImageTexture.create_from_image(painted)
+	portrait.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	portrait.position = Vector2(80, 320)
 	portrait.size = Vector2(420, 525)
