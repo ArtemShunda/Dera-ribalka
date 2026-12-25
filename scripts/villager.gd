@@ -13,8 +13,17 @@ const COUNTER := Vector3(0.27, 1.07, -0.56)
 
 ## What the player calls them, after "the".
 var title := ""
-## Painted for the dialogue window.
-var portrait: Texture2D
+## Painted for the dialogue window. These are large, so it is only fetched when the player comes
+## near, and forgotten when they leave.
+var portrait: Texture2D:
+	get:
+		if portrait == null:
+			var path := Cast.portrait_path(title)
+			if path:
+				portrait = ResourceLoader.load_threaded_get(path) if _is_fetching else load(path)
+			_is_fetching = false
+		return portrait
+var _is_fetching := false
 ## While they talk to the player they stay where they are.
 var is_in_conversation := false
 var _lines: Array[String] = []
@@ -45,7 +54,6 @@ static func fishmonger() -> Villager:
 		"New to fishing? Try the lake first. The perch there forgive a clumsy hand.",
 		"Bring me your catch one day, and I'll give you a fair price for it.",
 	]
-	who.portrait = Cast.portrait(who.title)
 	who._become(Folk.old_fisherman())
 	return who
 
@@ -97,6 +105,15 @@ func notice(player: Vector3) -> void:
 	_is_noticing = way.length() < NOTICING_DISTANCE
 	if _is_noticing and not was_noticing:
 		_since_sight = 0.0
+		var path := Cast.portrait_path(title)
+		if path and not _is_fetching:
+			_is_fetching = ResourceLoader.load_threaded_request(path) == OK
+	elif was_noticing and not _is_noticing:
+		if _is_fetching and ResourceLoader.load_threaded_get_status(Cast.portrait_path(title)) == ResourceLoader.THREAD_LOAD_LOADED:
+			# Fetched, but they never talked: collect it, so that it can go.
+			ResourceLoader.load_threaded_get(Cast.portrait_path(title))
+			_is_fetching = false
+		portrait = null
 	if _is_noticing:
 		_toward = atan2(-way.x, -way.z)
 
@@ -222,7 +239,6 @@ func _become(body: FolkBody) -> void:
 ## Somebody from the cast: the title says who.
 func _become_one_of(who: String) -> void:
 	title = who
-	portrait = Cast.portrait(who)
 	var look := Cast.look(who)
 	_stoop = look.traits.get("stoop", 0.0)
 	_become(FolkBody.dressed(look))

@@ -13,7 +13,7 @@ const PEOPLE := {
 			{ "lashes": true, "apron": true, "girth": 1.13, "eye_size": 1.1 }],
 	"deckhand": [{ "skin": 3, "eyes": 0, "hair": 3, "hair_color": 0, "beard": 2, "hat": 2, "hat_color": 4, "top": 1, "top_color": 9, "trousers": 4, "boots": 10 },
 			{ "jaw": 1.1 }],
-	"pedlar": [{ "skin": 1, "eyes": 3, "hair": 2, "hair_color": 3, "beard": 1, "hat": 3, "hat_color": 6, "top": 4, "top_color": 2, "trousers": 7, "boots": 7 },
+	"pedlar": [{ "skin": 1, "eyes": 3, "hair": 2, "hair_color": 1, "beard": 1, "hat": 3, "hat_color": 6, "top": 4, "top_color": 2, "trousers": 7, "boots": 7 },
 			{ "girth": 1.22, "jaw": 1.12, "eye_size": 1.04 }],
 	"angler": [{ "skin": 1, "eyes": 1, "hair": 5, "hair_color": 4, "beard": 0, "hat": 5, "hat_color": 5, "top": 2, "top_color": 5, "trousers": 7, "boots": 6 },
 			{ "lashes": true, "girth": 0.94, "jaw": 0.88, "eye_size": 1.13 }],
@@ -34,7 +34,7 @@ static func look(who: String) -> PlayerLook:
 	return made
 
 
-## The painting for the dialogue window, if there is one.
-static func portrait(who: String) -> Texture2D:
+## Where the painting for the dialogue window is, or nothing if there is none.
+static func portrait_path(who: String) -> String:
 	var path := "res://assets/portraits/%s.webp" % who.replace(" ", "_")
-	return load(path) if ResourceLoader.exists(path) else null
+	return path if ResourceLoader.exists(path) else ""
