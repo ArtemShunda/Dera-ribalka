@@ -2,6 +2,7 @@ class_name SeaMap
 extends CanvasLayer
 ## The map in the player's journal. M opens and closes it, at sea and on the islands.
 ## The game stands still meanwhile, as in the Esc menu, and the mouse is free to mark things (MapMarks).
+## The wheel zooms, and a zoomed map is dragged along with the mouse.
 
 const SHEET := preload("res://assets/ui/map_sheet.svg")
 const SHEET_SIZE := Vector2(1200.0, 690.0)
@@ -9,12 +10,21 @@ const SHEET_SIZE := Vector2(1200.0, 690.0)
 const DRAWING := Rect2(66.0, 52.0, 1068.0, 540.0)
 ## The first of the signs to choose from, and the words beside them.
 const SIGNS := Vector2(98.0, 624.0)
-const HINT := "Click to mark, click a mark to erase it"
+const HINT := "Click to mark or erase, wheel to zoom, drag to move"
 ## The middle of the ribbon with the title.
 const TITLE := Vector2(970.0, 623.0)
 ## The drawing is made this many times larger, so that its lines stay clean on large screens.
 const FINENESS := 2
 const OPEN_TIME := 0.18
+## The drawing is cut off this far inside its edge, along the inner line of the frame.
+const FRAME := 6.0
+const CLOSEST := 4.0
+## How much closer one notch of the wheel gets.
+const ZOOM_STEP := 1.3
+## How quickly the map follows the wheel. Higher is quicker.
+const ZOOM_SPEED := 14.0
+## Pixels the mouse may move during a click before it counts as dragging.
+const DRAG_START := 5.0
 ## The red ink that shows where the player is.
 const MARK := Color(0.72, 0.16, 0.1)
 
@@ -27,6 +37,21 @@ var _moored := _Mark.new()
 var _tween: Tween
 var _marks: MapMarks
 var _marks_easel: SubViewport
+var _map_easel: SubViewport
+## Cuts off the red marks at the frame.
+var _window := Control.new()
+## Where the red marks are on the whole map.
+var _here_at := Vector2.ZERO
+var _moored_at := Vector2.ZERO
+var _zoom := 1.0
+var _zoom_goal := 1.0
+## Where the corner of the zoomed drawing lies, in pixels from that of the frame.
+var _offset := Vector2.ZERO
+## The point that stays under the mouse while zooming.
+var _anchor := Vector2.ZERO
+var _is_pressed := false
+var _is_dragging := false
+var _pressed_at := Vector2.ZERO
 var _mouse_mode := Input.MOUSE_MODE_VISIBLE
 
 
@@ -70,15 +95,75 @@ func _use_mouse(event: InputEventMouse) -> void:
 	if button and button.pressed:
 		match button.button_index:
 			MOUSE_BUTTON_LEFT:
-				_marks.click(point)
+				_is_pressed = true
+				_is_dragging = false
+				_pressed_at = point
 			MOUSE_BUTTON_RIGHT:
 				_marks.erase(point)
 			MOUSE_BUTTON_WHEEL_UP:
-				_marks.choose_next(-1, point)
+				_zoom_at(point, ZOOM_STEP)
 			MOUSE_BUTTON_WHEEL_DOWN:
-				_marks.choose_next(1, point)
+				_zoom_at(point, 1.0 / ZOOM_STEP)
+	elif button and button.button_index == MOUSE_BUTTON_LEFT and _is_pressed:
+		# A click counts when the button is let go, as it may turn out to be a drag.
+		_is_pressed = false
+		if _is_dragging:
+			_is_dragging = false
+			_marks.hover(point)
+		else:
+			_marks.click(_pressed_at)
 	elif event is InputEventMouseMotion:
-		_marks.hover(point)
+		_drag(point)
+		if _is_dragging:
+			_marks.stop_hovering()
+		else:
+			_marks.hover(point)
+	_marks_easel.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
+func _drag(point: Vector2) -> void:
+	if not _is_pressed:
+		return
+	if not _is_dragging:
+		if not DRAWING.has_point(_pressed_at) or point.distance_to(_pressed_at) < DRAG_START:
+			return
+		_is_dragging = true
+	_offset += point - _pressed_at
+	_pressed_at = point
+	# Zooming goes on around the point that is being held.
+	_anchor = point - DRAWING.position
+	_show_view()
+
+
+func _zoom_at(point: Vector2, times: float) -> void:
+	if not DRAWING.has_point(point):
+		return
+	_anchor = point - DRAWING.position
+	_zoom_goal = clampf(_zoom_goal * times, 1.0, CLOSEST)
+
+
+func _process(delta: float) -> void:
+	if not visible or _zoom == _zoom_goal:
+		return
+	var before := _zoom
+	_zoom = lerpf(_zoom, _zoom_goal, 1.0 - exp(-ZOOM_SPEED * delta))
+	if absf(_zoom - _zoom_goal) < 0.002:
+		_zoom = _zoom_goal
+	_offset = _anchor - (_anchor - _offset) * _zoom / before
+	_show_view()
+	if not _is_dragging:
+		_marks.hover(_page.get_local_mouse_position())
+
+
+## Moves everything on the map to where it is at this zoom. The drawing is inked again, so it stays sharp.
+func _show_view() -> void:
+	_offset = _offset.clamp(DRAWING.size * (1.0 - _zoom), Vector2.ZERO)
+	var view := Transform2D(0.0, Vector2.ONE * _zoom, 0.0, _offset)
+	_drawing.transform = view.translated(-Vector2.ONE * FRAME)
+	_marks.show_view(view)
+	_here.position = view * _here_at - Vector2.ONE * FRAME
+	_moored.position = view * _moored_at - Vector2.ONE * FRAME
+	_map_easel.render_target_update_mode = SubViewport.UPDATE_ONCE
 	_marks_easel.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
@@ -86,6 +171,12 @@ func open() -> void:
 	if _drawing == null:
 		_draw_map(_obstacles().chart())
 	_place_marks()
+	# It opens with the whole map in view.
+	_zoom = 1.0
+	_zoom_goal = 1.0
+	_is_pressed = false
+	_is_dragging = false
+	_show_view()
 	_mouse_mode = Input.mouse_mode
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	get_tree().paused = true
@@ -119,8 +210,12 @@ func _move(from: float, from_alpha: float, to: float, to_alpha: float) -> void:
 func _draw_map(chart: SeaChart) -> void:
 	_drawing = MapDrawing.new(chart, DRAWING.size)
 	# With room for lines that stray over the edge.
-	put_on_easel(_page, _drawing, DRAWING.position, DRAWING.size, 8.0)
-	_marks = MapMarks.new(chart, _drawing, DRAWING, SIGNS)
+	var inside := DRAWING.grow(-FRAME)
+	var paper := Node2D.new()
+	paper.add_child(_drawing)
+	_map_easel = put_on_easel(_page, paper, inside.position, inside.size)
+	put_on_easel(_page, _Frame.new(), DRAWING.position, DRAWING.size, 8.0)
+	_marks = MapMarks.new(chart, _drawing, DRAWING, FRAME, SIGNS)
 	_marks_easel = put_on_easel(_page, _marks, Vector2.ZERO, SHEET_SIZE)
 	put_on_easel(_page, _Title.new(), TITLE - Vector2(130.0, 30.0), Vector2(260.0, 60.0))
 	var hint := Label.new()
@@ -133,8 +228,12 @@ func _draw_map(chart: SeaChart) -> void:
 	hint.size.y = 40.0
 	_page.add_child(hint)
 	_moored.is_boat = true
-	_page.add_child(_moored)
-	_page.add_child(_here)
+	_window.position = inside.position
+	_window.size = inside.size
+	_window.clip_contents = true
+	_page.add_child(_window)
+	_window.add_child(_moored)
+	_window.add_child(_here)
 
 
 ## Shows a node as a picture on the page, drawn finely and once. "spare" is room around it.
@@ -172,22 +271,36 @@ func _place_marks() -> void:
 	_moored.visible = explorer != null and boat != null
 	_here.is_boat = explorer == null
 	if explorer:
-		_put(_here, explorer.global_position, explorer.get_node("Camera").global_basis)
+		_here_at = _put(_here, explorer.global_position, explorer.get_node("Camera").global_basis)
 	if boat:
-		_put(_moored if explorer else _here, boat.global_position, boat.global_basis)
+		var at := _put(_moored if explorer else _here, boat.global_position, boat.global_basis)
+		if explorer:
+			_moored_at = at
+		else:
+			_here_at = at
 
 
-func _put(mark: _Mark, spot: Vector3, facing: Basis) -> void:
+## Turns a mark the right way, and returns where it belongs on the whole map.
+func _put(mark: _Mark, spot: Vector3, facing: Basis) -> Vector2:
 	var at := _drawing.on_paper(_obstacles().on_chart(spot))
-	# Whoever sails off the map is shown at its edge.
-	mark.position = DRAWING.position + at.clamp(Vector2.ONE * 14.0, DRAWING.size - Vector2.ONE * 14.0)
 	mark.rotation = Vector2(-facing.z.x, -facing.z.z).angle() + PI * 0.5
 	mark.queue_redraw()
+	# Whoever sails off the map is shown at its edge.
+	return at.clamp(Vector2.ONE * 14.0, DRAWING.size - Vector2.ONE * 14.0)
 
 
 func _obstacles() -> SeaObstacles:
 	var found := get_tree().get_first_node_in_group("obstacles") as SeaObstacles
 	return found if found and found.chart() else null
+
+
+class _Frame:
+	extends Node2D
+
+	func _draw() -> void:
+		var pen := MapPen.new(self, 9)
+		MapDrawing.draw_frame(pen, DRAWING.size)
+		pen.finish()
 
 
 class _Title:

@@ -156,7 +156,6 @@ func _draw() -> void:
 		_name(place)
 	_draw_ornaments()
 	_draw_waves()
-	_draw_frame()
 	_pen.finish()
 
 
@@ -529,11 +528,12 @@ func _draw_waves() -> void:
 			_pen.line(wave, 1.1, Color(SEA.darkened(0.25), 0.75), 0.3)
 
 
-func _draw_frame() -> void:
+## The frame stays where it is when the map is zoomed, so it is not part of the drawing.
+static func draw_frame(pen: MapPen, size: Vector2) -> void:
 	for inset: Array in [[0.0, 2.2], [6.0, 1.0]]:
-		var box := Rect2(Vector2.ZERO, _size).grow(-inset[0])
+		var box := Rect2(Vector2.ZERO, size).grow(-inset[0])
 		var corners := PackedVector2Array([box.position, Vector2(box.end.x, box.position.y), box.end, Vector2(box.position.x, box.end.y)])
 		for i in 4:
 			# Four strokes that overshoot a little, not one perfect box.
-			var way := (corners[(i + 1) % 4] - corners[i]).normalized() * _pen.between(0.5, 3.0)
-			_pen.line([corners[i] - way, corners[(i + 1) % 4] + way], inset[1], MapPen.INK, 0.9)
+			var way := (corners[(i + 1) % 4] - corners[i]).normalized() * pen.between(0.5, 3.0)
+			pen.line([corners[i] - way, corners[(i + 1) % 4] + way], inset[1], MapPen.INK, 0.9)

@@ -5,6 +5,8 @@ extends RefCounted
 
 const INK := Color(0.23, 0.14, 0.09)
 const PAPER := Color(0.873, 0.819, 0.7)
+## Letters are drawn this many times larger and shrunk, or they would blur on a zoomed map.
+const LETTER_FINENESS := 4
 
 var _rng := RandomNumberGenerator.new()
 var _shake := FastNoiseLite.new()
@@ -106,14 +108,14 @@ func write(text: String, middle: Vector2, font: Font, size: int, color := INK, t
 	for i in text.length():
 		var start := along + font.get_string_size(text.left(i), HORIZONTAL_ALIGNMENT_LEFT, -1, size).x + spacing * i
 		var place := Transform2D(between(-0.035, 0.035), Vector2(start, size * 0.32 + between(-0.7, 0.7)))
-		letters.append(Transform2D(tilt, middle) * place)
+		letters.append(Transform2D(tilt, middle) * place * Transform2D.IDENTITY.scaled(Vector2.ONE / LETTER_FINENESS))
 	for outlined: bool in [true, false]:
 		for i in text.length():
 			_canvas.draw_set_transform_matrix(letters[i])
 			if outlined:
-				_canvas.draw_char_outline(font, Vector2.ZERO, text[i], size, 7, PAPER)
+				_canvas.draw_char_outline(font, Vector2.ZERO, text[i], size * LETTER_FINENESS, 7 * LETTER_FINENESS, PAPER)
 			else:
-				_canvas.draw_char(font, Vector2.ZERO, text[i], size, color)
+				_canvas.draw_char(font, Vector2.ZERO, text[i], size * LETTER_FINENESS, color)
 	_canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 

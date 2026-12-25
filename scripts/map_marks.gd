@@ -21,6 +21,10 @@ var _chart: SeaChart
 var _drawing: MapDrawing
 var _map: Rect2
 var _row: Vector2
+## Cuts off the marks at the frame.
+var _window := Control.new()
+## From the whole map to the part in view.
+var _view := Transform2D.IDENTITY
 var _chosen := Sign.CROSS
 ## Each one is x, z and Sign.
 var _marks := PackedVector3Array()
@@ -32,12 +36,17 @@ var _ring := _Ink.new(-1, 3)
 var _ghost: _Ink
 
 
-## "map" is where the drawing lies on the sheet, and "row" where the first sign to choose from does.
-func _init(chart: SeaChart, drawing: MapDrawing, map: Rect2, row: Vector2) -> void:
+## "map" is where the drawing lies on the sheet, "frame" how wide its frame is, and "row" where the first
+## sign to choose from lies.
+func _init(chart: SeaChart, drawing: MapDrawing, map: Rect2, frame: float, row: Vector2) -> void:
 	_chart = chart
 	_drawing = drawing
 	_map = map
 	_row = row
+	_window.position = map.position + Vector2.ONE * frame
+	_window.size = map.size - Vector2.ONE * frame * 2.0
+	_window.clip_contents = true
+	add_child(_window)
 	for sign_id: int in Sign.values():
 		var choice := _Ink.new(sign_id, sign_id + 10)
 		choice.position = _row + Vector2(STEP * sign_id, 0)
@@ -60,6 +69,17 @@ func hover(point: Vector2) -> void:
 	_ghost.position = point
 
 
+func stop_hovering() -> void:
+	_ghost.hide()
+
+
+## Moves the marks to where they are on a zoomed map. They keep their size.
+func show_view(view: Transform2D) -> void:
+	_view = view
+	for i in _drawn.size():
+		_drawn[i].position = _place_of(_marks[i])
+
+
 ## Chooses a sign, erases the mark under the mouse, or draws a new one.
 func click(point: Vector2) -> void:
 	var choice := _choice_at(point)
@@ -69,7 +89,7 @@ func click(point: Vector2) -> void:
 		erase(point)
 		return
 	elif _is_on_map(point):
-		var spot := _drawing.off_paper(point - _map.position)
+		var spot := _drawing.off_paper(_view.affine_inverse() * (point - _map.position))
 		_marks.append(Vector3(spot.x, spot.y, _chosen))
 		_draw_mark(_marks[-1])
 		_save()
@@ -87,12 +107,6 @@ func erase(point: Vector2) -> void:
 	hover(point)
 
 
-## The next sign in the row, or the one before it.
-func choose_next(step: int, point: Vector2) -> void:
-	_choose(posmod(_chosen + step, Sign.size()))
-	hover(point)
-
-
 func _choose(sign_id: int) -> void:
 	_chosen = sign_id as Sign
 	_ring.position = _choices[sign_id].position
@@ -106,9 +120,13 @@ func _choose(sign_id: int) -> void:
 
 func _draw_mark(mark: Vector3) -> void:
 	var ink := _Ink.new(int(mark.z), hash(mark))
-	ink.position = _map.position + _drawing.on_paper(Vector2(mark.x, mark.y))
-	add_child(ink)
+	ink.position = _place_of(mark)
+	_window.add_child(ink)
 	_drawn.append(ink)
+
+
+func _place_of(mark: Vector3) -> Vector2:
+	return _map.position - _window.position + _view * _drawing.on_paper(Vector2(mark.x, mark.y))
 
 
 func _is_on_map(point: Vector2) -> bool:
@@ -119,8 +137,10 @@ func _is_on_map(point: Vector2) -> bool:
 func _mark_at(point: Vector2) -> int:
 	var found := -1
 	var nearest := REACH
+	if not _map.has_point(point):
+		return -1
 	for i in _drawn.size():
-		var away := _drawn[i].position.distance_to(point)
+		var away := (_drawn[i].position + _window.position).distance_to(point)
 		if away < nearest:
 			nearest = away
 			found = i
