@@ -102,20 +102,28 @@ static func chapel(ground := Callable()) -> ArrayMesh:
 	# The floor lies level with the grass, or nobody could walk in.
 	made.box(_at(middle, -0.45, (front + back) * 0.5), Vector3(half * 2.0, 1.0, front - back), OLD_STONE * 0.72)
 	# Side walls fall away towards the back on the right, and are still high on the left.
-	for i in 10:
-		var z := front - 0.5 - i * 0.94
-		var is_window := i == 2 or i == 5 or i == 8
-		for side: float in [-1.0, 1.0]:
-			var tall := (3.7 - 0.12 * i if side < 0.0 else 3.4 - 0.36 * i) + rng.randf_range(-0.35, 0.3)
-			tall = maxf(tall, 0.45)
+	for side: float in [-1.0, 1.0]:
+		var tops := PackedFloat32Array()
+		for i in 10:
+			tops.append(maxf((3.7 - 0.12 * i if side < 0.0 else 3.4 - 0.36 * i) + rng.randf_range(-0.35, 0.3), 0.45))
+		# This piece carries a rafter.
+		tops[1] = 3.2
+		# The third one came down on the low wall.
+		if side > 0.0:
+			tops[6] = 1.5
+		for i in 10:
+			var z := front - 0.5 - i * 0.94
+			var x := middle + side * half
 			var color := OLD_STONE * rng.randf_range(0.88, 1.1)
-			if is_window and tall > 2.6:
-				_wall(made, Vector3(middle + side * half, 0.0, z), Vector3(0.55, 1.2, 0.95), color)
-				_wall(made, Vector3(middle + side * half, 2.75, z), Vector3(0.55, tall - 2.4, 0.95), color)
-			else:
-				_wall(made, Vector3(middle + side * half, 0.0, z), Vector3(0.55, tall if not is_window else minf(tall, 1.2), 0.95), color)
+			if i in [2, 5, 8]:
+				# The stone over a window only stays up between two high walls.
+				var top := minf(tops[i - 1], tops[i + 1])
+				tops[i] = minf(tops[i], 1.2)
+				if top > 2.9:
+					_wall(made, Vector3(x, 2.5, z), Vector3(0.55, top - 2.5, 0.95), color)
+			_wall(made, Vector3(x, 0.0, z), Vector3(0.55, tops[i], 0.95), color)
 			if (i + int(side)) % 3 == 0:
-				made.boulder(_at(middle + side * half, maxf(tall if not is_window else 1.2, 0.4), z), Vector3(0.34, 0.1, 0.42), MOSS, 0.2)
+				made.boulder(_at(x, tops[i] + 0.02, z), Vector3(0.3, 0.1, 0.42), MOSS, 0.15)
 	# The back wall, broken in the middle.
 	for i in 6:
 		var x := middle - half + 0.5 + i * 0.96
@@ -142,12 +150,12 @@ static func chapel(ground := Callable()) -> ArrayMesh:
 	for side: float in [-1.0, 1.0]:
 		made.box(_at(middle + side * 1.33, 1.25, front + 0.05), Vector3(0.24, 2.7, 0.7), OLD_STONE * 1.14)
 	_cross(made, Transform3D(Basis(Vector3.BACK, -0.09), Vector3(middle, 5.8, front)), 1.4, OLD_STONE * 1.15)
-	# What is left of the roof: two rafters, and one that came down.
-	for z: float in [-0.6, -2.4]:
-		made.beam(Vector3(middle - half, 3.2, z), Vector3(middle + 0.1, 5.5, z - 0.1), 0.13, IslandProps.DARK_WOOD, -1.0, 5)
-		made.beam(Vector3(middle + half, 3.0 if z > -1.0 else 2.4, z), Vector3(middle, 5.5, z - 0.1), 0.13, IslandProps.DARK_WOOD * 1.1, -1.0, 5)
-	made.beam(Vector3(middle, 5.5, -0.3), Vector3(middle, 5.45, -2.9), 0.12, IslandProps.DARK_WOOD, -1.0, 5)
-	made.beam(Vector3(middle + 2.3, 0.2, -5.6), Vector3(middle + half + 0.2, 2.0, -3.6), 0.14, IslandProps.DARK_WOOD * 1.1, 0.11, 5)
+	# What is left of the roof: a pair of rafters on the walls, held by a beam from the gable.
+	var ridge := Vector3(middle, 5.3, 0.16)
+	for side: float in [-1.0, 1.0]:
+		made.beam(Vector3(middle + side * half, 3.1, 0.16), ridge, 0.13, IslandProps.DARK_WOOD * (1.05 + 0.05 * side), -1.0, 5)
+	made.beam(Vector3(middle, 5.2, front), Vector3(middle, 5.12, -0.5), 0.12, IslandProps.DARK_WOOD, -1.0, 5)
+	made.beam(Vector3(middle + 0.7, 0.14, -4.54), Vector3(middle + 3.2, 2.11, -4.54), 0.14, IslandProps.DARK_WOOD * 1.1, 0.11, 5)
 	# The altar, with a lantern that is never out.
 	made.box(_at(middle, 0.55, -6.6), Vector3(1.9, 1.2, 0.85), OLD_STONE * 0.95)
 	made.box(_at(middle, 1.18, -6.6), Vector3(2.2, 0.16, 1.05), OLD_STONE * 1.15)

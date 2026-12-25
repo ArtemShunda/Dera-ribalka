@@ -182,6 +182,8 @@ func refresh() -> void:
 		_haze_begin = world.fog_depth_begin
 		_haze_end = world.fog_depth_end
 	world.fog_light_color = (colors.horizon * 0.977).lerp(storm * 1.05, gloom)
+	# The sea must end in exactly the colour that the sky begins with, or one sees the edge of the water.
+	_sky.set_shader_parameter("haze_color", world.fog_light_color)
 	world.ambient_light_energy = lerpf(1.0, 0.75, gloom)
 	if _water.is_ashore:
 		# The strength only counts for the part that does not come from the sky.

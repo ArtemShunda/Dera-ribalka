@@ -8,6 +8,8 @@ uniform vec3 top_color : source_color = vec3(0.16, 0.29, 0.4);
 uniform vec3 middle_color : source_color = vec3(0.5, 0.52, 0.53);
 uniform vec3 horizon_color : source_color = vec3(0.9, 0.68, 0.49);
 uniform vec3 below_color : source_color = vec3(0.1, 0.17, 0.2);
+// What the haze over the sea turns everything far away into: the colour of the fog.
+uniform vec3 haze_color : source_color = vec3(0.88, 0.66, 0.48);
 
 group_uniforms sun;
 uniform vec3 sun_core_color : source_color = vec3(1.0, 0.95, 0.8);
@@ -124,6 +126,8 @@ void sky() {
 		color = cloud_layer(color, dir, to_sun, cloud_scale, cloud_cover, vec2(0.0));
 	}
 
-	color = mix(color, mix(horizon_color, storm_sky, gloom), murk * (1.0 - smoothstep(0.04, 0.42, up)));
-	COLOR = mix(color, below_color, smoothstep(0.0, 0.25, -dir.y));
+	color = mix(color, haze_color, murk * (1.0 - smoothstep(0.04, 0.42, up)));
+	// The lowest strip of the sky is haze and nothing else, so the sea melts into it without an edge.
+	color = mix(haze_color, color, smoothstep(0.0, 0.1, up));
+	COLOR = mix(color, below_color, smoothstep(0.08, 0.35, -dir.y));
 }
