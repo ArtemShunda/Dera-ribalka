@@ -219,7 +219,8 @@ static func _graves(made: LowPoly, rng: RandomNumberGenerator) -> void:
 ## A bench with a view, beside an iron basket in which fires were lit to warn ships.
 static func lookout(ground := Callable()) -> ArrayMesh:
 	var made := LowPoly.new(33, ground)
-	Houses._bench(made, 0.6, 5.6, 0.0, 2.0)
+	# On the level ground by the path, well back from the edge.
+	Houses._bench(made, 0.9, 3.0, -0.12, 2.0)
 	made.stand_at(-1.5, 0.2, 0.0, Vector2(1.0, 1.0))
 	made.column(_at(0, -0.5, 0), 1.25, 1.05, 1.0, 8, OLD_STONE * 0.9)
 	made.column(_at(0, 0.5, 0), 0.95, 0.8, 0.35, 8, OLD_STONE * 1.05)
