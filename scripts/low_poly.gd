@@ -7,14 +7,44 @@ const GLOW := preload("res://assets/materials/glow.tres")
 
 ## Random brightness difference between faces, for a hand-painted look.
 var shade_variation := 0.06
+## Everything added is placed relative to this.
+var base := Transform3D.IDENTITY
+## Tells the height of the ground at (x, z), so that loose things can stand on it.
+var ground := Callable()
 
 var _rng := RandomNumberGenerator.new()
 var _solid: Array = _new_arrays()
 var _glow: Array = _new_arrays()
 
 
-func _init(random_seed := 1) -> void:
+func _init(random_seed := 1, on_ground := Callable()) -> void:
 	_rng.seed = random_seed
+	ground = on_ground
+
+
+## Puts whatever is added next on the ground at a spot. See settle().
+func stand_at(x: float, z: float, yaw := 0.0, reach := Vector2(0.5, 0.5), lies := false) -> void:
+	base = settle(ground, x, z, yaw, reach, lies) if ground.is_valid() else Transform3D(Basis(Vector3.UP, yaw), Vector3(x, 0, z))
+
+
+## A place on uneven ground for something that covers "reach" metres to each side.
+## It stands upright, or lies along the slope, and never has air under it.
+static func settle(height: Callable, x: float, z: float, yaw: float, reach: Vector2, lies: bool) -> Transform3D:
+	var turn := Basis(Vector3.UP, yaw)
+	var heights := {}
+	for side: float in [-1.0, 0.0, 1.0]:
+		for ahead: float in [-1.0, 0.0, 1.0]:
+			var spot := turn * Vector3(side * reach.x, 0, ahead * reach.y)
+			heights[Vector2(side, ahead)] = height.call(x + spot.x, z + spot.z)
+	if not lies:
+		return Transform3D(turn, Vector3(x, heights.values().min(), z))
+	var rise := Vector2(heights[Vector2(1, 0)] - heights[Vector2(-1, 0)], heights[Vector2(0, 1)] - heights[Vector2(0, -1)]) * 0.5
+	var origin := INF
+	for corner: Vector2 in heights:
+		origin = minf(origin, heights[corner] - rise.dot(corner))
+	var forward := (turn * Vector3(0, rise.y, reach.y)).normalized()
+	var up := forward.cross(turn * Vector3(reach.x, rise.x, 0)).normalized()
+	return Transform3D(Basis(up.cross(forward), up, forward), Vector3(x, origin, z))
 
 
 func build() -> ArrayMesh:
@@ -35,6 +65,10 @@ func build() -> ArrayMesh:
 
 ## Adds a triangle whose front faces roughly towards "outward".
 func triangle(a: Vector3, b: Vector3, c: Vector3, color: Color, outward: Vector3, glow := false) -> void:
+	a = base * a
+	b = base * b
+	c = base * c
+	outward = base.basis * outward
 	var normal := (b - a).cross(c - a)
 	if normal.is_zero_approx():
 		return

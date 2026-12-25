@@ -24,6 +24,8 @@ const CLEARING := 0.4
 ## Sizes of a village: its square, and the level ground for the houses.
 const SQUARE_RADIUS := 3.7
 const VILLAGE_RADIUS := 11.5
+## Level ground around the landmark.
+const LANDMARK_RADIUS := 4.6
 
 @export var title := "Island"
 @export var shape_seed := 1
@@ -80,10 +82,12 @@ func sample(point: Vector2) -> Vector2:
 		var level := (1.0 - smoothstep(VILLAGE_RADIUS, VILLAGE_RADIUS * 1.45, from_square)) * dry
 		ground = lerpf(ground, _square.y, level)
 		trodden = maxf(level * CLEARING, (1.0 - smoothstep(SQUARE_RADIUS, SQUARE_RADIUS + 0.8, from_square)) * dry)
-	for pad in _pads:
+	for i in _pads.size():
+		var pad := _pads[i]
+		var pad_radius := LANDMARK_RADIUS if i == 0 else 2.8
 		var away := point.distance_to(Vector2(pad.x, pad.z))
-		if away < 6.5:
-			var weight := (1.0 - smoothstep(3.2, 6.5, away)) * dry
+		if away < pad_radius + 3.3:
+			var weight := (1.0 - smoothstep(pad_radius, pad_radius + 3.3, away)) * dry
 			ground = lerpf(ground, pad.y, weight)
 			trodden = maxf(trodden, weight * CLEARING)
 	for path in _paths:

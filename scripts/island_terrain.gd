@@ -11,6 +11,9 @@ var _across := 1.0
 var _up := 1.0
 var _cell := 1.3
 var _bumps: FastNoiseLite
+var _points := PackedVector3Array()
+var _count := 0
+var _half := 0.0
 
 
 func _init(from: Island, ashore: bool) -> void:
@@ -36,6 +39,39 @@ func sample(x: float, z: float) -> Vector2:
 	return Vector2(ground, spot.y)
 
 
+## Height of the drawn ground, which lies between the points that sample() was asked for.
+## Things that touch the ground need this one.
+func surface_height(x: float, z: float) -> float:
+	var column := floori((x + _half) / _cell)
+	var row := floori((z + _half) / _cell)
+	for nearby: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1),
+			Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]:
+		var at := Vector2i(column, row) + nearby
+		if at.x < 0 or at.y < 0 or at.x >= _count - 1 or at.y >= _count - 1:
+			continue
+		var triangles := _cell_triangles(at.y, at.x)
+		for t in 2:
+			var a := _points[triangles[t * 3]]
+			var b := _points[triangles[t * 3 + 1]]
+			var c := _points[triangles[t * 3 + 2]]
+			var area := (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z)
+			if is_zero_approx(area):
+				continue
+			var u := ((b.z - c.z) * (x - c.x) + (c.x - b.x) * (z - c.z)) / area
+			var v := ((c.z - a.z) * (x - c.x) + (a.x - c.x) * (z - c.z)) / area
+			if u >= -0.0001 and v >= -0.0001 and u + v <= 1.0001:
+				return u * a.y + v * b.y + (1.0 - u - v) * c.y
+	return sample(x, z).x
+
+
+## The two triangles of a grid cell, as six indices of points.
+func _cell_triangles(row: int, column: int) -> PackedInt32Array:
+	var i := row * _count + column
+	if (row + column) % 2 == 0:
+		return [i, i + 1, i + _count + 1, i, i + _count + 1, i + _count]
+	return [i, i + 1, i + _count, i + 1, i + _count + 1, i + _count]
+
+
 ## Upward part of the ground's normal: 1 is flat, 0 is a wall.
 func flatness(x: float, z: float) -> float:
 	var here := sample(x, z).x
@@ -49,9 +85,10 @@ func _build() -> void:
 	var count := ceili(half * 2.0 / _cell) + 1
 	var rng := RandomNumberGenerator.new()
 	rng.seed = island.shape_seed
-	var points := PackedVector3Array()
 	var trodden := PackedFloat32Array()
-	points.resize(count * count)
+	_count = count
+	_half = half
+	_points.resize(count * count)
 	trodden.resize(count * count)
 	for row in count:
 		for column in count:
@@ -59,7 +96,7 @@ func _build() -> void:
 			var x := column * _cell - half + rng.randf_range(-0.3, 0.3) * _cell
 			var z := row * _cell - half + rng.randf_range(-0.3, 0.3) * _cell
 			var spot := sample(x, z)
-			points[row * count + column] = Vector3(x, spot.x, z)
+			_points[row * count + column] = Vector3(x, spot.x, z)
 			trodden[row * count + column] = spot.y
 
 	var normals := PackedVector3Array()
@@ -68,19 +105,18 @@ func _build() -> void:
 	for row in count - 1:
 		for column in count - 1:
 			var i := row * count + column
-			var corners := [i, i + 1, i + count + 1, i + count]
-			if maxf(maxf(points[corners[0]].y, points[corners[1]].y), maxf(points[corners[2]].y, points[corners[3]].y)) < sunk:
+			if maxf(maxf(_points[i].y, _points[i + 1].y), maxf(_points[i + count].y, _points[i + count + 1].y)) < sunk:
 				continue
-			var order := [0, 1, 2, 0, 2, 3] if (row + column) % 2 == 0 else [0, 1, 3, 1, 2, 3]
+			var triangles := _cell_triangles(row, column)
 			for t in 2:
-				var a: int = corners[order[t * 3]]
-				var b: int = corners[order[t * 3 + 1]]
-				var c: int = corners[order[t * 3 + 2]]
-				var normal := (points[c] - points[a]).cross(points[b] - points[a]).normalized()
-				var color := _paint((points[a] + points[b] + points[c]) / 3.0, normal.y,
+				var a := triangles[t * 3]
+				var b := triangles[t * 3 + 1]
+				var c := triangles[t * 3 + 2]
+				var normal := (_points[c] - _points[a]).cross(_points[b] - _points[a]).normalized()
+				var color := _paint((_points[a] + _points[b] + _points[c]) / 3.0, normal.y,
 						(trodden[a] + trodden[b] + trodden[c]) / 3.0, rng.randf_range(-1.0, 1.0))
 				for corner: int in [a, b, c]:
-					faces.append(points[corner])
+					faces.append(_points[corner])
 					normals.append(normal)
 					colors.append(color)
 	var surface := []
