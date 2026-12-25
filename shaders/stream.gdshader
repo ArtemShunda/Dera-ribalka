@@ -12,7 +12,10 @@ uniform float speed = 1.1;
 uniform float size = 1.0;
 
 float chance(vec2 cell) {
-	return fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453);
+	// Without huge factors: the same cell must give the same number from every side, or the pattern breaks.
+	vec3 mixed = fract(vec3(cell.xyx) * 0.1031);
+	mixed += dot(mixed, mixed.yzx + 33.33);
+	return fract((mixed.x + mixed.y) * mixed.z);
 }
 
 float soft_noise(vec2 spot) {
@@ -25,9 +28,9 @@ float soft_noise(vec2 spot) {
 void fragment() {
 	float fall = COLOR.r;
 	vec2 spot = UV / size;
-	float streaks = soft_noise(vec2(spot.x * 3.2, spot.y * 0.8 - TIME * speed));
+	float streaks = soft_noise(vec2(spot.x * 4.0, spot.y * 0.9 - TIME * speed));
 	float soft = max(fwidth(streaks), 0.03);
-	float border = mix(0.86, 0.42, fall);
+	float border = mix(0.84, 0.56, fall);
 	float foam = smoothstep(border - soft, border + soft, streaks) * mix(0.35, 0.9, fall);
 	ALBEDO = mix(water_color * mix(1.0, 1.5, fall), foam_color, foam);
 	ALPHA = mix(0.66, 0.92, max(foam, fall));

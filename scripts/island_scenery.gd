@@ -234,10 +234,19 @@ func _add_stream_rocks(stream: Stream) -> void:
 		var side := ((course[nearest + 1] - course[nearest]) * Vector3(1, 0, 1)).normalized().cross(Vector3.UP)
 		for way: float in [-1.0, 1.0]:
 			spots.append(fall + side * way * (Island.STREAM_HALF + 0.45) * _across)
+	# The one with a single boulder: a second lump beside it would stick out of a steep slope.
+	var mesh := _model(IslandProps.rock, _island.rock_color, 1)
 	for i in spots.size():
-		var mesh := _model(IslandProps.rock, _island.rock_color, i % 3)
-		var size := [1.5, 1.1, 1.9, 1.3][i % 4] * _prop_scale as float
-		var at := Transform3D(Basis(Vector3.UP, i * 2.1), Vector3(spots[i].x, _terrain.surface_height(spots[i].x, spots[i].z) - 0.1 * size, spots[i].z))
+		var size := [2.1, 1.6, 2.5, 1.8][i % 4] * _prop_scale as float
+		var at := LowPoly.settle(_terrain.surface_height, spots[i].x, spots[i].z, i * 2.1, Vector2.ONE * size, true)
+		at.origin.y = _terrain.surface_height(spots[i].x, spots[i].z)
+		# Buried up to where it is widest, all around, so that nobody sees under it.
+		var air := -INF
+		for turn in 12:
+			var out := Vector2.from_angle(TAU * turn / 12.0) * 1.15 * size
+			var side := at * Vector3(out.x, 0.32 * size, out.y)
+			air = maxf(air, side.y - _terrain.surface_height(side.x, side.z))
+		at.origin.y -= air + 0.06 * size
 		_show(mesh, at.scaled_local(Vector3.ONE * size))
 		if _ashore:
 			var shape := ConvexPolygonShape3D.new()
