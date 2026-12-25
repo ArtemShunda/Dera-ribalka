@@ -28,11 +28,11 @@ const DROPS := 1100
 @export_range(0.0, 5.0) var thunder_delay := 1.0
 
 ## The colours of the day. "light" is the sun or moon, "tint" is how bright the water is, and
-## "lamps" is how strongly lamps shine. "murk" is how much the dark shortens the view.
+## "lamps" is how strongly lamps shine. "murk" is how thick the dark fog of the night is.
 const NIGHT := {
-	top = Color(0.012, 0.026, 0.06), middle = Color(0.022, 0.045, 0.085), horizon = Color(0.04, 0.07, 0.11), below = Color(0.01, 0.018, 0.03),
+	top = Color(0.012, 0.024, 0.052), middle = Color(0.018, 0.035, 0.062), horizon = Color(0.022, 0.04, 0.062), below = Color(0.01, 0.018, 0.03),
 	light = Color(0.62, 0.74, 1.0), energy = 0.16, tint = Color(0.075, 0.105, 0.155), glow_color = Color(0.4, 0.52, 0.7), glow = 0.16,
-	cloud_light = Color(0.12, 0.16, 0.23), cloud_body = Color(0.055, 0.08, 0.125), cloud_shade = Color(0.035, 0.055, 0.09), stars = 1.0, lamps = 1.5,
+	cloud_light = Color(0.07, 0.1, 0.15), cloud_body = Color(0.036, 0.055, 0.09), cloud_shade = Color(0.024, 0.04, 0.066), stars = 1.0, lamps = 1.5,
 	murk = 1.0,
 }
 const TWILIGHT := {
@@ -56,6 +56,12 @@ const DAY := {
 const HOURS: Array = [[0.0, NIGHT], [4.5, NIGHT], [5.8, TWILIGHT], [7.0, GOLDEN], [10.0, DAY], [16.0, DAY],
 		[18.8, GOLDEN], [20.2, TWILIGHT], [21.5, NIGHT], [24.0, NIGHT]]
 
+## How much of the view is left in the thickest night fog, and how much of it lamps shine through.
+const NIGHT_VIEW := 0.18
+const NIGHT_LAMP_VIEW := 0.75
+## Metres that can always be seen, or mist at night would hide the player's own boat.
+const SHORTEST_VIEW := 45.0
+
 static var _has_started := false
 
 var _sky: ShaderMaterial
@@ -64,7 +70,7 @@ var _known_environment: Environment
 var _haze_begin := 0.0
 var _haze_end := 0.0
 ## Everything that glows: windows, lanterns and lamps.
-var _glow: StandardMaterial3D = LowPoly.GLOW
+var _glow: ShaderMaterial = LowPoly.GLOW
 var _flash := 0.0
 var _next_flash := 6.0
 var _rain := GPUParticles3D.new()
@@ -148,6 +154,7 @@ func refresh() -> void:
 	_sky.set_shader_parameter("moon", 0.0 if Climate.is_day() else 1.0)
 	_sky.set_shader_parameter("cloud_cover", Climate.cover)
 	_sky.set_shader_parameter("gloom", gloom)
+	_sky.set_shader_parameter("murk", colors.murk)
 	_sky.set_shader_parameter("storm_sky", storm)
 	_sky.set_shader_parameter("storm_cloud", Color(0.165, 0.195, 0.23) * colors.tint + Color(0.5, 0.55, 0.62) * _flash * 0.4)
 
@@ -158,8 +165,13 @@ func refresh() -> void:
 		_haze_end = world.fog_depth_end
 	world.fog_light_color = (colors.horizon * 0.977).lerp(storm * 1.05, gloom)
 	world.ambient_light_energy = lerpf(1.0, 0.75, gloom)
-	world.fog_depth_begin = _haze_begin * lerpf(1.0, 0.2, Climate.haze) * lerpf(1.0, 0.3, colors.murk)
-	world.fog_depth_end = _haze_end * lerpf(1.0, 0.33, Climate.haze) * lerpf(1.0, 0.55, colors.murk)
+	world.fog_depth_begin = _haze_begin * lerpf(1.0, 0.2, Climate.haze) * lerpf(1.0, 0.5, colors.murk)
+	var view := _haze_end * lerpf(1.0, 0.33, Climate.haze)
+	world.fog_depth_end = maxf(view * lerpf(1.0, NIGHT_VIEW, colors.murk), SHORTEST_VIEW)
+	_glow.set_shader_parameter("fog_color", world.fog_light_color)
+	_glow.set_shader_parameter("fog_begin", world.fog_depth_begin)
+	_glow.set_shader_parameter("fog_end", maxf(view * lerpf(1.0, NIGHT_LAMP_VIEW, colors.murk), SHORTEST_VIEW))
+	_glow.set_shader_parameter("fog_curve", world.fog_depth_curve)
 
 	_water.swell = Climate.swell
 	_water.chop = Climate.chop
@@ -171,7 +183,8 @@ func refresh() -> void:
 
 
 func _show_lamps(strength: float) -> void:
-	_glow.albedo_color = Color.WHITE * lerpf(0.85, 1.05, clampf(strength - 0.5, 0.0, 1.0))
+	# As bright as an unlit colour of that much grey.
+	_glow.set_shader_parameter("brightness", (Color.WHITE * lerpf(0.85, 1.05, clampf(strength - 0.5, 0.0, 1.0))).srgb_to_linear().r)
 	var dark := smoothstep(1.0, 1.45, strength)
 	get_tree().call_group("lamps", "adjust", strength, dark)
 

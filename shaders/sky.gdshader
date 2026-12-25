@@ -23,6 +23,9 @@ uniform float star_amount : hint_range(0.0, 1.0) = 0.0;
 uniform vec3 moon_color : source_color = vec3(0.93, 0.94, 0.86);
 uniform vec3 moon_mark : source_color = vec3(0.74, 0.78, 0.76);
 
+// The night fog that swallows the horizon.
+uniform float murk : hint_range(0.0, 1.0) = 0.0;
+
 group_uniforms weather;
 // 0 is a clear sky, 1 is fully overcast.
 uniform float cloud_cover : hint_range(0.0, 1.0) = 0.31;
@@ -121,5 +124,6 @@ void sky() {
 		color = cloud_layer(color, dir, to_sun, cloud_scale, cloud_cover, vec2(0.0));
 	}
 
+	color = mix(color, mix(horizon_color, storm_sky, gloom), murk * (1.0 - smoothstep(0.04, 0.42, up)));
 	COLOR = mix(color, below_color, smoothstep(0.0, 0.25, -dir.y));
 }
