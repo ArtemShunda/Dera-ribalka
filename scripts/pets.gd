@@ -8,8 +8,15 @@ class Dog extends Node3D:
 	const ANKLE := 0.025
 	## How far it gets with one stride of all four legs.
 	const STRIDE := 0.66
+	const NECK := Vector3(0, 0.52, -0.23)
+	## How quickly the head gets to where it wants to look, and how far it turns.
+	const HASTE := 6.5
+	## How quickly the whole dog turns, in radians a second.
+	const AGILITY := 4.5
+	const MOST := 1.1
 
 	var _master: Resident
+	var _neck := MeshInstance3D.new()
 	var _head := MeshInstance3D.new()
 	var _tail := MeshInstance3D.new()
 	var _tail_end := MeshInstance3D.new()
@@ -25,9 +32,17 @@ class Dog extends Node3D:
 	var _is_glad := false
 	var _joy := 0.0
 	var _wag := 0.0
-	var _glance := 0.0
 	var _time := randf() * 9.0
-	var _toward := 0.0
+	## Where the head points (pitch, yaw, tilt), how fast it is turning, and where it wants to point.
+	var _gaze := Vector3.ZERO
+	var _turning := Vector3.ZERO
+	var _wish := Vector3.ZERO
+	## Seconds until it looks somewhere else.
+	var _dwell := 0.0
+	var _to_player := Vector3.ZERO
+	var _sees_player := false
+	## How far it still has to turn to face the way it is going.
+	var _bend := 0.0
 	var _height: Callable
 
 	func _init(master: Resident, height: Callable) -> void:
@@ -38,8 +53,11 @@ class Dog extends Node3D:
 		body.mesh = Animals.dog_body()
 		_trunk.add_child(body)
 		_head.mesh = _open_eyes
-		_head.position = Vector3(0, 0.52, -0.23)
-		_trunk.add_child(_head)
+		_neck.mesh = Animals.dog_neck()
+		_neck.position = NECK
+		_trunk.add_child(_neck)
+		_head.position = Animals.DOG_NAPE
+		_neck.add_child(_head)
 		_tail.mesh = Animals.dog_tail(false)
 		_tail.position = Vector3(0, 0.505, 0.3)
 		_trunk.add_child(_tail)
@@ -67,11 +85,36 @@ class Dog extends Node3D:
 	func notice(player: Vector3) -> void:
 		var way := to_local(player)
 		_is_glad = way.length() < 4.5
-		_toward = clampf(atan2(-way.x, -way.z), -1.2, 1.2)
+		# At the face, not the feet.
+		way += Vector3(0, 1.5, 0) - NECK - Animals.DOG_NAPE
+		_to_player = Vector3(clampf(atan2(way.y, Vector2(way.x, way.z).length()), -0.2, 0.5), atan2(-way.x, -way.z), 0)
+		# It does not twist its neck for somebody behind it.
+		_sees_player = _is_glad and absf(_to_player.y) < (2.0 if _sees_player else 1.6)
+
+	## A dog holds its head still, looks at something else, and holds still again.
+	func _look(delta: float, going: float) -> void:
+		_dwell -= delta
+		if _dwell < 0.0:
+			_dwell = randf_range(2.0, 6.0)
+			if _sees_player:
+				# Now and then it tilts its head at them.
+				_wish = Vector3(0, 0, [-0.26, 0.26].pick_random() if randf() < 0.3 else 0.0)
+			else:
+				# Mostly ahead, sometimes at something to the side.
+				_wish = Vector3(randf_range(-0.12, 0.08), 0.0 if randf() < 0.4 else randf_range(-0.7, 0.7), 0)
+		var goal := _wish
+		if _sees_player:
+			goal = Vector3(_to_player.x, clampf(_to_player.y, -MOST, MOST), _wish.z)
+		# On the move it watches where it is going, and the head leads the way into a turn.
+		goal *= 1.0 - going * 0.85
+		goal.y += clampf(_bend, -0.8, 0.8) * going
+		# Starts and stops gently, without swinging past.
+		var step := minf(delta, 0.05)
+		_turning += ((goal - _gaze) * HASTE * HASTE - _turning * 2.0 * HASTE) * step
+		_gaze += _turning * step
 
 	func _process(delta: float) -> void:
 		_time += delta
-		_glance = lerpf(_glance, _toward, 1.0 - exp(-5.0 * delta))
 		_joy = move_toward(_joy, 1.0 if _is_glad else 0.0, delta * 2.5)
 		var way := _goal() - position
 		var distance := Vector2(way.x, way.z).length()
@@ -82,10 +125,13 @@ class Dog extends Node3D:
 			position += step
 			position.y = _height.call(position.x, position.z)
 			_walked += step.length()
-			rotation.y = lerp_angle(rotation.y, atan2(-way.x, -way.z), 1.0 - exp(-7.0 * delta))
+			var turn := angle_difference(rotation.y, atan2(-way.x, -way.z))
+			rotation.y += clampf(turn * (1.0 - exp(-7.0 * delta)), -AGILITY * delta, AGILITY * delta)
+			_bend = turn
 			_still = 0.0
 		else:
 			_still += delta
+			_bend = 0.0
 		_sitting = move_toward(_sitting, 1.0 if _still > 2.0 else 0.0, delta * 2.2)
 		var sit := smoothstep(0.0, 1.0, _sitting)
 		var going := clampf(_speed / 0.8, 0.0, 1.0)
@@ -109,7 +155,10 @@ class Dog extends Node3D:
 				hip.x *= 1.0 + 0.35 * sit
 				spot.x = hip.x
 			_legs[i].reach(hip, spot + Vector3(0, foot.y * 0.085, -foot.x * STRIDE * 0.25), foot.y * 0.7)
-		_head.rotation = Vector3(-0.72 * sit + sin(_time * 1.1) * 0.05 - 0.12 * going, lerpf(sin(_time * 0.5) * 0.35, _glance, _joy) * (1.0 - going * 0.7), sin(_time * 0.37) * 0.07 * (1.0 - going))
+		_look(delta, going)
+		# The neck does a part of every turn, the head the rest.
+		_neck.rotation = Vector3(-0.42 * sit - 0.1 * going + _gaze.x * 0.3, _gaze.y * 0.35, 0)
+		_head.rotation = Vector3(-0.32 * sit + _gaze.x * 0.7, _gaze.y * 0.65, _gaze.z)
 		_head.mesh = _shut_eyes if Animals.is_blinking(_time) else _open_eyes
 		_wag += delta * (6.0 + 9.0 * _joy)
 		var wag := 0.12 + 0.4 * _joy + 0.12 * going

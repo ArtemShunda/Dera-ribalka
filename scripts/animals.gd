@@ -27,6 +27,7 @@ const DOG_BACK_LEG := Vector2(0.18, 0.25)
 const HEN_LEG := Vector2(0.075, 0.08)
 ## Where the outer half of a wing or tail joins the inner one.
 const GULL_ELBOW := 0.33
+const DOG_NAPE := Vector3(0, 0.14, -0.045)
 const DOG_TAIL := Vector3(0, 0.105, 0.125)
 const CAT_TAIL := Vector3(0.14, 0.024, 0.045)
 
@@ -211,14 +212,21 @@ static func dog_body() -> ArrayMesh:
 	return made.build()
 
 
-## Hangs from the neck, at (0, 0.52, -0.23).
-static func dog_head(is_blinking := false) -> ArrayMesh:
-	var made := _start(241)
+## With the collar. Stands on the shoulders, at (0, 0.52, -0.23).
+static func dog_neck() -> ArrayMesh:
+	var made := _start(246)
 	var neck := [DOG_SADDLE, DOG_SADDLE * 1.1, DOG, DOG_PALE, DOG_PALE]
 	# Upwards, so the first of the five colours is the nape and the last the throat.
 	_loft(made, [[Vector3(0, -0.075, 0.03), 0.098, 0.112, neck], [Vector3(0, 0.0, 0.0), 0.085, 0.093, neck], [Vector3(0, 0.075, -0.035), 0.066, 0.072, neck], [Vector3(0, 0.15, -0.065), 0.058, 0.062, neck]])
 	_loft(made, [[Vector3(0, 0.028, -0.013), 0.083, 0.09, COLLAR], [Vector3(0, 0.055, -0.026), 0.0775, 0.083, COLLAR]])
 	_lens(made, [Vector3(-0.012, 0.022, -0.108), Vector3(0.012, 0.022, -0.108), Vector3(0.014, 0.004, -0.11), Vector3(0, -0.01, -0.111), Vector3(-0.014, 0.004, -0.11)], Vector3(0, 0.007, -0.116), BEAK, 0.0)
+	return made.build()
+
+
+## Turns on the neck, at DOG_NAPE.
+static func dog_head(is_blinking := false) -> ArrayMesh:
+	var made := _start(241)
+	made.base = Transform3D(Basis.IDENTITY, -DOG_NAPE)
 	# The skull, then the muzzle with a white blaze running up between the eyes.
 	var blaze := [DOG_PALE, DOG, DOG, DOG, DOG_PALE]
 	_loft(made, [[Vector3(0, 0.165, 0.012), 0.044, 0.046, DOG], [Vector3(0, 0.178, -0.03), 0.076, 0.072, DOG], [Vector3(0, 0.178, -0.085), 0.079, 0.072, blaze], [Vector3(0, 0.166, -0.13), 0.058, 0.058, blaze],
@@ -234,7 +242,7 @@ static func dog_head(is_blinking := false) -> ArrayMesh:
 		for up: float in [-1.0, 1.0]:
 			made.quad(ear[0], ear[1], ear[3], ear[2], DOG_SADDLE * 1.1 if up > 0.0 else PINK * 0.6, Vector3(-s * 0.4, 0.4, 1) * up)
 			made.triangle(ear[2], ear[3], ear[4], DOG_SADDLE if up > 0.0 else DOG_SADDLE * 0.7, Vector3(s, 0.3, -0.4) * up)
-		var eye := _look_at(made, Vector3(s * 0.105, 0.2, -0.4), Vector3(s * 0.048, 0.193, -0.1))
+		var eye := made.base.affine_inverse() * _look_at(made, Vector3(s * 0.105, 0.2, -0.4) - DOG_NAPE, Vector3(s * 0.048, 0.193, -0.1) - DOG_NAPE)
 		var spot := eye * Transform3D(Basis(Vector3.BACK, s * -0.25), Vector3(s * -0.001, 0.0265, 0.001))
 		_patch(made, spot, _oval(Vector2(0.0125, 0.0068), 7), 0.002, DOG_PALE)
 		_eye(made, eye, s, Vector2(0.0172, 0.0108), 0.0124, Vector2(0.0066, 0.0066), Color(0.45, 0.26, 0.12), DOG * 0.6, is_blinking)
