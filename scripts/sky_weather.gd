@@ -35,17 +35,20 @@ const NIGHT := {
 	cloud_light = Color(0.07, 0.1, 0.15), cloud_body = Color(0.036, 0.055, 0.09), cloud_shade = Color(0.024, 0.04, 0.066), stars = 1.0, lamps = 1.5,
 	murk = 1.0,
 }
-## The same on an island, where one has to find the way: a bright moon and a blue haze instead of the dark.
+## The same on an island, where one has to find the way: a brighter moon, and a dark haze that begins
+## further away. The water is nearly as dark as at sea, and what lies out there is lost in the haze.
 ## Everything that is not here stays as it is at sea.
 const NIGHT_ASHORE := {
-	top = Color(0.03, 0.06, 0.125), middle = Color(0.055, 0.1, 0.175), horizon = Color(0.085, 0.14, 0.215), below = Color(0.03, 0.055, 0.085),
-	energy = 0.62, tint = Color(0.15, 0.2, 0.27), glow = 0.24,
-	cloud_light = Color(0.17, 0.23, 0.32), cloud_body = Color(0.1, 0.145, 0.215), cloud_shade = Color(0.07, 0.105, 0.165), murk = 0.0,
+	top = Color(0.02, 0.04, 0.085), middle = Color(0.026, 0.05, 0.092), horizon = Color(0.02, 0.037, 0.063), below = Color(0.012, 0.022, 0.036),
+	energy = 0.46, tint = Color(0.062, 0.088, 0.125), glow = 0.2,
+	cloud_light = Color(0.115, 0.16, 0.23), cloud_body = Color(0.066, 0.097, 0.15), cloud_shade = Color(0.045, 0.07, 0.113),
 }
+## Where that haze begins and where it hides everything, in metres.
+const NIGHT_VIEW_ASHORE := Vector2(12.0, 150.0)
 ## Light from all around on an island at night, so that shadows are never black. It has to be stronger in a
 ## storm, which hides the moon: x is for a clear sky, y for a storm.
 const NIGHT_AMBIENT_ASHORE := Color(0.42, 0.54, 0.78)
-const NIGHT_AMBIENT_STRENGTH := Vector2(0.24, 0.42)
+const NIGHT_AMBIENT_STRENGTH := Vector2(0.17, 0.29)
 const TWILIGHT := {
 	top = Color(0.13, 0.19, 0.33), middle = Color(0.38, 0.35, 0.45), horizon = Color(0.82, 0.5, 0.43), below = Color(0.07, 0.1, 0.15),
 	light = Color(1.0, 0.66, 0.5), energy = 0.9, tint = Color(0.66, 0.64, 0.74), glow_color = Color(1.0, 0.45, 0.3), glow = 0.6,
@@ -207,13 +210,14 @@ func refresh() -> void:
 
 ## Where the night's darkness begins and where it is complete, in metres from the camera.
 func _night_view() -> Vector2:
+	if _water.is_ashore:
+		return Vector2(NIGHT_VIEW_ASHORE.x, NIGHT_VIEW_ASHORE.y * lerpf(1.0, 0.75, Climate.haze))
 	var boat := get_tree().get_first_node_in_group("boat") as Boat
 	var view := boat.night_view() if boat else Boat.NIGHT_VIEW.y
 	# Bad weather takes some of it, but never leaves less than the weakest lamp shows.
 	view = maxf(view * lerpf(1.0, 0.75, Climate.haze), Boat.NIGHT_VIEW.x)
 	# At sea the camera hangs behind the boat, and the view counts from the boat.
-	var start := 0.0 if _water.is_ashore else CAMERA_DISTANCE
-	return Vector2(start, start + view)
+	return Vector2(CAMERA_DISTANCE, CAMERA_DISTANCE + view)
 
 
 func _show_lamps(strength: float) -> void:
