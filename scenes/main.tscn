@@ -46,6 +46,7 @@ island = ExtResource("19_graymoor")
 
 [node name="Obstacles" type="Node3D" parent="."]
 script = ExtResource("18_obstacles")
+more_rocks = PackedVector3Array(-40, 143, 3.2, 13, 166, 2.9, 116, 190, 3, 170, 52, 2.7, 98, -40, 2.6, -84, -30, 2.8)
 
 [node name="Boat" parent="." unique_id=1411842731 instance=ExtResource("3_boat")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 51, 0, 138)

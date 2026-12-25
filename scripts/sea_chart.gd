@@ -135,6 +135,14 @@ func plan_shoals(count: int, wreck_count: int) -> void:
 		_warn(middle, 16.0)
 
 
+## Groups set by hand: x, z and the size of the largest rock.
+func add_rocks(places: PackedVector3Array) -> void:
+	for i in places.size():
+		var size := places[i].z
+		if not _add_rocks(Vector2(places[i].x, places[i].y), size, size * 1.9, 3 + i % 3, i % 2 == 0):
+			push_warning("No room for the rocks at %s." % places[i])
+
+
 ## A pair of buoys on both sides of the way into every harbour.
 func plan_harbours() -> void:
 	for harbour in _harbours:

@@ -9,6 +9,8 @@ extends Node3D
 ## Banks with rocks out at sea. Wrecks lie on them, so there are never more wrecks than shoals.
 @export var shoals := 15
 @export var wrecks := 6
+## Further groups of rocks, set by hand: x, z and the size of the largest rock. Left out where they would block a route.
+@export var more_rocks := PackedVector3Array()
 @export var logs := 34
 ## Rows of net floats off the village.
 @export var nets := 3
@@ -118,6 +120,7 @@ func _plan(islands: Array[Node]) -> SeaChart:
 	var chart := SeaChart.new(lands, start, start_clearance, layout_seed)
 	chart.plan_shoals(shoals, wrecks)
 	chart.plan_reefs(reefs_per_island)
+	chart.add_rocks(more_rocks)
 	chart.plan_harbours()
 	chart.plan_logs(logs)
 	chart.plan_nets(nets)
@@ -133,7 +136,8 @@ func _place(spot: Vector2) -> Vector3:
 	# The reefs of another island keep their place beside it.
 	var nearest: SeaChart.Land = null
 	for land in _chart.lands():
-		if nearest == null or spot.distance_squared_to(land.center) < spot.distance_squared_to(nearest.center):
+		# From the shore, or a small islet would pull at things that belong to a large island.
+		if nearest == null or spot.distance_to(land.center) - land.island.radius < spot.distance_to(nearest.center) - nearest.island.radius:
 			nearest = land
 	var beside := spot - nearest.center
 	if nearest.island != _seen_from and beside.length() < nearest.island.radius * 1.4 + 60.0:
