@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="Island" format=3]
+
+[ext_resource type="Script" path="res://scripts/island.gd" id="1_island"]
+
+[resource]
+script = ExtResource("1_island")
+title = "Gull Shard"
+shape_seed = 63
+radius = 22.0
+peak = 14.0
+sea_stacks = 4
+dock_angle = 200.0
+landmark = 3
+landmark_spot = Vector2(175, 0.25)
+second_sight = 0
+second_spot = Vector2(-70, 0.5)
+archipelago = "The Shards"
+forest = 0.25
+dead_trees = 0.4
+grass_color = Color(0.38, 0.4, 0.24, 1)
+rock_color = Color(0.45, 0.4, 0.36, 1)
+sand_color = Color(0.68, 0.6, 0.46, 1)

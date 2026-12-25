@@ -16,9 +16,13 @@ const UP := 1.6
 const DOCK := UP
 ## Height of the jetty's deck above still water, at sea size.
 const DECK_HEIGHT := 0.8
+## Width of the beach, as a share of the radius. Large islands have the same beach in metres.
 const BEACH_WIDTH := 0.13
+const WIDEST_BEACH := 6.5
 const BEACH_HEIGHT := 1.2
 const PATH_STEPS := 18
+## Trails longer than this follow the hills.
+const LONG_TRAIL := 55.0
 ## How trodden the open ground around a landmark is: too much for trees, but grass grows.
 const CLEARING := 0.4
 ## Sizes of a village: its square, and the level ground for the houses.
@@ -49,13 +53,21 @@ const LANDMARK_RADIUS := 4.6
 @export var sea_stacks := 6
 
 @export_group("Places")
+## Without a jetty nobody can go ashore, and there are no trails or sights.
+@export var can_land := true
 ## Direction of the landing cove, in degrees from +X towards +Z.
 @export var dock_angle := 90.0
+## Directions of further jetties, each in a cove of its own.
+@export var more_docks := PackedFloat32Array()
 @export var landmark := Sight.LIGHTHOUSE
 ## Angle from the dock in degrees, and distance from the centre (1 is the shore).
 @export var landmark_spot := Vector2(150.0, 0.3)
 @export var second_sight := Sight.CAMP
 @export var second_spot := Vector2(-60.0, 0.55)
+## Further sights: angle from the first dock, distance from the centre, and which Sight.
+@export var more_sights := PackedVector3Array()
+## Islands with the same archipelago share this name on the map.
+@export var archipelago := ""
 
 ## Houses around a square, just inland from the jetty.
 @export var village := false
@@ -73,6 +85,8 @@ const LANDMARK_RADIUS := 4.6
 var _noise: FastNoiseLite
 var _paths: Array[PackedVector3Array] = []
 var _pads := PackedVector3Array()
+## Which trail starts at each dock.
+var _dock_paths := PackedInt32Array()
 var _square := Vector3.ZERO
 var _houses := PackedVector3Array()
 
@@ -120,30 +134,57 @@ func shore_radius(angle: float) -> float:
 ## 0 in the landing cove, 1 where cliffs meet the sea.
 func wildness(angle: float) -> float:
 	var from_dock := absf(angle_difference(deg_to_rad(dock_angle), angle))
-	return smoothstep(0.5, 1.0, from_dock)
+	for other in more_docks:
+		from_dock = minf(from_dock, absf(angle_difference(deg_to_rad(other), angle)))
+	# Coves have about the same size on every island.
+	return smoothstep(0.5, 1.0, from_dock * maxf(radius / 60.0, 1.0))
 
 
-func dock_direction() -> Vector2:
-	return Vector2.from_angle(deg_to_rad(dock_angle))
+func dock_count() -> int:
+	return 1 + more_docks.size() if can_land else 0
+
+
+func dock_direction(dock := 0) -> Vector2:
+	return Vector2.from_angle(deg_to_rad(dock_angle if dock == 0 else more_docks[dock - 1]))
 
 
 ## Where the waterline meets the jetty.
-func dock_shore() -> Vector2:
-	return dock_direction() * shore_radius(deg_to_rad(dock_angle))
+func dock_shore(dock := 0) -> Vector2:
+	var out := dock_direction(dock)
+	return out * shore_radius(out.angle())
 
 
-func landmark_place() -> Vector3:
+func beach_width() -> float:
+	return minf(BEACH_WIDTH, WIDEST_BEACH / radius)
+
+
+## Every sight as its Sight, its place on the ground, and the trail that leads there.
+func sights() -> Array[Array]:
 	_prepare()
-	return _pads[0]
+	var found: Array[Array] = []
+	if can_land:
+		found.append([landmark, _pads[0], _paths[0]])
+		found.append([second_sight, _pads[1], _paths[1]])
+		for i in more_sights.size():
+			found.append([int(more_sights[i].z), _pads[2 + i], _paths[_paths.size() - more_sights.size() + i]])
+	return found
 
 
-func second_place() -> Vector3:
+## The trail that starts at a jetty.
+func dock_path(dock: int) -> PackedVector3Array:
 	_prepare()
-	return _pads[1]
+	return _paths[_dock_paths[dock]]
+
+
+## The side streets of the village.
+func lanes() -> Array[PackedVector3Array]:
+	_prepare()
+	return _paths.slice(2, 2 + VILLAGE_LANES.size()) if village else []
 
 
 ## Trails as points on the ground. The first one leads from the jetty to the landmark,
-## the second to the other sight. The streets of a village follow.
+## the second to the other sight. The streets of a village follow, then the trails from the other
+## jetties, and those to further sights.
 func paths() -> Array[PackedVector3Array]:
 	_prepare()
 	return _paths
@@ -212,7 +253,7 @@ func _try_house(spot: Vector2, front: Vector2) -> void:
 	for x: float in [-1.0, 0.0, 1.0]:
 		for y: float in [-1.0, 0.0, 1.0]:
 			var corner := spot + side * x * HOUSE_HALF.x + front * y * HOUSE_HALF.y
-			if trail_distance(corner) < 0.95 or 1.0 - corner.length() / shore_radius(corner.angle()) < BEACH_WIDTH * 0.7:
+			if trail_distance(corner) < 0.95 or 1.0 - corner.length() / shore_radius(corner.angle()) < beach_width() * 0.7:
 				return
 	# Neither above nor below the road.
 	if absf(sample(spot).x - sample(spot + front * ROAD_SETBACK).x) > 0.3:
@@ -256,11 +297,12 @@ func _prepare() -> void:
 	_noise.seed = shape_seed
 	_noise.frequency = 0.01
 	_noise.fractal_octaves = 1
+	if not can_land:
+		return
 	var dock := deg_to_rad(dock_angle)
-	var start := dock_direction() * shore_radius(dock) * (1.0 - BEACH_WIDTH * 0.8)
-	var stops := PackedVector3Array([Vector3(start.x, _wild_height(start), start.y)])
+	var stops := PackedVector3Array([_trail_start(0)])
 	if village:
-		var middle := dock_direction() * (shore_radius(dock) - BEACH_WIDTH * radius - 8.5)
+		var middle := dock_direction() * (shore_radius(dock) - beach_width() * radius - 8.5)
 		_square = Vector3(middle.x, BEACH_HEIGHT * 1.35, middle.y)
 		stops.append(_square)
 	for spot: Vector2 in [landmark_spot, second_spot]:
@@ -273,6 +315,27 @@ func _prepare() -> void:
 		for turn: float in VILLAGE_LANES:
 			var end := -dock_direction().rotated(deg_to_rad(turn)) * VILLAGE_RADIUS
 			_paths.append(_make_path(PackedVector3Array([_square]), _square + Vector3(end.x, 0, end.y)))
+	_dock_paths.append(0)
+	for i in range(1, dock_count()):
+		_dock_paths.append(_paths.size())
+		_paths.append(_make_path(PackedVector3Array([_trail_start(i)]), _pads[0]))
+	for sight in more_sights:
+		var angle := dock + deg_to_rad(sight.x)
+		var place := Vector2.from_angle(angle) * shore_radius(angle) * sight.y
+		_pads.append(Vector3(place.x, _wild_height(place), place.y))
+		# From the nearest jetty, but not through the village.
+		var nearest := _trail_start(0)
+		for i in range(1, dock_count()):
+			var other := _trail_start(i)
+			if village and nearest == _trail_start(0) or other.distance_to(_pads[-1]) < nearest.distance_to(_pads[-1]):
+				nearest = other
+		_paths.append(_make_path(PackedVector3Array([nearest]), _pads[-1]))
+
+
+## Where a trail leaves the beach at a jetty.
+func _trail_start(dock: int) -> Vector3:
+	var start := dock_shore(dock) * (1.0 - beach_width() * 0.8)
+	return Vector3(start.x, _wild_height(start), start.y)
 
 
 ## A curved trail that climbs evenly from the beach.
@@ -292,7 +355,19 @@ func _make_path(stops: PackedVector3Array, goal: Vector3) -> PackedVector3Array:
 		# Roads stay level until they have left the village.
 		var climb := maxf(t - 0.35, 0.0) / 0.65 if village else t
 		path.append(Vector3(spot.x, lerpf(from_height, goal.y, climb), spot.y))
+	if start.distance_to(end) > LONG_TRAIL:
+		_follow_ground(path, stops.size() * 5 - 5)
 	return path
+
+
+## A long trail that climbed evenly would run through trenches and over dams. This one goes with
+## the hills instead, as gently as possible.
+func _follow_ground(path: PackedVector3Array, from: int) -> void:
+	for i in range(from + 1, path.size() - 1):
+		path[i].y = maxf(_wild_height(Vector2(path[i].x, path[i].z)), BEACH_HEIGHT * 0.8)
+	for turn in 5:
+		for i in range(from + 1, path.size() - 1):
+			path[i].y = (path[i - 1].y + path[i].y * 2.0 + path[i + 1].y) * 0.25
 
 
 ## Distance to a trail (x) and the trail's height there (y).
@@ -315,10 +390,12 @@ func _wild_height(point: Vector2) -> float:
 	if inland <= 0.0:
 		return maxf(inland * radius * 0.5, -4.0)
 
-	var beach := minf(inland / BEACH_WIDTH, 1.0) * BEACH_HEIGHT
+	# Beaches and cliffs are as wide in metres on a large island as on a small one.
+	var narrow := beach_width() / BEACH_WIDTH
+	var beach := minf(inland / beach_width(), 1.0) * BEACH_HEIGHT
 	# A narrow ledge at the waterline, then a wall of rock.
 	var wall := peak * (0.24 + 0.2 * _noise.get_noise_2dv(point * 7.0))
-	var cliff := minf(inland / 0.025, 1.0) * 0.25 + wall * smoothstep(0.025, 0.085, inland)
+	var cliff := minf(inland / (0.025 * narrow), 1.0) * 0.25 + wall * smoothstep(0.025 * narrow, 0.085 * narrow, inland)
 	var edge := lerpf(beach, cliff, wildness(angle))
 
 	var rise := smoothstep(0.1, 0.8, inland)

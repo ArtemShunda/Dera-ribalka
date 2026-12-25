@@ -1,21 +1,30 @@
 class_name SceneChange
 extends CanvasLayer
-## Fades to black, swaps the level, and fades back in. The game is paused in between.
+## Leads from one level to the next: fades to black, shows the loading page while the next level is
+## built in a thread, and fades back in. The game is paused in between.
 
 const FADE_TIME := 0.7
+const PAGE_FADE_TIME := 0.25
+## The page stays at least this long, in seconds, or it would only flash.
+const LEAST_TIME := 1.2
 
 static var busy := false
 
 var _cover := ColorRect.new()
+var _page: LoadingPage
+var _done := 0
+var _steps: Array[Callable] = []
 
 
-static func start(tree: SceneTree, scene_path: String) -> void:
+## "from_black" is for the start of the game, when there is nothing to fade out.
+static func start(tree: SceneTree, scene_path: String, title := "", subtitle := "", from_black := false) -> void:
 	if busy:
 		return
 	busy = true
 	var change := SceneChange.new()
-	tree.root.add_child(change)
-	change._run(scene_path)
+	change._page = LoadingPage.new(title, subtitle)
+	tree.root.add_child.call_deferred(change)
+	change._run.call_deferred(scene_path, from_black)
 
 
 func _init() -> void:
@@ -26,26 +35,82 @@ func _init() -> void:
 	add_child(_cover)
 
 
-func _run(scene_path: String) -> void:
+func _run(scene_path: String, from_black: bool) -> void:
 	var tree := get_tree()
 	tree.paused = true
 	tree.call_group("background_sound", "fade_out", FADE_TIME)
-	await _fade_to(1.0)
-	var error := tree.change_scene_to_file(scene_path)
-	if error == OK:
-		await tree.scene_changed
+	if from_black:
+		_cover.color.a = 1.0
+	else:
+		await _fade(_cover, "color:a", 1.0, FADE_TIME)
+	_page.modulate.a = 0.0
+	add_child(_page)
+	# The old level is not needed any more, and would only be drawn behind the page.
+	if tree.current_scene:
+		tree.current_scene.queue_free()
+	var began := Time.get_ticks_msec()
+	await _fade(_page, "modulate:a", 1.0, PAGE_FADE_TIME)
+
+	var level := await _load(scene_path)
+	if level:
+		tree.root.add_child(level)
+		tree.current_scene = level
 		# Let the new level draw once behind the cover, so its loading hitch stays hidden.
 		await tree.process_frame
 		await tree.process_frame
 	else:
 		push_error("Could not load %s" % scene_path)
+	_page.progress = 1.0
+	var left := LEAST_TIME - (Time.get_ticks_msec() - began) / 1000.0
+	await tree.create_timer(maxf(left, 0.3)).timeout
+	await _fade(_page, "modulate:a", 0.0, PAGE_FADE_TIME)
 	tree.paused = false
-	await _fade_to(0.0)
+	await _fade(_cover, "color:a", 0.0, FADE_TIME)
 	busy = false
 	queue_free()
 
 
-func _fade_to(alpha: float) -> void:
+## Loads a level and lets it do its slow work in a thread, while the page stays alive.
+func _load(scene_path: String) -> Node:
+	var tree := get_tree()
+	ResourceLoader.load_threaded_request(scene_path)
+	while ResourceLoader.load_threaded_get_status(scene_path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		await tree.process_frame
+	var packed := ResourceLoader.load_threaded_get(scene_path) as PackedScene
+	if packed == null:
+		return null
+	var level := packed.instantiate()
+	_steps = _work_for(level)
+	var thread := Thread.new()
+	thread.start(_work)
+	while thread.is_alive():
+		_page.progress = 0.05 + 0.85 * _done / maxi(_steps.size(), 1)
+		await tree.process_frame
+	thread.wait_to_finish()
+	return level
+
+
+## What the level has to do before it joins the tree.
+func _work_for(level: Node) -> Array[Callable]:
+	var steps: Array[Callable] = []
+	if level is IslandLevel:
+		steps.append_array(level.steps())
+		return steps
+	var islands := level.find_children("*", "SeaIsland", true, false)
+	for island: SeaIsland in islands:
+		steps.append(island.prepare)
+	for obstacles: SeaObstacles in level.find_children("*", "SeaObstacles", true, false):
+		steps.append(obstacles.prepare.bind(islands))
+	return steps
+
+
+func _work() -> void:
+	for step in _steps:
+		step.call()
+		_done += 1
+
+
+func _fade(what: Node, property: NodePath, alpha: float, time: float) -> void:
 	var tween := create_tween()
-	tween.tween_property(_cover, "color:a", alpha, FADE_TIME)
+	tween.tween_property(what, property, alpha, time)
 	await tween.finished

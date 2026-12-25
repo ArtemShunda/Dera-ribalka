@@ -6,8 +6,8 @@
 script = ExtResource("1_island")
 title = "Lantern Rock"
 shape_seed = 4
-radius = 36.0
-peak = 17.0
+radius = 50.0
+peak = 21.0
 dock_angle = 65.0
 village = true
 landmark = 1

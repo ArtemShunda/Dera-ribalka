@@ -1,0 +1,466 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/sea_island.gd" id="1_sea_island"]
+[ext_resource type="Script" path="res://scripts/island.gd" id="2_island"]
+
+[sub_resource type="Resource" id="islet_1"]
+script = ExtResource("2_island")
+title = "Islet"
+shape_seed = 100
+radius = 15.0
+peak = 10.5
+ragged_coast = 0.42
+terraces = 0.35
+sea_stacks = 2
+can_land = false
+dock_angle = 24.0
+forest = 0.31
+dead_trees = 0.25
+grass_color = Color(0.35, 0.37, 0.25, 1)
+tree_color = Color(0.17, 0.27, 0.2, 1)
+rock_color = Color(0.38, 0.37, 0.38, 1)
+sand_color = Color(0.6, 0.54, 0.44, 1)
+
+[sub_resource type="Resource" id="islet_2"]
+script = ExtResource("2_island")
+title = "Islet"
+shape_seed = 107
+radius = 15.6
+peak = 6.4
+ragged_coast = 0.4
+terraces = 0.59
+sea_stacks = 3
+can_land = false
+dock_angle = 306.6
+forest = 0.28
+dead_trees = 0.12
+grass_color = Color(0.33, 0.38, 0.22, 1)
+tree_color = Color(0.16, 0.27, 0.21, 1)
+rock_color = Color(0.42, 0.38, 0.37, 1)
+sand_color = Color(0.66, 0.56, 0.42, 1)
+
+[sub_resource type="Resource" id="islet_3"]
+script = ExtResource("2_island")
+title = "Islet"
+shape_seed = 114
+radius = 16.8
+peak = 9.8
+ragged_coast = 0.41
+terraces = 0.49
+sea_stacks = 4
+can_land = false
+dock_angle = 198.8
+forest = 0.29
+dead_trees = 0.12
+grass_color = Color(0.33, 0.38, 0.22, 1)
+tree_color = Color(0.16, 0.27, 0.21, 1)
+rock_color = Color(0.42, 0.38, 0.37, 1)
+sand_color = Color(0.66, 0.56, 0.42, 1)
+
+[sub_resource type="Resource" id="islet_4"]
+script = ExtResource("2_island")
+title = "Islet"
+shape_seed = 121
+radius = 13.4
+peak = 6.0
+ragged_coast = 0.41
+terraces = 0.44
+sea_stacks = 4
+can_land = false
+dock_angle = 62.6
+forest = 0.45
+dead_trees = 0.12
+grass_color = Color(0.33, 0.38, 0.22, 1)
+tree_color = Color(0.16, 0.27, 0.21, 1)
+rock_color = Color(0.42, 0.38, 0.37, 1)
+sand_color = Color(0.66, 0.56, 0.42, 1)
+
+[sub_resource type="Resource" id="islet_5"]
+script = ExtResource("2_island")
+title = "Islet"
+shape_seed = 128
+radius = 23.3
+peak = 16.1
+ragged_coast = 0.35
+terraces = 0.93
+sea_stacks = 3
+can_land = false
+dock_angle = 110.6
+forest = 0.21
+dead_trees = 0.7
+grass_color = Color(0.36, 0.35, 0.27, 1)
+tree_color = Color(0.17, 0.25, 0.2, 1)
+rock_color = Color(0.33, 0.34, 0.38, 1)
+sand_color = Color(0.5, 0.47, 0.42, 1)
+
+[sub_resource type="Resource" id="islet_6"]
+script = ExtResource("2_island")
+title = "Islet"
+shape_seed = 135
+radius = 19.1
+peak = 10.2
+ragged_coast = 0.33
+terraces = 0.49
+sea_stacks = 2
+can_land = false
+dock_angle = 186.6
+forest = 0.13
+dead_trees = 0.7
+grass_color = Color(0.36, 0.35, 0.27, 1)
+tree_color = Color(0.17, 0.25, 0.2, 1)
+rock_color = Color(0.33, 0.34, 0.38, 1)
+sand_color = Color(0.5, 0.47, 0.42, 1)
+
+[sub_resource type="Resource" id="islet_7"]
+script = ExtResource("2_island")
+title = "Islet"
+shape_seed = 142
+radius = 26.1
+peak = 15.5
+ragged_coast = 0.31
+terraces = 0.31
+sea_stacks = 1
+can_land = false
+dock_angle = 165.4
+forest = 0.22
+dead_trees = 0.7
+grass_color = Color(0.36, 0.35, 0.27, 1)
+tree_color = Color(0.17, 0.25, 0.2, 1)
+rock_color = Color(0.33, 0.34, 0.38, 1)
+sand_color = Color(0.5, 0.47, 0.42, 1)
+
+[sub_resource type="Resource" id="islet_8"]
+script = ExtResource("2_island")
+title = "Islet"
+shape_seed = 149
+radius = 22.3
+peak = 9.4
+ragged_coast = 0.33
+terraces = 0.73
+sea_stacks = 1
+can_land = false
+dock_angle = 109.8
+forest = 0.5
+dead_trees = 0.25
+grass_color = Color(0.35, 0.37, 0.25, 1)
+tree_color = Color(0.17, 0.27, 0.2, 1)
+rock_color = Color(0.38, 0.37, 0.38, 1)
+sand_color = Color(0.6, 0.54, 0.44, 1)
+
+[sub_resource type="Resource" id="islet_9"]
+script = ExtResource("2_island")
+title = "Islet"
+shape_seed = 156
+radius = 10.0
+peak = 6.8
+ragged_coast = 0.32
+terraces = 0.8
+sea_stacks = 4
+can_land = false
+dock_angle = 175.5
+forest = 0.14
+dead_trees = 0.7
+grass_color = Color(0.36, 0.35, 0.27, 1)
+tree_color = Color(0.17, 0.25, 0.2, 1)
+rock_color = Color(0.33, 0.34, 0.38, 1)
+sand_color = Color(0.5, 0.47, 0.42, 1)
+
+[sub_resource type="Resource" id="islet_10"]
+script = ExtResource("2_island")
+title = "Islet"
+shape_seed = 163
+radius = 10.9
+peak = 5.4
+ragged_coast = 0.37
+terraces = 0.76
+sea_stacks = 3
+can_land = false
+dock_angle = 220.9
+forest = 0.41
+dead_trees = 0.12
+grass_color = Color(0.33, 0.38, 0.22, 1)
+tree_color = Color(0.16, 0.27, 0.21, 1)
+rock_color = Color(0.42, 0.38, 0.37, 1)
+sand_color = Color(0.66, 0.56, 0.42, 1)
+
+[sub_resource type="Resource" id="islet_11"]
+script = ExtResource("2_island")
+title = "Islet"
+shape_seed = 170
+radius = 13.6
+peak = 7.3
+ragged_coast = 0.28
+terraces = 0.75
+sea_stacks = 4
+can_land = false
+dock_angle = 9.7
+forest = 0.41
+dead_trees = 0.12
+grass_color = Color(0.33, 0.38, 0.22, 1)
+tree_color = Color(0.16, 0.27, 0.21, 1)
+rock_color = Color(0.42, 0.38, 0.37, 1)
+sand_color = Color(0.66, 0.56, 0.42, 1)
+
+[sub_resource type="Resource" id="islet_12"]
+script = ExtResource("2_island")
+title = "Islet"
+shape_seed = 177
+radius = 10.2
+peak = 6.5
+ragged_coast = 0.32
+terraces = 0.68
+sea_stacks = 3
+can_land = false
+dock_angle = 288.9
+forest = 0.56
+dead_trees = 0.04
+grass_color = Color(0.3, 0.38, 0.21, 1)
+tree_color = Color(0.14, 0.28, 0.2, 1)
+rock_color = Color(0.4, 0.38, 0.36, 1)
+sand_color = Color(0.66, 0.56, 0.42, 1)
+
+[sub_resource type="Resource" id="islet_13"]
+script = ExtResource("2_island")
+title = "Islet"
+shape_seed = 184
+radius = 20.7
+peak = 12.8
+ragged_coast = 0.38
+terraces = 0.85
+sea_stacks = 4
+can_land = false
+dock_angle = 78.9
+forest = 0.52
+dead_trees = 0.12
+grass_color = Color(0.33, 0.38, 0.22, 1)
+tree_color = Color(0.16, 0.27, 0.21, 1)
+rock_color = Color(0.42, 0.38, 0.37, 1)
+sand_color = Color(0.66, 0.56, 0.42, 1)
+
+[sub_resource type="Resource" id="islet_14"]
+script = ExtResource("2_island")
+title = "Islet"
+shape_seed = 191
+radius = 11.2
+peak = 7.1
+ragged_coast = 0.3
+terraces = 0.58
+sea_stacks = 1
+can_land = false
+dock_angle = 344.0
+forest = 0.5
+dead_trees = 0.12
+grass_color = Color(0.33, 0.38, 0.22, 1)
+tree_color = Color(0.16, 0.27, 0.21, 1)
+rock_color = Color(0.42, 0.38, 0.37, 1)
+sand_color = Color(0.66, 0.56, 0.42, 1)
+
+[sub_resource type="Resource" id="islet_15"]
+script = ExtResource("2_island")
+title = "Islet"
+shape_seed = 198
+radius = 13.6
+peak = 9.5
+ragged_coast = 0.39
+terraces = 0.78
+sea_stacks = 4
+can_land = false
+dock_angle = 92.2
+forest = 0.28
+dead_trees = 0.12
+grass_color = Color(0.33, 0.38, 0.22, 1)
+tree_color = Color(0.16, 0.27, 0.21, 1)
+rock_color = Color(0.42, 0.38, 0.37, 1)
+sand_color = Color(0.66, 0.56, 0.42, 1)
+
+[sub_resource type="Resource" id="islet_16"]
+script = ExtResource("2_island")
+title = "Islet"
+shape_seed = 205
+radius = 14.0
+peak = 9.6
+ragged_coast = 0.31
+terraces = 0.5
+sea_stacks = 4
+can_land = false
+dock_angle = 127.7
+forest = 0.46
+dead_trees = 0.12
+grass_color = Color(0.33, 0.38, 0.22, 1)
+tree_color = Color(0.16, 0.27, 0.21, 1)
+rock_color = Color(0.42, 0.38, 0.37, 1)
+sand_color = Color(0.66, 0.56, 0.42, 1)
+
+[sub_resource type="Resource" id="islet_17"]
+script = ExtResource("2_island")
+title = "Islet"
+shape_seed = 212
+radius = 16.3
+peak = 9.1
+ragged_coast = 0.35
+terraces = 0.88
+sea_stacks = 3
+can_land = false
+dock_angle = 201.8
+forest = 0.57
+dead_trees = 0.04
+grass_color = Color(0.3, 0.38, 0.21, 1)
+tree_color = Color(0.14, 0.28, 0.2, 1)
+rock_color = Color(0.4, 0.38, 0.36, 1)
+sand_color = Color(0.66, 0.56, 0.42, 1)
+
+[sub_resource type="Resource" id="islet_18"]
+script = ExtResource("2_island")
+title = "Islet"
+shape_seed = 219
+radius = 26.8
+peak = 18.6
+ragged_coast = 0.32
+terraces = 0.68
+sea_stacks = 2
+can_land = false
+dock_angle = 169.0
+forest = 0.97
+dead_trees = 0.04
+grass_color = Color(0.3, 0.38, 0.21, 1)
+tree_color = Color(0.14, 0.28, 0.2, 1)
+rock_color = Color(0.4, 0.38, 0.36, 1)
+sand_color = Color(0.66, 0.56, 0.42, 1)
+
+[sub_resource type="Resource" id="islet_19"]
+script = ExtResource("2_island")
+title = "Islet"
+shape_seed = 226
+radius = 13.9
+peak = 8.0
+ragged_coast = 0.32
+terraces = 0.9
+sea_stacks = 2
+can_land = false
+dock_angle = 262.4
+forest = 0.16
+dead_trees = 0.7
+grass_color = Color(0.36, 0.35, 0.27, 1)
+tree_color = Color(0.17, 0.25, 0.2, 1)
+rock_color = Color(0.33, 0.34, 0.38, 1)
+sand_color = Color(0.5, 0.47, 0.42, 1)
+
+[sub_resource type="Resource" id="islet_20"]
+script = ExtResource("2_island")
+title = "Islet"
+shape_seed = 233
+radius = 14.8
+peak = 9.5
+ragged_coast = 0.41
+terraces = 0.73
+sea_stacks = 4
+can_land = false
+dock_angle = 262.9
+forest = 0.33
+dead_trees = 0.12
+grass_color = Color(0.33, 0.38, 0.22, 1)
+tree_color = Color(0.16, 0.27, 0.21, 1)
+rock_color = Color(0.42, 0.38, 0.37, 1)
+sand_color = Color(0.66, 0.56, 0.42, 1)
+
+[node name="Islets" type="Node3D"]
+
+[node name="Islet1" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 857, 0, 3)
+script = ExtResource("1_sea_island")
+island = SubResource("islet_1")
+
+[node name="Islet2" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 240, 0, -260)
+script = ExtResource("1_sea_island")
+island = SubResource("islet_2")
+
+[node name="Islet3" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 317, 0, -53)
+script = ExtResource("1_sea_island")
+island = SubResource("islet_3")
+
+[node name="Islet4" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -381, 0, 426)
+script = ExtResource("1_sea_island")
+island = SubResource("islet_4")
+
+[node name="Islet5" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -704, 0, -180)
+script = ExtResource("1_sea_island")
+island = SubResource("islet_5")
+
+[node name="Islet6" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -231, 0, -451)
+script = ExtResource("1_sea_island")
+island = SubResource("islet_6")
+
+[node name="Islet7" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -430, 0, -39)
+script = ExtResource("1_sea_island")
+island = SubResource("islet_7")
+
+[node name="Islet8" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 342, 0, 280)
+script = ExtResource("1_sea_island")
+island = SubResource("islet_8")
+
+[node name="Islet9" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -427, 0, -436)
+script = ExtResource("1_sea_island")
+island = SubResource("islet_9")
+
+[node name="Islet10" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 96, 0, -439)
+script = ExtResource("1_sea_island")
+island = SubResource("islet_10")
+
+[node name="Islet11" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -233, 0, -2)
+script = ExtResource("1_sea_island")
+island = SubResource("islet_11")
+
+[node name="Islet12" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 517, 0, 5)
+script = ExtResource("1_sea_island")
+island = SubResource("islet_12")
+
+[node name="Islet13" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 84, 0, 444)
+script = ExtResource("1_sea_island")
+island = SubResource("islet_13")
+
+[node name="Islet14" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 155, 0, 273)
+script = ExtResource("1_sea_island")
+island = SubResource("islet_14")
+
+[node name="Islet15" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -189, 0, 449)
+script = ExtResource("1_sea_island")
+island = SubResource("islet_15")
+
+[node name="Islet16" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0, -185)
+script = ExtResource("1_sea_island")
+island = SubResource("islet_16")
+
+[node name="Islet17" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 858, 0, -378)
+script = ExtResource("1_sea_island")
+island = SubResource("islet_17")
+
+[node name="Islet18" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 357, 0, -459)
+script = ExtResource("1_sea_island")
+island = SubResource("islet_18")
+
+[node name="Islet19" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -761, 0, 13)
+script = ExtResource("1_sea_island")
+island = SubResource("islet_19")
+
+[node name="Islet20" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -90, 0, 172)
+script = ExtResource("1_sea_island")
+island = SubResource("islet_20")

@@ -6,6 +6,8 @@ const ISLAND_SCENE := "res://scenes/island_level.tscn"
 
 ## The island being visited, or null at sea.
 static var island: Island
+## Which of its jetties the boat is at.
+static var dock := 0
 ## The boat the player chose, or null for the usual one.
 static var boat: BoatModel
 ## Where the rocks, wrecks and buoys lie, for the islands to show them too.
@@ -16,20 +18,22 @@ static var _berth := Transform3D.IDENTITY
 static var _is_returning := false
 
 
-static func go_ashore(from: Node, to: Island, berth: Transform3D) -> void:
+static func go_ashore(from: Node, to: Island, berth: Transform3D, at_dock := 0) -> void:
 	if SceneChange.busy:
 		return
 	island = to
+	dock = at_dock
 	_berth = berth
-	SceneChange.start(from.get_tree(), ISLAND_SCENE)
+	SceneChange.start(from.get_tree(), ISLAND_SCENE, to.title, "Going ashore")
 
 
 static func set_sail(from: Node) -> void:
 	if SceneChange.busy:
 		return
 	_is_returning = island != null
+	var left := "Leaving %s" % island.title if island else "Off to new waters"
 	island = null
-	SceneChange.start(from.get_tree(), SEA_SCENE)
+	SceneChange.start(from.get_tree(), SEA_SCENE, "Setting sail", left)
 
 
 ## Starts at sea in another boat.

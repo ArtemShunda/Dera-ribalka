@@ -10,19 +10,37 @@ extends Node3D
 
 var island: Island
 var _terrain: IslandTerrain
+## The jetty that the boat is at.
 var _jetty := Transform3D.IDENTITY
 var _jetty_length := 0.0
+## All jetties, each with the transform that leads onto it and its length.
+var _jetties: Array[Array] = []
 var _can_board := false
+var _scenery: IslandScenery
+var _obstacles: SeaObstacles
 
 @onready var _explorer: Explorer = $Explorer
 @onready var _boat: Boat = $Boat
 @onready var _hud: Hud = $Hud
 
 
-func _ready() -> void:
+## The slow part, which the loading screen does in a thread before the level joins the tree.
+func steps() -> Array[Callable]:
 	island = Voyage.island if Voyage.island else default_island
+	return [
+		func() -> void: _terrain = IslandTerrain.new(island, true),
+		func() -> void: _scenery = IslandScenery.new(_terrain, true),
+		func() -> void:
+			_obstacles = SeaObstacles.around(island)
+			_obstacles.prepare(),
+	]
+
+
+func _ready() -> void:
+	if _obstacles == null:
+		for step in steps():
+			step.call()
 	_clear_the_air()
-	_terrain = IslandTerrain.new(island, true)
 	var ground := MeshInstance3D.new()
 	ground.mesh = _terrain.mesh
 	add_child(ground)
@@ -33,12 +51,15 @@ func _ready() -> void:
 	collider.shape = shape
 	body.add_child(collider)
 	add_child(body)
-	add_child(IslandScenery.new(_terrain, true))
-	add_child(SeaObstacles.around(island))
+	add_child(_scenery)
+	add_child(_obstacles)
 
-	_jetty = IslandScenery.jetty_transform(island, true)
-	_jetty_length = IslandScenery.jetty_length(island, true)
-	_boat.global_transform = IslandScenery.berth(island, true)
+	var dock := Voyage.dock if Voyage.island and Voyage.dock < island.dock_count() else 0
+	for i in island.dock_count():
+		_jetties.append([IslandScenery.jetty_transform(island, true, i).affine_inverse(), IslandScenery.jetty_length(island, true, i)])
+	_jetty = IslandScenery.jetty_transform(island, true, dock)
+	_jetty_length = IslandScenery.jetty_length(island, true, dock)
+	_boat.global_transform = IslandScenery.berth(island, true, dock)
 	_boat.reset_physics_interpolation()
 
 	($Ocean/Water as Sea).add_haven(Vector3.ZERO, _calm_radius())
@@ -90,6 +111,8 @@ func is_walkable(point: Vector3) -> bool:
 
 
 func is_on_jetty(point: Vector3) -> bool:
-	var spot := _jetty.affine_inverse() * point
-	return absf(spot.x) < IslandScenery.DECK_WIDTH * Island.DOCK * 0.5 and spot.z > 0.0 and spot.z < _jetty_length \
-			and spot.y > -0.3
+	for jetty in _jetties:
+		var spot: Vector3 = jetty[0] * point
+		if absf(spot.x) < IslandScenery.DECK_WIDTH * Island.DOCK * 0.5 and spot.z > 0.0 and spot.z < jetty[1] and spot.y > -0.3:
+			return true
+	return false

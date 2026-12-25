@@ -9,10 +9,22 @@ enum Surface { GRASS, ROCK, SAND, PATH }
 const DIVE_DEPTH := 0.8
 
 var island: Island
-var mesh: ArrayMesh
+## Made when it is first asked for, because the rest may be computed in a thread.
+var mesh: ArrayMesh:
+	get:
+		if mesh == null:
+			mesh = ArrayMesh.new()
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _arrays)
+			mesh.surface_set_material(0, LowPoly.SOLID)
+			_arrays.clear()
+		return mesh
 ## The mesh's triangles, for collision.
 var faces := PackedVector3Array()
 
+## Islands at sea size are kept, because the player returns to sea again and again.
+static var _at_sea := {}
+
+var _arrays := []
 var _across := 1.0
 var _up := 1.0
 var _cell := 1.3
@@ -22,6 +34,13 @@ var _points := PackedVector3Array()
 var _surfaces := PackedByteArray()
 var _count := 0
 var _half := 0.0
+
+
+static func at_sea(from: Island) -> IslandTerrain:
+	var key := [from.shape_seed, from.radius, from.dock_angle]
+	if not _at_sea.has(key):
+		_at_sea[key] = IslandTerrain.new(from, false)
+	return _at_sea[key]
 
 
 func _init(from: Island, ashore: bool) -> void:
@@ -109,17 +128,32 @@ func _build() -> void:
 	var trodden := PackedFloat32Array()
 	_count = count
 	_half = half
-	_points.resize(count * count)
 	_surfaces.resize(count * count * 2)
+	# Uneven spacing keeps the grid from showing.
+	var shifts := PackedVector2Array()
+	shifts.resize(count * count)
+	for i in count * count:
+		shifts[i] = Vector2(rng.randf_range(-0.3, 0.3), rng.randf_range(-0.3, 0.3)) * _cell
+	# Asking for heights takes nearly all the time, so every row is a task of its own.
+	island.paths()
+	var rows := []
+	rows.resize(count)
+	var measure := func(row: int) -> void:
+		var heights := PackedVector2Array()
+		heights.resize(count)
+		for column in count:
+			var shift := shifts[row * count + column]
+			heights[column] = sample(column * _cell - half + shift.x, row * _cell - half + shift.y)
+		rows[row] = heights
+	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(measure, count, -1, true))
+	_points.resize(count * count)
 	trodden.resize(count * count)
 	for row in count:
+		var heights: PackedVector2Array = rows[row]
 		for column in count:
-			# Uneven spacing keeps the grid from showing.
-			var x := column * _cell - half + rng.randf_range(-0.3, 0.3) * _cell
-			var z := row * _cell - half + rng.randf_range(-0.3, 0.3) * _cell
-			var spot := sample(x, z)
-			_points[row * count + column] = Vector3(x, spot.x, z)
-			trodden[row * count + column] = spot.y
+			var i := row * count + column
+			_points[i] = Vector3(column * _cell - half + shifts[i].x, heights[column].x, row * _cell - half + shifts[i].y)
+			trodden[i] = heights[column].y
 
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
@@ -146,14 +180,10 @@ func _build() -> void:
 					faces.append(_points[corner])
 					normals.append(normal)
 					colors.append(color)
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = faces
-	arrays[Mesh.ARRAY_NORMAL] = normals
-	arrays[Mesh.ARRAY_COLOR] = colors
-	mesh = ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	mesh.surface_set_material(0, LowPoly.SOLID)
+	_arrays.resize(Mesh.ARRAY_MAX)
+	_arrays[Mesh.ARRAY_VERTEX] = faces
+	_arrays[Mesh.ARRAY_NORMAL] = normals
+	_arrays[Mesh.ARRAY_COLOR] = colors
 
 
 func _surface_of(point: Vector3, steepness: float, path: float) -> Surface:

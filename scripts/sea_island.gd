@@ -4,6 +4,7 @@ extends Node3D
 
 ## The ground at sea size is on its own collision layer: only the camera collides with it.
 const CAMERA_LAYER := 2
+## Sides of the wall around the shore, for small and usual islands.
 const WALL_SIDES := 72
 
 @export var island: Island
@@ -13,59 +14,75 @@ const WALL_SIDES := 72
 ## Only to be looked at, from another island.
 var is_backdrop := false
 
-var _berth := Transform3D.IDENTITY
-var _can_land := false
+## Where the boat lies at each jetty.
+var _berths: Array[Transform3D] = []
+## The jetty that the boat is at, or -1.
+var _near := -1
+var _terrain: IslandTerrain
+var _scenery: IslandScenery
+
+
+## The slow part, which the loading screen does in a thread before the island joins the tree.
+func prepare() -> void:
+	_terrain = IslandTerrain.at_sea(island)
+	_scenery = IslandScenery.new(_terrain, false)
 
 
 func _ready() -> void:
-	if is_backdrop:
+	if _scenery == null:
+		prepare()
+	if is_backdrop or not island.can_land:
 		set_physics_process(false)
 		set_process_unhandled_input(false)
-	else:
+	if not is_backdrop:
 		add_to_group("islands")
 	GameInput.ensure()
-	var terrain := IslandTerrain.new(island, false)
 	var ground := MeshInstance3D.new()
-	ground.mesh = terrain.mesh
+	ground.mesh = _terrain.mesh
 	add_child(ground)
-	add_child(IslandScenery.new(terrain, false))
+	add_child(_scenery)
 	var sea := get_tree().get_first_node_in_group("sea") as Sea
-	if sea:
+	# Only jetties need shelter from the storm waves.
+	if sea and island.can_land:
 		sea.add_haven(global_position, (island.radius + 15.0) * global_basis.get_scale().x)
 
 	if is_backdrop:
 		return
 	var hills := ConcavePolygonShape3D.new()
-	hills.set_faces(terrain.faces)
+	hills.set_faces(_terrain.faces)
 	_add_body(hills, CAMERA_LAYER)
 	_add_body(_make_shore_wall(), 1)
-	_berth = global_transform * IslandScenery.berth(island, false)
+	for dock in island.dock_count():
+		_berths.append(global_transform * IslandScenery.berth(island, false, dock))
 
 
 func _physics_process(_delta: float) -> void:
 	var boat := get_tree().get_first_node_in_group("boat") as Boat
-	var is_close := boat != null and boat.global_position.distance_to(_berth.origin) < landing_distance
-	if is_close == _can_land:
+	var near := -1
+	for dock in _berths.size():
+		if boat != null and boat.global_position.distance_to(_berths[dock].origin) < landing_distance:
+			near = dock
+	if near == _near:
 		return
-	_can_land = is_close
+	_near = near
 	var hud := get_tree().get_first_node_in_group("hud") as Hud
 	if hud == null:
 		return
-	if _can_land:
+	if _near >= 0:
 		hud.show_prompt(GameInput.INTERACT, "Go ashore: " + island.title)
 	else:
 		hud.hide_prompt()
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _can_land and event.is_action_pressed(GameInput.INTERACT):
+	if _near >= 0 and event.is_action_pressed(GameInput.INTERACT):
 		get_viewport().set_input_as_handled()
-		Voyage.go_ashore(self, island, _berth)
+		Voyage.go_ashore(self, island, _berths[_near], _near)
 
 
-## Where the boat lies at the jetty.
-func berth() -> Transform3D:
-	return _berth
+## Where the boat lies at a jetty.
+func berth(dock := 0) -> Transform3D:
+	return _berths[dock]
 
 
 ## Whether a point (only x and z are used) is on this island.
@@ -80,9 +97,10 @@ func contains(point: Vector3) -> bool:
 ## An upright wall just off the shore. A sloped shore would lift the boat out of the water.
 func _make_shore_wall() -> ConcavePolygonShape3D:
 	var faces := PackedVector3Array()
-	for i in WALL_SIDES:
-		var a := _wall_spot(TAU * i / WALL_SIDES)
-		var b := _wall_spot(TAU * (i + 1) / WALL_SIDES)
+	var sides := maxi(WALL_SIDES, int(island.radius * 2.0))
+	for i in sides:
+		var a := _wall_spot(TAU * i / sides)
+		var b := _wall_spot(TAU * (i + 1) / sides)
 		var up := Vector3.UP * 5.0
 		faces.append_array([a, a + up, b, b, a + up, b + up])
 	var shape := ConcavePolygonShape3D.new()

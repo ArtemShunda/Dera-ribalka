@@ -10,6 +10,9 @@
 [ext_resource type="Resource" path="res://islands/pinewood_isle.tres" id="16_pinewood"]
 [ext_resource type="Resource" path="res://islands/hollow_stones.tres" id="17_stones"]
 [ext_resource type="Script" path="res://scripts/sea_obstacles.gd" id="18_obstacles"]
+[ext_resource type="Resource" path="res://islands/graymoor.tres" id="19_graymoor"]
+[ext_resource type="PackedScene" path="res://scenes/shards.tscn" id="20_shards"]
+[ext_resource type="PackedScene" path="res://scenes/islets.tscn" id="21_islets"]
 
 [node name="Main" type="Node3D" unique_id=22086838]
 
@@ -18,24 +21,34 @@
 [node name="Islands" type="Node3D" parent="." unique_id=179762334]
 
 [node name="LanternRock" type="Node3D" parent="Islands" unique_id=1147052526]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -45, 0, -125)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
 script = ExtResource("14_island")
 island = ExtResource("15_lantern")
 
 [node name="PinewoodIsle" type="Node3D" parent="Islands" unique_id=1803345967]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 190, 0, -210)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 640, 0, -330)
 script = ExtResource("14_island")
 island = ExtResource("16_pinewood")
 
 [node name="HollowStones" type="Node3D" parent="Islands" unique_id=296791850]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -270, 0, -330)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -620, 0, -360)
 script = ExtResource("14_island")
 island = ExtResource("17_stones")
+
+[node name="Graymoor" type="Node3D" parent="Islands"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 700, 0, 350)
+script = ExtResource("14_island")
+island = ExtResource("19_graymoor")
+
+[node name="Shards" parent="Islands" instance=ExtResource("20_shards")]
+
+[node name="Islets" parent="Islands" instance=ExtResource("21_islets")]
 
 [node name="Obstacles" type="Node3D" parent="."]
 script = ExtResource("18_obstacles")
 
 [node name="Boat" parent="." unique_id=1411842731 instance=ExtResource("3_boat")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 51, 0, 138)
 
 [node name="Camera3D" type="Camera3D" parent="." unique_id=1775550444 node_paths=PackedStringArray("target")]
 physics_interpolation_mode = 2

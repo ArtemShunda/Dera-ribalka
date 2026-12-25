@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="Island" format=3]
+
+[ext_resource type="Script" path="res://scripts/island.gd" id="1_island"]
+
+[resource]
+script = ExtResource("1_island")
+title = "Heron Shard"
+shape_seed = 41
+radius = 29.0
+peak = 13.0
+sea_stacks = 3
+dock_angle = 345.0
+landmark = 2
+landmark_spot = Vector2(170, 0.35)
+second_sight = 0
+second_spot = Vector2(-70, 0.5)
+archipelago = "The Shards"
+forest = 0.45
+dead_trees = 0.1
+grass_color = Color(0.38, 0.4, 0.24, 1)
+rock_color = Color(0.45, 0.4, 0.36, 1)
+sand_color = Color(0.68, 0.6, 0.46, 1)

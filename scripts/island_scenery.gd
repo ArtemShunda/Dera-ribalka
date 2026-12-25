@@ -8,6 +8,8 @@ const SEA_PROP_SCALE := 0.42
 const SEA_LANDMARK_SCALE := 0.62
 const JETTY_REACH_AT_SEA := 7.5
 const DECK_WIDTH := 2.4
+## Even the largest island gets no more plants than this many usual ones.
+const MOST_PLENTY := 4.5
 
 var _island: Island
 var _terrain: IslandTerrain
@@ -20,6 +22,10 @@ var _rng := RandomNumberGenerator.new()
 var _body: StaticBody3D
 ## Outlines of the structures, each with the transform that leads into it.
 var _taken: Array[Array] = []
+## How much larger the land is than on the first islands, for the number of plants.
+var _plenty := 1.0
+## Plants and rocks that several islands share, by what they are and their colour.
+static var _models := {}
 
 
 func _init(terrain: IslandTerrain, ashore: bool) -> void:
@@ -32,50 +38,52 @@ func _init(terrain: IslandTerrain, ashore: bool) -> void:
 		_prop_scale = 1.0
 		_dock = Island.DOCK
 	_rng.seed = _island.shape_seed * 13
+	_plenty = clampf(pow(_island.radius / 42.0, 2.0), 0.12, MOST_PLENTY)
 	_body = StaticBody3D.new()
 	if not ashore:
 		# Sea stacks should not hide the boat from the camera.
 		_body.collision_layer |= SeaIsland.CAMERA_LAYER
 	add_child(_body)
-	_add_sights()
-	_add_jetty()
+	for sight in _island.sights():
+		_add_sight(sight[0], sight[1], sight[2])
+	for dock in _island.dock_count():
+		_add_shed(dock)
+		_add_jetty(dock)
 	_add_village()
 	_add_stacks()
 	_add_nature()
 
 
 ## The jetty's inner end, on the beach, looking out to sea along +Z.
-static func jetty_transform(island: Island, ashore: bool) -> Transform3D:
+static func jetty_transform(island: Island, ashore: bool, dock := 0) -> Transform3D:
 	var across := Island.ACROSS if ashore else 1.0
-	var out := island.dock_direction()
-	var inland := Island.DECK_HEIGHT / Island.BEACH_HEIGHT * Island.BEACH_WIDTH
-	var foot := island.dock_shore() * (1.0 - inland) * across
+	var out := island.dock_direction(dock)
+	var inland := Island.DECK_HEIGHT / Island.BEACH_HEIGHT * island.beach_width()
+	var foot := island.dock_shore(dock) * (1.0 - inland) * across
 	var height := Island.DECK_HEIGHT * (Island.UP if ashore else 1.0)
 	var forward := Vector3(out.x, 0, out.y)
 	return Transform3D(Basis(Vector3.UP.cross(forward), Vector3.UP, forward), Vector3(foot.x, height, foot.y))
 
 
-static func jetty_length(island: Island, ashore: bool) -> float:
-	var foot := jetty_transform(island, ashore).origin
-	var shore := island.dock_shore() * (Island.ACROSS if ashore else 1.0)
+static func jetty_length(island: Island, ashore: bool, dock := 0) -> float:
+	var foot := jetty_transform(island, ashore, dock).origin
+	var shore := island.dock_shore(dock) * (Island.ACROSS if ashore else 1.0)
 	return Vector2(foot.x, foot.z).distance_to(shore) + JETTY_REACH_AT_SEA * (Island.DOCK if ashore else 1.0)
 
 
 ## Where the boat lies: beside the jetty's end with its bow towards the open sea.
-static func berth(island: Island, ashore: bool) -> Transform3D:
-	var jetty := jetty_transform(island, ashore)
-	var dock := Island.DOCK if ashore else 1.0
-	var spot := jetty * Vector3((DECK_WIDTH * 0.5 + 1.6) * dock, 0, jetty_length(island, ashore) - 2.2 * dock)
+static func berth(island: Island, ashore: bool, dock := 0) -> Transform3D:
+	var jetty := jetty_transform(island, ashore, dock)
+	var size := Island.DOCK if ashore else 1.0
+	var spot := jetty * Vector3((DECK_WIDTH * 0.5 + 1.6) * size, 0, jetty_length(island, ashore, dock) - 2.2 * size)
 	spot.y = 0.0
 	return Transform3D(jetty.basis.rotated(Vector3.UP, PI), spot)
 
 
-func _add_sights() -> void:
-	_add_sight(_island.landmark, _island.landmark_place(), _island.paths()[0])
-	_add_sight(_island.second_sight, _island.second_place(), _island.paths()[1])
-	# The boat shed stands beside the start of the trail.
-	var out := _island.dock_direction()
-	var start := _island.paths()[0][0]
+## The boat shed stands beside the start of the trail.
+func _add_shed(dock: int) -> void:
+	var out := _island.dock_direction(dock)
+	var start := _island.dock_path(dock)[0]
 	var spot := Vector2(start.x, start.z) - out.orthogonal() * 3.4 - out * 0.8
 	var place := Vector3(spot.x * _across, 0.0, spot.y * _across)
 	place.y = _terrain.surface_height(place.x, place.z)
@@ -102,9 +110,9 @@ func _add_sight(kind: Island.Sight, place: Vector3, path: PackedVector3Array) ->
 		add_child(beam)
 
 
-func _add_jetty() -> void:
-	var at := jetty_transform(_island, _ashore)
-	var length := jetty_length(_island, _ashore)
+func _add_jetty(dock: int) -> void:
+	var at := jetty_transform(_island, _ashore, dock)
+	var length := jetty_length(_island, _ashore, dock)
 	var width := DECK_WIDTH * _dock
 	var mesh := IslandProps.jetty(length, width, 4.0 * _dock)
 	_show(mesh, at)
@@ -117,7 +125,7 @@ func _add_jetty() -> void:
 	_add_lantern(at * Transform3D(Basis.IDENTITY, Vector3(-width * 0.4, 0, length - 0.5 * _dock)))
 	if _ashore:
 		# Lanterns mark the way inland.
-		var path := _island.paths()[0]
+		var path := _island.dock_path(dock)
 		for i: int in [1, 6, 11, 15]:
 			var ahead := (path[i + 1] - path[i]) * Vector3(1, 0, 1)
 			var spot := path[i] * _across + ahead.normalized().cross(Vector3.UP) * 3.2
@@ -167,7 +175,7 @@ func _add_village() -> void:
 				and not _is_taken(spot.x * _across, spot.y * _across):
 			_add_lantern(_on_ground(spot, facing - PI * 0.5))
 			lamps.append(spot)
-	for street in _island.paths().slice(2):
+	for street in _island.lanes():
 		var spot := Vector2(street[-1].x, street[-1].z)
 		_add_lantern(_on_ground(spot, toward_sea))
 	var beach := _island.dock_shore() - out * 3.0
@@ -246,29 +254,38 @@ func _add_nature() -> void:
 	var dead: Array[Mesh] = []
 	var rocks: Array[Mesh] = []
 	for i in 3:
-		pines.append(IslandProps.pine(_island.tree_color, i))
-		dead.append(IslandProps.dead_tree(i))
-		rocks.append(IslandProps.rock(_island.rock_color, i))
-	var trees := int((300 if _ashore else 200) * _island.forest)
+		pines.append(_model(IslandProps.pine, _island.tree_color, i))
+		dead.append(_model(func(_color: Color, variant: int) -> Mesh: return IslandProps.dead_tree(variant), Color.BLACK, i, "dead"))
+		rocks.append(_model(IslandProps.rock, _island.rock_color, i))
+	var trees := int((300 if _ashore else 200) * _island.forest * _plenty)
 	var trunk := 0.3 if _ashore else 0.0
 	_scatter(pines, int(trees * (1.0 - _island.dead_trees)), Vector2(0.75, 1.5), _is_wooded, trunk)
 	_scatter(dead, int(trees * _island.dead_trees), Vector2(0.8, 1.3), _is_open, trunk)
-	_scatter(rocks, 90 if _ashore else 60, Vector2(0.5, 2.6), _is_rocky, 0.75 if _ashore else 0.0, 1.45)
-	var bushes: Array[Mesh] = [IslandProps.bush(_island.tree_color, 0), IslandProps.bush(_island.grass_color, 1)]
-	_scatter(bushes, 120 if _ashore else 45, Vector2(0.6, 1.5), _is_open, 0.5 if _ashore else 0.0, 1.3)
+	# Rocks lie along the shore, which grows more slowly than the land.
+	_scatter(rocks, int((90 if _ashore else 60) * sqrt(_plenty)), Vector2(0.5, 2.6), _is_rocky, 0.75 if _ashore else 0.0, 1.45)
+	var bushes: Array[Mesh] = [_model(IslandProps.bush, _island.tree_color, 0), _model(IslandProps.bush, _island.grass_color, 1)]
+	_scatter(bushes, int((120 if _ashore else 45) * _plenty), Vector2(0.6, 1.5), _is_open, 0.5 if _ashore else 0.0, 1.3)
 	if _ashore:
 		# Small things that can't be seen from the boat.
 		var green := _island.grass_color
 		var grass: Array[Mesh] = [IslandProps.grass_tuft(green), IslandProps.grass_tuft(green * 1.15), IslandProps.grass_tuft(green * 0.85)]
-		_scatter(grass, 2000, Vector2(0.7, 1.6), _is_open, 0.0, 0.0, 4, Island.CLEARING + 0.05)
+		_scatter(grass, int(2000 * _plenty), Vector2(0.7, 1.6), _is_open, 0.0, 0.0, 4, Island.CLEARING + 0.05)
 		var flowers: Array[Mesh] = [IslandProps.flower(Color(0.85, 0.78, 0.62)), IslandProps.flower(Color(0.68, 0.45, 0.55))]
-		_scatter(flowers, 130, Vector2(0.8, 1.3), _is_open, 0.0, 0.0, 5, Island.CLEARING + 0.05)
+		_scatter(flowers, int(130 * _plenty), Vector2(0.8, 1.3), _is_open, 0.0, 0.0, 5, Island.CLEARING + 0.05)
 		var fallen: Array[Mesh] = [IslandProps.fallen_log(0), IslandProps.stump()]
-		_scatter(fallen, int(35 * _island.forest), Vector2(0.8, 1.3), _is_wooded, 0.4, 2.0)
+		_scatter(fallen, int(35 * _island.forest * _plenty), Vector2(0.8, 1.3), _is_wooded, 0.4, 2.0)
 		var washed_up: Array[Mesh] = [IslandProps.driftwood(0), IslandProps.driftwood(1), IslandProps.grass_tuft(_island.sand_color * 0.95)]
-		_scatter(washed_up, 45, Vector2(0.7, 1.5), _is_beach, 0.0, 1.4)
+		_scatter(washed_up, int(45 * sqrt(_plenty)), Vector2(0.7, 1.5), _is_beach, 0.0, 1.4)
 		var pebbles: Array[Mesh] = [IslandProps.pebbles(_island.rock_color, 0), IslandProps.pebbles(_island.rock_color * 1.2, 1)]
-		_scatter(pebbles, 220, Vector2(0.6, 1.7), _is_beach, 0.0, 1.25)
+		_scatter(pebbles, int(220 * sqrt(_plenty)), Vector2(0.6, 1.7), _is_beach, 0.0, 1.25)
+
+
+## Islands of the same colours share their models.
+static func _model(make: Callable, color: Color, variant: int, kind := "") -> Mesh:
+	var key := [kind if kind else String(make.get_method()), color, variant]
+	if not _models.has(key):
+		_models[key] = make.call(color, variant)
+	return _models[key]
 
 
 ## Spreads copies over all the ground a rule allows. A solid radius above 0 makes them block the

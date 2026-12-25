@@ -6,8 +6,8 @@
 script = ExtResource("1_island")
 title = "The Hollow Stones"
 shape_seed = 23
-radius = 34.0
-peak = 22.0
+radius = 48.0
+peak = 27.0
 ragged_coast = 0.26
 terraces = 1.0
 sea_stacks = 10

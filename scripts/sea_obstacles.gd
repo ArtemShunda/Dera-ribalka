@@ -7,22 +7,21 @@ extends Node3D
 ## Reefs trail off this many headlands of every island.
 @export var reefs_per_island := 3
 ## Banks with rocks out at sea. Wrecks lie on them, so there are never more wrecks than shoals.
-@export var shoals := 6
-@export var wrecks := 3
-@export var logs := 16
+@export var shoals := 15
+@export var wrecks := 6
+@export var logs := 34
 ## Rows of net floats off the village.
 @export var nets := 3
 ## Schools of fish, besides the one near every harbour.
-@export var fish_schools := 44
-## Shoals lie within this distance of the start.
-@export var spread := 480.0
-## Open water around the place where the game starts.
+@export var fish_schools := 110
+## Where the boat starts a new game (x and z), and the open water around that place.
+@export var start := Vector2(51.0, 138.0)
 @export var start_clearance := 38.0
 
-## Ashore, haze hides everything further away than this: as far as one can see from the boat, but
+## Ashore, haze hides everything further away from the shore than this: as far as one can see from the boat, but
 ## enlarged like the water. Small things are too small to see even before that.
-const SIGHT := 600.0
-const SMALL_SIGHT := 430.0
+const SIGHT := 500.0
+const SMALL_SIGHT := 330.0
 const DANGER := Color(0.8, 0.58, 0.16)
 const GREEN := Color(0.2, 0.42, 0.3)
 const ROCK := Color(0.4, 0.38, 0.39)
@@ -34,6 +33,8 @@ var _rng := RandomNumberGenerator.new()
 ## Everything that stops a boat: x, z and radius.
 var _solid := PackedVector3Array()
 var _chart: SeaChart
+var _seabed: Seabed
+var _is_prepared := false
 
 
 ## The island they are seen from, at walking size. Null at sea.
@@ -60,6 +61,15 @@ static func around(island: Island) -> SeaObstacles:
 
 func _ready() -> void:
 	add_to_group("obstacles")
+	if not _is_prepared:
+		prepare(get_tree().get_nodes_in_group("islands"))
+	_raise_seabed()
+
+
+## The slow part: plans the sea and builds what lies in it. The loading screen does this in a
+## thread, before anything joins the tree. "islands" is only needed at sea.
+func prepare(islands: Array[Node] = []) -> void:
+	_is_prepared = true
 	if _seen_from:
 		_size = Island.DOCK
 		_middle = _chart.center_of(_seen_from) if _chart else Vector2.INF
@@ -67,8 +77,11 @@ func _ready() -> void:
 			return
 		_add_neighbours()
 	else:
-		_chart = _plan(get_tree().get_nodes_in_group("islands"))
-		Voyage.chart = _chart
+		_chart = Voyage.chart
+		# The same sea as before need not be planned again.
+		if _chart == null or _chart.layout_seed != layout_seed or _chart.lands().size() != islands.size():
+			_chart = _plan(islands)
+			Voyage.chart = _chart
 
 	for i in _chart.rocks.size():
 		if _is_in_sight(_chart.rocks[i].spot, SIGHT):
@@ -91,7 +104,7 @@ func _ready() -> void:
 	for i in _chart.net_floats.size():
 		if _is_in_sight(_chart.net_floats[i]):
 			_add_net_float(_chart.net_floats[i], i / 5)
-	_raise_seabed()
+	_build_seabed()
 
 
 func _plan(islands: Array[Node]) -> SeaChart:
@@ -102,8 +115,8 @@ func _plan(islands: Array[Node]) -> SeaChart:
 		# They may not be in the tree, where only the local position is known.
 		land.center = _flat(node.position)
 		lands.append(land)
-	var chart := SeaChart.new(lands, Vector2.ZERO, start_clearance, layout_seed)
-	chart.plan_shoals(shoals, spread, wrecks)
+	var chart := SeaChart.new(lands, start, start_clearance, layout_seed)
+	chart.plan_shoals(shoals, wrecks)
 	chart.plan_reefs(reefs_per_island)
 	chart.plan_harbours()
 	chart.plan_logs(logs)
@@ -115,16 +128,24 @@ func _plan(islands: Array[Node]) -> SeaChart:
 ## Where something on the chart lies in this scene. Ashore, the island is ACROSS times wider, but
 ## the water around it grows only as much as the jetty and the boat do.
 func _place(spot: Vector2) -> Vector3:
-	if _seen_from:
-		# The reefs of another island keep their place beside it.
-		for land in _chart.lands():
-			var beside := spot - land.center
-			if land.island != _seen_from and beside.length() > 0.1 and beside.length() < land.island.radius * 1.4 + 60.0 \
-					and beside.length() < spot.distance_to(_middle):
-				return _place(land.center) + Vector3(beside.x, 0, beside.y) * _size
-		var from := spot - _middle
-		var shore := _seen_from.shore_radius(from.angle())
-		spot = from.normalized() * (shore * Island.ACROSS + (from.length() - shore) * _size)
+	if _seen_from == null:
+		return Vector3(spot.x, 0, spot.y)
+	# The reefs of another island keep their place beside it.
+	var nearest: SeaChart.Land = null
+	for land in _chart.lands():
+		if nearest == null or spot.distance_squared_to(land.center) < spot.distance_squared_to(nearest.center):
+			nearest = land
+	var beside := spot - nearest.center
+	if nearest.island != _seen_from and beside.length() < nearest.island.radius * 1.4 + 60.0:
+		return _spread(nearest.center) + Vector3(beside.x, 0, beside.y) * _size
+	return _spread(spot)
+
+
+## Moves a point outwards, to make room for the enlarged island.
+func _spread(spot: Vector2) -> Vector3:
+	var from := spot - _middle
+	var shore := _seen_from.shore_radius(from.angle())
+	spot = from.normalized() * (shore * Island.ACROSS + (from.length() - shore) * _size)
 	return Vector3(spot.x, 0, spot.y)
 
 
@@ -146,7 +167,10 @@ func on_chart(point: Vector3) -> Vector2:
 
 
 func _is_in_sight(spot: Vector2, sight := SMALL_SIGHT) -> bool:
-	return _seen_from == null or _place(spot).length() < sight
+	if _seen_from == null:
+		return true
+	var place := _flat(_place(spot))
+	return place.length() - _seen_from.shore_radius(place.angle()) * Island.ACROSS < sight
 
 
 ## The neighbouring islands, as far away and as large as the boat makes them seem.
@@ -159,6 +183,7 @@ func _add_neighbours() -> void:
 		neighbour.is_backdrop = true
 		neighbour.position = _place(land.center)
 		neighbour.scale = Vector3.ONE * _size
+		neighbour.prepare()
 		add_child(neighbour)
 
 
@@ -167,7 +192,7 @@ func _raise_seabed() -> void:
 	var sea := get_tree().get_first_node_in_group("sea") as Sea
 	if sea == null:
 		return
-	_build_seabed(sea)
+	sea.seabed = _seabed
 	_add_fish(sea)
 	if _seen_from:
 		sea.level_seabed()
@@ -179,12 +204,12 @@ func _raise_seabed() -> void:
 
 
 ## The ground that shows through the water around islands, reefs and shoals.
-func _build_seabed(sea: Sea) -> void:
+func _build_seabed() -> void:
 	var seabed := Seabed.new(_size)
 	for land in _chart.lands():
 		if land.island == _seen_from:
 			seabed.add_shore(Vector2.ZERO, land.island, Island.ACROSS)
-		elif _is_in_sight(land.center, SIGHT):
+		elif _is_in_sight(land.center):
 			seabed.add_shore(_flat(_place(land.center)), land.island, _size)
 	for group in _chart.rocks:
 		if _is_in_sight(group.spot):
@@ -197,7 +222,7 @@ func _build_seabed(sea: Sea) -> void:
 			seabed.add_mound(_flat(_place(Vector2(bank.x, bank.y))), bank.z * 0.75, Seabed.SHOAL_DEPTH)
 	seabed.build()
 	add_child(seabed)
-	sea.seabed = seabed
+	_seabed = seabed
 
 
 func _add_fish(sea: Sea) -> void:

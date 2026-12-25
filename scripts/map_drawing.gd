@@ -4,10 +4,11 @@ extends Node2D
 ## there would be nothing to see otherwise, and the sea around them is squeezed to make room.
 
 const FONT := preload("res://assets/fonts/game_font.tres")
-## How many times too large the islands are.
-const ENLARGED := 1.6
+## How many times too large the islands are, and an island or archipelago that is large already.
+const ENLARGED := 1.7
+const LARGE_ENLARGED := 1.2
 ## The sea is squeezed up to this far from the middle of an island, in metres.
-const SQUEEZED := 150.0
+const SQUEEZED := 170.0
 ## Metres of sea around the outermost things.
 const MARGIN := 42.0
 const SEA := Color(0.16, 0.42, 0.45)
@@ -20,6 +21,7 @@ var _size: Vector2
 var _scale := 1.0
 var _middle := Vector2.ZERO
 var _pen: MapPen
+var _spots: Array[_Spot] = []
 ## Where something is already drawn: x, y and radius. Decorations keep away from these.
 var _taken := PackedVector3Array()
 
@@ -27,6 +29,7 @@ var _taken := PackedVector3Array()
 func _init(chart: SeaChart, size: Vector2) -> void:
 	_chart = chart
 	_size = size
+	_find_spots()
 	var bounds := Rect2()
 	for spot in _landmarks():
 		bounds = Rect2(spot, Vector2.ZERO) if bounds == Rect2() else bounds.expand(spot)
@@ -43,49 +46,79 @@ func on_paper(spot: Vector2) -> Vector2:
 ## The opposite: which point of the chart is drawn there.
 func off_paper(point: Vector2) -> Vector2:
 	var spot := (point - _size * 0.5) / _scale + _middle
-	for land in _chart.lands():
-		var room := _room_around(land)
-		var shore := _shore_of(land, room)
-		var off := spot - land.center
+	for place in _spots:
+		var off := spot - place.center
 		var far := off.length()
-		if far < shore * ENLARGED:
-			return land.center + off / ENLARGED
-		if far < room:
-			return land.center + off / far * remap(far, shore * ENLARGED, room, shore, room)
+		if far < place.shore * place.enlarged:
+			return place.center + off / place.enlarged
+		if far < place.room:
+			return place.center + off / far * remap(far, place.shore * place.enlarged, place.room, place.shore, place.room)
 	return spot
 
 
-## How far around an island the sea is squeezed. It never reaches that of another island.
-func _room_around(land: SeaChart.Land) -> float:
-	var room := SQUEEZED
-	for other in _chart.lands():
-		if other != land:
-			room = minf(room, other.center.distance_to(land.center) * 0.5)
-	return room
+## An island, or a whole archipelago, that is drawn too large.
+class _Spot:
+	var center: Vector2
+	var lands: Array[SeaChart.Land] = []
+	## Everything closer to the middle than this is enlarged.
+	var shore: float
+	var enlarged: float
+	## How far around it the sea is squeezed. It never reaches that of another one.
+	var room: float
 
 
-## Everything closer to the middle of the island than this is enlarged with it.
-func _shore_of(land: SeaChart.Land, room: float) -> float:
-	return minf(land.island.radius * 1.3, room * 0.55)
+func _find_spots() -> void:
+	var known := {}
+	for land in _chart.lands():
+		var group := land.island.archipelago
+		if group and known.has(group):
+			known[group].lands.append(land)
+			continue
+		var place := _Spot.new()
+		place.lands.append(land)
+		_spots.append(place)
+		if group:
+			known[group] = place
+	for place in _spots:
+		for land in place.lands:
+			place.center += land.center / place.lands.size()
+		for land in place.lands:
+			place.shore = maxf(place.shore, place.center.distance_to(land.center) + land.island.radius * 1.35)
+	for place in _spots:
+		place.room = maxf(SQUEEZED, place.shore * 1.6)
+		for other in _spots:
+			if other != place:
+				# Larger ones get more of the water between two.
+				place.room = minf(place.room, other.center.distance_to(place.center) * place.shore / (place.shore + other.shore))
+		var wanted := lerpf(ENLARGED, LARGE_ENLARGED, smoothstep(75.0, 150.0, place.shore))
+		if not place.lands[0].island.can_land and place.lands.size() == 1:
+			# Islets should look small beside real islands.
+			wanted = LARGE_ENLARGED
+		place.enlarged = clampf(place.room / place.shore * 0.8, 1.0, wanted)
+
+
+func _spot_of(land: SeaChart.Land) -> _Spot:
+	for place in _spots:
+		if land in place.lands:
+			return place
+	return null
 
 
 ## Near an island everything moves outwards, and less and less so further away.
 func _stretch(spot: Vector2) -> Vector2:
-	for land in _chart.lands():
-		var room := _room_around(land)
-		var shore := _shore_of(land, room)
-		var off := spot - land.center
+	for place in _spots:
+		var off := spot - place.center
 		var far := off.length()
-		if far < shore:
-			return land.center + off * ENLARGED
-		if far < room:
-			return land.center + off / far * remap(far, shore, room, shore * ENLARGED, room)
+		if far < place.shore:
+			return place.center + off * place.enlarged
+		if far < place.room:
+			return place.center + off / far * remap(far, place.shore, place.room, place.shore * place.enlarged, place.room)
 	return spot
 
 
 ## Everything that must be on the map.
 func _landmarks() -> PackedVector2Array:
-	var spots := PackedVector2Array([Vector2.ZERO])
+	var spots := PackedVector2Array()
 	for land in _chart.lands():
 		for i in 36:
 			var angle := TAU * i / 36.0
@@ -119,8 +152,8 @@ func _draw() -> void:
 	for land in _chart.lands():
 		_draw_island(land)
 	# Names come last, so that nothing is drawn over them.
-	for land in _chart.lands():
-		_name(land)
+	for place in _spots:
+		_name(place)
 	_draw_ornaments()
 	_draw_waves()
 	_draw_frame()
@@ -131,19 +164,24 @@ func _draw() -> void:
 func _draw_water() -> void:
 	for ring: Array in [[34.0, 0.1], [21.0, 0.12], [10.0, 0.16]]:
 		for land in _chart.lands():
-			for part in Geometry2D.offset_polygon(_coast(land), ring[0], Geometry2D.JOIN_ROUND):
+			for part in Geometry2D.offset_polygon(_coast(land), ring[0] * _bulk(land), Geometry2D.JOIN_ROUND):
 				if not Geometry2D.is_polygon_clockwise(part):
 					_pen.wash(part, Color(SEA, ring[1]), 3.0)
 	for land in _chart.lands():
-		for i in 3:
-			for part in Geometry2D.offset_polygon(_coast(land), 4.5 + i * 5.0, Geometry2D.JOIN_ROUND):
+		for i in 3 if _bulk(land) > 0.7 else 2:
+			for part in Geometry2D.offset_polygon(_coast(land), 4.0 + i * 5.0 * _bulk(land), Geometry2D.JOIN_ROUND):
 				if not Geometry2D.is_polygon_clockwise(part):
 					_pen.line(part, 0.8, Color(MapPen.INK, 0.55 - i * 0.15), 1.0, true)
 
 
+## How much water is painted around an island: 1 is usual, and small ones get less.
+func _bulk(land: SeaChart.Land) -> float:
+	return clampf(land.island.radius * _spot_of(land).enlarged * _scale / 40.0, 0.4, 1.0)
+
+
 ## The ways between the harbours. Only straight pieces between two harbours are worth a line.
 func _draw_routes() -> void:
-	var harbours := _chart.lands().size()
+	var harbours := _chart.harbours().size()
 	for i in _chart.routes.size():
 		# After the ways out of the harbours come two that only the start of the game uses.
 		if i >= harbours and i < harbours + 2:
@@ -151,8 +189,8 @@ func _draw_routes() -> void:
 		var way := PackedVector2Array()
 		var route := _chart.routes[i]
 		for leg in route.size() - 1:
-			for step in 12:
-				way.append(on_paper(route[leg].lerp(route[leg + 1], step / 12.0)))
+			for step in 24:
+				way.append(on_paper(route[leg].lerp(route[leg + 1], step / 24.0)))
 		way.append(on_paper(route[-1]))
 		_pen.dashes(way, 6.0, 6.0, 1.2, Color(RED, 0.6))
 		for spot in way:
@@ -217,21 +255,22 @@ func _coast(land: SeaChart.Land) -> PackedVector2Array:
 func _draw_island(land: SeaChart.Land) -> void:
 	var island := land.island
 	var coast := _coast(land)
-	var grow := ENLARGED * _scale
+	var grow := _spot_of(land).enlarged * _scale
 	var middle := on_paper(land.center)
 	_taken.append(Vector3(middle.x, middle.y, island.radius * 1.2 * grow + 8.0))
 	_pen.area(coast, MapPen.PAPER)
 	_pen.wash(coast, Color(island.sand_color, 0.5), 1.5)
-	for part in Geometry2D.offset_polygon(coast, -Island.BEACH_WIDTH * island.radius * grow):
+	for part in Geometry2D.offset_polygon(coast, -maxf(island.beach_width() * island.radius * grow, 2.0)):
 		if not Geometry2D.is_polygon_clockwise(part):
 			_pen.wash(part, Color(island.grass_color.lightened(0.12), 0.45), 2.0)
 	_pen.line(coast, 2.1, MapPen.INK, 0.8, true)
 	for stack in island.stack_places():
 		_draw_crag(on_paper(land.center + Vector2(stack.x, stack.y)), 3.0 + stack.z)
 
-	var out := island.dock_direction()
-	var shore := island.dock_shore()
-	_pen.line([on_paper(land.center + shore - out * 2.0), on_paper(land.center + shore + out * 9.0)], 3.2)
+	for dock in island.dock_count():
+		var shore := on_paper(land.center + island.dock_shore(dock))
+		var out := island.dock_direction(dock)
+		_pen.line([shore - out * 2.0, shore + out * 9.0], 3.0)
 	for path in island.paths():
 		var way := PackedVector2Array()
 		for spot in path:
@@ -247,18 +286,20 @@ func _draw_island(land: SeaChart.Land) -> void:
 		things.append([spot, room, draw])
 		return true
 	var place := func(spot: Vector3) -> Vector2: return on_paper(land.center + Vector2(spot.x, spot.z))
-	things.append([place.call(island.landmark_place()), 10.0, _draw_sight.bind(island.landmark)])
-	things.append([place.call(island.second_place()), 8.0, _draw_sight.bind(island.second_sight)])
+	for sight in island.sights():
+		if sight[0] != Island.Sight.NONE:
+			add.call(place.call(sight[1]), 9.0, _draw_sight.bind(sight[0]))
 	if island.village:
 		var houses := 0
 		for house in island.house_places():
 			if add.call(on_paper(land.center + Vector2(house.x, house.y)), 4.6, _draw_house.bind(houses == 0)):
 				houses += 1
-	for hill in _hills(island):
+	for hill in _hills(island, 13.0 / grow):
 		var spot := on_paper(land.center + Vector2(hill.x, hill.y))
-		add.call(spot + Vector2(0, hill.z * 0.5), 9.0, _draw_hill.bind(hill.z * 1.5, island.rock_color))
+		var tall := clampf(hill.z * grow * 1.1, 6.0, 34.0)
+		add.call(spot + Vector2(0, tall * 0.35), minf(tall * 0.4, 9.0), _draw_hill.bind(tall, island.rock_color))
 	# Not every tree: just enough of them to tell a wood from a bare hill.
-	for i in 500:
+	for i in int(clampf(island.radius * grow * island.radius * grow * 0.12, 40.0, 1100.0)):
 		var spot := Vector2.from_angle(_pen.chance() * TAU) * sqrt(_pen.chance()) * island.radius * 1.2
 		var inland := 1.0 - spot.length() / island.shore_radius(spot.angle())
 		if inland > 0.2 and _pen.chance() < 0.08 + island.forest * 0.5 and island.trail_distance(spot) > 2.5:
@@ -268,20 +309,21 @@ func _draw_island(land: SeaChart.Land) -> void:
 		thing[2].call(thing[0])
 
 
-## The highest places, not too close to each other: x, z and height.
-func _hills(island: Island) -> PackedVector3Array:
+## The highest places, at least "apart" metres from each other: x, z and height.
+func _hills(island: Island, apart: float) -> PackedVector3Array:
 	var spots: Array[Vector3] = []
 	var reach := int(island.radius)
-	for x in range(-reach, reach + 1, 4):
-		for z in range(-reach, reach + 1, 4):
+	var step := maxi(reach / 10, 2)
+	for x in range(-reach, reach + 1, step):
+		for z in range(-reach, reach + 1, step):
 			var height := island.sample(Vector2(x, z)).x
-			if height > island.peak * 0.3 and height > 5.0:
+			if height > island.peak * 0.3 and height > 3.5:
 				spots.append(Vector3(x, z, height))
 	spots.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.z > b.z)
 	var hills := PackedVector3Array()
 	for spot in spots:
-		if hills.size() < 6 and Array(hills).all(func(other: Vector3) -> bool:
-				return Vector2(other.x - spot.x, other.y - spot.y).length() > 14.0):
+		if hills.size() < clampi(int(island.radius / 7.0), 1, 14) and Array(hills).all(func(other: Vector3) -> bool:
+				return Vector2(other.x - spot.x, other.y - spot.y).length() > apart):
 			hills.append(spot)
 	return hills
 
@@ -364,51 +406,64 @@ func _draw_sight(foot: Vector2, sight: Island.Sight) -> void:
 
 
 ## Under the island, or above it if there are rocks in the way.
-func _name(land: SeaChart.Land) -> void:
+## Islets where nobody can land have no name.
+func _name(place: _Spot) -> void:
+	var first := place.lands[0].island
+	if not place.lands.any(func(land: SeaChart.Land) -> bool: return land.island.can_land):
+		return
+	var title := first.archipelago if first.archipelago else first.title
 	var size := 25
-	var half := _pen.width_of(land.island.title, FONT, size) * 0.5
+	var half := _pen.width_of(title, FONT, size) * 0.5
+	var center := on_paper(place.center).x
 	var top := INF
 	var bottom := -INF
-	for point in _coast(land):
-		top = minf(top, point.y)
-		bottom = maxf(bottom, point.y)
+	for land in place.lands:
+		for point in _coast(land):
+			top = minf(top, point.y)
+			bottom = maxf(bottom, point.y)
+	var own := place.lands.map(func(land: SeaChart.Land) -> Vector2: return on_paper(land.center))
 	var best := Vector2.ZERO
 	var least := INF
-	for spot: Vector2 in [Vector2(0, bottom + 21), Vector2(0, bottom + 32), Vector2(0, top - 24), Vector2(0, top - 36)]:
-		for shift: float in [0.0, -28.0, 28.0, -56.0, 56.0]:
-			var middle := Vector2(on_paper(land.center).x + shift, spot.y)
+	for spot: Vector2 in [Vector2(0, bottom + 19), Vector2(0, bottom + 28), Vector2(0, bottom + 38), Vector2(0, top - 18), Vector2(0, top - 28), Vector2(0, top - 40)]:
+		for shift: float in [0.0, -24.0, 24.0, -48.0, 48.0, -72.0, 72.0, -96.0, 96.0]:
+			var middle := Vector2(center + shift, spot.y)
 			var crowded := absf(shift) * 0.02
 			if middle.y < 30.0 or middle.y > _size.y - 26.0:
 				crowded += 100.0
 			for taken in _taken:
 				# The island itself does not count: its circle reaches beyond the real coast.
-				if taken.z < 60.0:
+				if taken.z < 60.0 and not own.has(Vector2(taken.x, taken.y)):
 					var near := Vector2(clampf(taken.x, middle.x - half, middle.x + half), clampf(taken.y, middle.y - 9.0, middle.y + 9.0))
-					crowded += 1.0 if near.distance_to(Vector2(taken.x, taken.y)) < minf(taken.z, 14.0) else 0.0
+					# An islet is worse to write over than a buoy.
+					var weight := 8.0 if taken.z > 17.0 else 1.0
+					crowded += weight if near.distance_to(Vector2(taken.x, taken.y)) < minf(taken.z * 0.75, 26.0) else 0.0
 			if crowded < least:
 				least = crowded
 				best = middle
-	_pen.write(land.island.title, best, FONT, size, MapPen.INK, _pen.between(-0.03, 0.03))
+	_pen.write(title, best, FONT, size, MapPen.INK, _pen.between(-0.03, 0.03))
 	for i in 7:
 		_taken.append(Vector3(best.x + lerpf(-half, half, i / 6.0), best.y, 16.0))
 
 
-## A compass rose and the title, in the two emptiest places near the edge.
+## A compass rose in the emptiest place near the edge.
 func _draw_ornaments() -> void:
-	_draw_compass(_emptiest(Vector2(66.0, 84.0)), 46.0)
-	var spot := _emptiest(Vector2(138.0, 48.0))
+	draw_compass(_pen, _emptiest(Vector2(66.0, 84.0)), 46.0)
+
+
+## A word on a ribbon. Other pages of the journal use it too.
+static func draw_ribbon(pen: MapPen, spot: Vector2, title: String) -> void:
 	var half := 92.0
 	# A ribbon with folded ends.
 	for side: float in [-1.0, 1.0]:
 		var end := PackedVector2Array([spot + Vector2(side * (half - 14), -8), spot + Vector2(side * (half + 22), -8),
 				spot + Vector2(side * (half + 11), 9), spot + Vector2(side * (half + 22), 26), spot + Vector2(side * (half - 14), 26)])
-		_pen.area(end, MapPen.PAPER.darkened(0.16))
-		_pen.line(end, 1.5, MapPen.INK, 0.5, true)
+		pen.area(end, MapPen.PAPER.darkened(0.16))
+		pen.line(end, 1.5, MapPen.INK, 0.5, true)
 	var ribbon := PackedVector2Array([spot + Vector2(-half, -20), spot + Vector2(half, -20), spot + Vector2(half, 18), spot + Vector2(-half, 18)])
-	_pen.area(ribbon, MapPen.PAPER.lightened(0.2))
-	_pen.line(ribbon, 1.8, MapPen.INK, 0.7, true)
-	_pen.finish()
-	_pen.write("Dera Ribalka", spot + Vector2(0, -1), FONT, 27)
+	pen.area(ribbon, MapPen.PAPER.lightened(0.2))
+	pen.line(ribbon, 1.8, MapPen.INK, 0.7, true)
+	pen.finish()
+	pen.write(title, spot + Vector2(0, -1), FONT, 27)
 
 
 ## The middle of the emptiest place for something that takes "room" to each side.
@@ -433,21 +488,21 @@ func _emptiest(room: Vector2) -> Vector2:
 	return best
 
 
-func _draw_compass(middle: Vector2, radius: float) -> void:
+static func draw_compass(pen: MapPen, middle: Vector2, radius: float) -> void:
 	for ring: float in [0.66, 0.72]:
 		var circle := PackedVector2Array()
 		for i in 40:
 			circle.append(middle + Vector2.from_angle(TAU * i / 40.0) * radius * ring)
-		_pen.line(circle, 1.1, MapPen.INK, 0.5, true)
+		pen.line(circle, 1.1, MapPen.INK, 0.5, true)
 	for i: int in [1, 3, 5, 7, 0, 2, 4, 6]:
 		var way := Vector2.UP.rotated(TAU * i / 8.0)
 		var tip := middle + way * radius * (1.0 if i % 2 == 0 else 0.6)
 		var waist := radius * 0.17
 		for side: float in [-1.0, 1.0]:
 			var half := PackedVector2Array([middle, middle + way.rotated(side * PI / 4.0) * waist, tip])
-			_pen.area(half, MapPen.PAPER.lightened(0.2) if side < 0.0 else RED if i == 0 else MapPen.INK)
-			_pen.line(half, 1.1, MapPen.INK, 0.3, true)
-	_pen.write("N", middle + Vector2(0, -radius - 11.0), FONT, 21)
+			pen.area(half, MapPen.PAPER.lightened(0.2) if side < 0.0 else RED if i == 0 else MapPen.INK)
+			pen.line(half, 1.1, MapPen.INK, 0.3, true)
+	pen.write("N", middle + Vector2(0, -radius - 11.0), FONT, 21)
 
 
 ## Little waves wherever the sea is empty.

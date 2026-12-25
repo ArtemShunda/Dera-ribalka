@@ -22,6 +22,11 @@ class Land:
 	var island: Island
 	var center: Vector2
 
+## One of the jetties of an island.
+class Harbour:
+	var land: Land
+	var dock: int
+
 ## A ship on the rocks, with its stern towards "stern".
 class Wreck:
 	var spot: Vector2
@@ -54,6 +59,7 @@ var net_floats := PackedVector2Array()
 var schools: Array[School] = []
 
 var _islands: Array[Land] = []
+var _harbours: Array[Harbour] = []
 var _start: Vector2
 var _clearance: float
 var _rng := RandomNumberGenerator.new()
@@ -65,13 +71,20 @@ func _init(islands: Array[Land], start: Vector2, start_clearance: float, from_se
 	_clearance = start_clearance
 	layout_seed = from_seed
 	_rng.seed = from_seed
+	for land in islands:
+		for dock in land.island.dock_count():
+			var harbour := Harbour.new()
+			harbour.land = land
+			harbour.dock = dock
+			_harbours.append(harbour)
 	_plan_routes()
 
 
 ## Rocks in a line off each headland, smaller and lonelier the further out they are.
 func plan_reefs(headlands: int) -> void:
 	for island in _islands:
-		for angle in _headlands(island.island, headlands):
+		# None off islets, which are obstacles enough, and more off the largest island.
+		for angle in _headlands(island.island, roundi(headlands * clampf(island.island.radius / 45.0 - 0.3, 0.0, 2.0))):
 			var length := _rng.randi_range(2, 4)
 			var bend := _rng.randf_range(-0.12, 0.12)
 			var end := Vector2.INF
@@ -87,16 +100,17 @@ func plan_reefs(headlands: int) -> void:
 
 
 ## Banks out at sea, close enough to a route to matter. The first one can be seen from the start.
-func plan_shoals(count: int, spread: float, wreck_count: int) -> void:
+func plan_shoals(count: int, wreck_count: int) -> void:
 	var middles := PackedVector2Array()
 	for i in count:
 		for attempt in 400:
-			var reach := 130.0 if i == 0 else spread
-			var spot := _start + Vector2.from_angle(_rng.randf() * TAU) * sqrt(_rng.randf()) * reach
+			var spot := _start + Vector2.from_angle(_rng.randf() * TAU) * sqrt(_rng.randf()) * 130.0
+			if i > 0:
+				spot = _somewhere_on_a_route() + Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(48.0, 130.0)
 			var off := _distance_to_route(spot)
 			if off < 48.0 or off > 130.0 or spot.distance_to(_start) < _clearance + 34.0 or _distance_to_shore(spot) < 75.0:
 				continue
-			if Array(middles).any(func(other: Vector2) -> bool: return other.distance_to(spot) < 170.0):
+			if Array(middles).any(func(other: Vector2) -> bool: return other.distance_to(spot) < 190.0):
 				continue
 			middles.append(spot)
 			break
@@ -123,12 +137,14 @@ func plan_shoals(count: int, spread: float, wreck_count: int) -> void:
 
 ## A pair of buoys on both sides of the way into every harbour.
 func plan_harbours() -> void:
-	for island in _islands:
-		var berth := _berth(island)
-		var out := _way_out(island)
+	for harbour in _harbours:
+		var berth := _berth(harbour)
+		var out := _way_out(harbour)
 		var gate := berth + out * 38.0
 		# "out" points to sea, so this is the right hand of somebody coming in.
 		var right := Vector2(out.y, -out.x)
+		if _distance_to_shore(gate + right * 9.0) < 5.0 or _distance_to_shore(gate - right * 9.0) < 5.0:
+			continue
 		green_buoys.append(gate + right * 9.0)
 		red_buoys.append(gate - right * 9.0)
 
@@ -137,9 +153,9 @@ func plan_harbours() -> void:
 func plan_logs(count: int) -> void:
 	var trees := 0.0
 	for island in _islands:
-		trees += island.island.forest
+		trees += island.island.forest * island.island.radius
 	for island in _islands:
-		for i in roundi(count * island.island.forest / maxf(trees, 0.01)):
+		for i in roundi(count * island.island.forest * island.island.radius / maxf(trees, 0.01)):
 			for attempt in 30:
 				var angle := _rng.randf() * TAU
 				# Squared, so that most of them stay close to the shore.
@@ -152,14 +168,15 @@ func plan_logs(count: int) -> void:
 
 ## Floats hang in rows over the nets of the village's fishermen, off their harbour.
 func plan_nets(count: int) -> void:
-	for island in _islands:
-		if not island.island.village:
+	for harbour in _harbours:
+		var island := harbour.land
+		if not island.island.village or harbour.dock > 0:
 			continue
 		for i in count:
 			for attempt in 60:
-				var out := _way_out(island).rotated(_rng.randf_range(0.45, 1.3) * (1.0 if i % 2 else -1.0))
+				var out := _way_out(harbour).rotated(_rng.randf_range(0.45, 1.3) * (1.0 if i % 2 else -1.0))
 				var row := PackedVector2Array()
-				var spot := island.center + out * (island.island.radius * 1.3 + _rng.randf_range(15.0, 55.0))
+				var spot := island.center + out * (island.island.shore_radius(out.angle()) + _rng.randf_range(20.0, 60.0))
 				var step := Vector2.from_angle(_rng.randf() * TAU) * 5.5
 				for j in 5:
 					row.append(spot)
@@ -174,8 +191,8 @@ func plan_nets(count: int) -> void:
 ## Fish gather along shores and around reefs, and cross the routes, where boats meet them. One
 ## school lives near every harbour, to be seen from the jetty.
 func plan_fish(count: int) -> void:
-	for i in _islands.size() + count:
-		var is_home := i < _islands.size()
+	for i in _harbours.size() + count:
+		var is_home := i < _harbours.size()
 		var school := School.new()
 		school.luck = _rng.randi()
 		# Mostly large schools; now and then a few larger fish.
@@ -189,8 +206,8 @@ func plan_fish(count: int) -> void:
 			school.radius = _rng.randf_range(9.0, 14.0) if is_home else _rng.randf_range(11.0, 22.0)
 			school.bends = Vector2(_rng.randf(), _rng.randf()) * TAU
 			if is_home or (i % 4 == 0 and not _islands.is_empty()):
-				var land := _islands[i % _islands.size()]
-				var angle := _way_out(land).angle() + _rng.randf_range(0.15, 0.4) * (1.0 if _rng.randf() < 0.5 else -1.0) \
+				var land := _harbours[i].land if is_home else _islands[_rng.randi() % _islands.size()]
+				var angle := _way_out(_harbours[i]).angle() + _rng.randf_range(0.15, 0.4) * (1.0 if _rng.randf() < 0.5 else -1.0) \
 						if is_home else _rng.randf() * TAU
 				school.spot = land.center + Vector2.from_angle(angle) \
 						* (land.island.shore_radius(angle) + school.radius * 1.15 + _rng.randf_range(14.0, 18.0 if is_home else 30.0))
@@ -198,10 +215,7 @@ func plan_fish(count: int) -> void:
 				var reef := rocks[_rng.randi() % rocks.size()]
 				school.spot = reef.spot + Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(0.0, reef.room + 30.0)
 			elif not routes.is_empty():
-				var route := routes[_rng.randi() % routes.size()]
-				var leg := _rng.randi() % (route.size() - 1)
-				school.spot = route[leg].lerp(route[leg + 1], _rng.randf()) \
-						+ Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(0.0, 40.0)
+				school.spot = _somewhere_on_a_route() + Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(0.0, 40.0)
 			if _has_room(school):
 				schools.append(school)
 				break
@@ -221,20 +235,33 @@ func _has_room(school: School) -> bool:
 func _plan_routes() -> void:
 	var ends := PackedVector2Array()
 	var nearest := 0
-	for island in _islands:
-		var berth := _berth(island)
-		var end := berth + _way_out(island) * WAY_OUT
+	for harbour in _harbours:
+		var berth := _berth(harbour)
+		var end := berth + _way_out(harbour) * WAY_OUT
+		# Shorter where another island is in the way, as in an archipelago.
+		while _distance_to_shore(end) < FAIRWAY and end.distance_to(berth) > 12.0:
+			end = end.move_toward(berth, 6.0)
 		routes.append(PackedVector2Array([berth, end]))
 		ends.append(end)
-		if berth.distance_to(_start) < _berth(_islands[nearest]).distance_to(_start):
+		if berth.distance_to(_start) < _berth(_harbours[nearest]).distance_to(_start):
 			nearest = ends.size() - 1
 	if ends.is_empty():
 		return
 	routes.append(_route(_start, ends[nearest]))
-	routes.append(PackedVector2Array([_start, _berth(_islands[nearest])]))
+	routes.append(PackedVector2Array([_start, _berth(_harbours[nearest])]))
+	# From each harbour to the one nearest to the start, and to the two next ones on other islands.
+	var known := {}
 	for i in ends.size():
-		for j in range(i + 1, ends.size()):
-			routes.append(_route(ends[i], ends[j]))
+		var others := range(ends.size()).filter(func(j: int) -> bool: return _harbours[j].land != _harbours[i].land)
+		others.sort_custom(func(a: int, b: int) -> bool: return ends[a].distance_to(ends[i]) < ends[b].distance_to(ends[i]))
+		others.resize(mini(others.size(), 2))
+		if _harbours[i].dock == 0 and _harbours[i].land != _harbours[nearest].land and nearest not in others:
+			others.append(nearest)
+		for j: int in others:
+			var pair := Vector2i(mini(i, j), maxi(i, j))
+			if not known.has(pair):
+				known[pair] = true
+				routes.append(_route(ends[pair.x], ends[pair.y]))
 
 
 ## The straight line, with a detour around every island in the way.
@@ -242,8 +269,8 @@ func _route(from: Vector2, to: Vector2, depth := 0) -> PackedVector2Array:
 	for island in _islands:
 		var middle := island.center
 		var closest := Geometry2D.get_closest_point_to_segment(middle, from, to)
-		var room := island.island.radius * 1.7
-		if depth < 4 and closest.distance_to(middle) < room and closest != from and closest != to:
+		var room := island.island.radius * 1.35 + 14.0
+		if depth < 7 and closest.distance_to(middle) < room and closest != from and closest != to:
 			var aside := (closest - middle).normalized()
 			if aside == Vector2.ZERO:
 				aside = (to - from).orthogonal().normalized()
@@ -260,8 +287,7 @@ func _headlands(island: Island, count: int) -> PackedFloat32Array:
 	for i in 72:
 		var angle := TAU * i / 72.0
 		var here := island.shore_radius(angle)
-		if absf(angle_difference(angle, island.dock_direction().angle())) > 0.8 \
-				and here >= island.shore_radius(angle - TAU / 72.0) and here > island.shore_radius(angle + TAU / 72.0):
+		if island.wildness(angle) > 0.7 and here >= island.shore_radius(angle - TAU / 72.0) and here > island.shore_radius(angle + TAU / 72.0):
 			angles.append(angle)
 	angles.sort_custom(func(a: float, b: float) -> bool: return island.shore_radius(a) > island.shore_radius(b))
 	var found := PackedFloat32Array()
@@ -335,14 +361,24 @@ func _nearest_on_route(spot: Vector2) -> Vector2:
 	return nearest
 
 
-func _way_out(land: Land) -> Vector2:
-	return (_berth(land) - land.center).normalized()
+func _way_out(harbour: Harbour) -> Vector2:
+	return harbour.land.island.dock_direction(harbour.dock)
 
 
 ## Where the boat lies at the jetty.
-func _berth(land: Land) -> Vector2:
-	var spot := IslandScenery.berth(land.island, false).origin
-	return land.center + Vector2(spot.x, spot.z)
+func _berth(harbour: Harbour) -> Vector2:
+	var spot := IslandScenery.berth(harbour.land.island, false, harbour.dock).origin
+	return harbour.land.center + Vector2(spot.x, spot.z)
+
+
+func _somewhere_on_a_route() -> Vector2:
+	var route := routes[_rng.randi() % routes.size()]
+	var leg := _rng.randi() % (route.size() - 1)
+	return route[leg].lerp(route[leg + 1], _rng.randf())
+
+
+func harbours() -> Array[Harbour]:
+	return _harbours
 
 
 func lands() -> Array[Land]:

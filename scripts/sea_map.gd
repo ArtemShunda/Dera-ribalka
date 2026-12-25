@@ -10,9 +10,13 @@ const DRAWING := Rect2(66.0, 52.0, 1068.0, 540.0)
 ## The first of the signs to choose from, and the words beside them.
 const SIGNS := Vector2(98.0, 624.0)
 const HINT := "Click to mark, click a mark to erase it"
+## The middle of the ribbon with the title.
+const TITLE := Vector2(970.0, 623.0)
 ## The drawing is made this many times larger, so that its lines stay clean on large screens.
 const FINENESS := 2
 const OPEN_TIME := 0.18
+## The red ink that shows where the player is.
+const MARK := Color(0.72, 0.16, 0.1)
 
 var _page := Control.new()
 var _dim := ColorRect.new()
@@ -115,9 +119,10 @@ func _move(from: float, from_alpha: float, to: float, to_alpha: float) -> void:
 func _draw_map(chart: SeaChart) -> void:
 	_drawing = MapDrawing.new(chart, DRAWING.size)
 	# With room for lines that stray over the edge.
-	_put_on_easel(_drawing, DRAWING.position, DRAWING.size, 8.0)
+	put_on_easel(_page, _drawing, DRAWING.position, DRAWING.size, 8.0)
 	_marks = MapMarks.new(chart, _drawing, DRAWING, SIGNS)
-	_marks_easel = _put_on_easel(_marks, Vector2.ZERO, SHEET_SIZE)
+	_marks_easel = put_on_easel(_page, _marks, Vector2.ZERO, SHEET_SIZE)
+	put_on_easel(_page, _Title.new(), TITLE - Vector2(130.0, 30.0), Vector2(260.0, 60.0))
 	var hint := Label.new()
 	hint.text = HINT
 	hint.add_theme_font_override("font", MapDrawing.FONT)
@@ -133,7 +138,7 @@ func _draw_map(chart: SeaChart) -> void:
 
 
 ## Shows a node as a picture on the page, drawn finely and once. "spare" is room around it.
-func _put_on_easel(node: Node2D, at: Vector2, size: Vector2, spare := 0.0) -> SubViewport:
+static func put_on_easel(page: Control, node: Node2D, at: Vector2, size: Vector2, spare := 0.0) -> SubViewport:
 	# Otherwise things glide to their new places, and the picture, taken once, shows them halfway.
 	# A viewport does not pass this on from its parents.
 	node.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -146,7 +151,7 @@ func _put_on_easel(node: Node2D, at: Vector2, size: Vector2, spare := 0.0) -> Su
 	easel.msaa_2d = Viewport.MSAA_4X
 	easel.render_target_update_mode = SubViewport.UPDATE_ONCE
 	easel.add_child(node)
-	add_child(easel)
+	page.add_child(easel)
 	var picture := TextureRect.new()
 	picture.texture = easel.get_texture()
 	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -156,7 +161,7 @@ func _put_on_easel(node: Node2D, at: Vector2, size: Vector2, spare := 0.0) -> Su
 	var blend := CanvasItemMaterial.new()
 	blend.blend_mode = CanvasItemMaterial.BLEND_MODE_PREMULT_ALPHA
 	picture.material = blend
-	_page.add_child(picture)
+	page.add_child(picture)
 	return easel
 
 
@@ -185,12 +190,20 @@ func _obstacles() -> SeaObstacles:
 	return found if found and found.chart() else null
 
 
+class _Title:
+	extends Node2D
+
+	func _draw() -> void:
+		var pen := MapPen.new(self, 5)
+		MapDrawing.draw_ribbon(pen, Vector2(130.0, 28.0), "Dera Ribalka")
+		pen.finish()
+
+
 ## A sign in red ink, pointing up: a small boat seen from above, or a dot with a pointer for
 ## somebody on foot.
 class _Mark:
 	extends Node2D
 
-	const RED := Color(0.72, 0.16, 0.1)
 	var is_boat := true
 
 	func _draw() -> void:
@@ -199,7 +212,7 @@ class _Mark:
 		var edge := shape.duplicate()
 		edge.append(shape[0])
 		draw_polyline(edge, MapPen.PAPER.lightened(0.3), 6.0, true)
-		draw_colored_polygon(shape, RED)
+		draw_colored_polygon(shape, MARK)
 		draw_polyline(edge, MapPen.INK, 1.6, true)
 		if is_boat:
 			draw_polyline([Vector2(-3, 1), Vector2(3, 1), Vector2(3, 6), Vector2(-3, 6), Vector2(-3, 1)], MapPen.PAPER.lightened(0.3), 1.6, true)

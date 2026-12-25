@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="Island" format=3]
+
+[ext_resource type="Script" path="res://scripts/island.gd" id="1_island"]
+
+[resource]
+script = ExtResource("1_island")
+title = "Graymoor"
+shape_seed = 31
+radius = 112.0
+peak = 36.0
+ragged_coast = 0.4
+terraces = 0.6
+sea_stacks = 14
+dock_angle = 205.0
+more_docks = PackedFloat32Array(270, 60)
+landmark = 2
+landmark_spot = Vector2(178, 0.12)
+second_sight = 5
+second_spot = Vector2(-48, 0.55)
+more_sights = PackedVector3Array(118, 0.6, 3, -100, 0.62, 5, 165, 0.7, 2)
+village = true
+forest = 0.55
+dead_trees = 0.2
+grass_color = Color(0.35, 0.37, 0.25, 1)
+tree_color = Color(0.17, 0.27, 0.2, 1)
+rock_color = Color(0.38, 0.37, 0.38, 1)

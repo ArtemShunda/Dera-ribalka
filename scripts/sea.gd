@@ -35,7 +35,7 @@ const GRID_STEP := 2.5
 @export var min_depth := 18.0
 @export var max_depth := 120.0
 ## Distance from the world's centre at which the abyss begins, on average.
-@export var abyss_distance := 800.0
+@export var abyss_distance := 1300.0
 ## How uneven the seabed is: 0 gives perfect rings.
 @export_range(0.0, 1.0) var unevenness := 0.55
 @export var seabed_seed := 21
