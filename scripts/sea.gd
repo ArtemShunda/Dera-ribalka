@@ -40,6 +40,7 @@ const MAX_FLOATING := 16
 
 var _floating: Array[Node] = []
 var _depths := PackedFloat32Array()
+var _depth_texture: ImageTexture
 var _time := 0.0
 var _material: ShaderMaterial
 
@@ -135,10 +136,29 @@ func _build_depth_map() -> void:
 			var slope := pow(spot.length() / abyss_distance, 2.0) * (level_depths.z - start_depth)
 			var depth := (start_depth + slope) * (1.0 + noise.get_noise_2dv(spot) * unevenness)
 			_depths[y * MAP_PIXELS + x] = clampf(depth, min_depth, max_depth)
-	var image := Image.create_from_data(MAP_PIXELS, MAP_PIXELS, false, Image.FORMAT_RF, _depths.to_byte_array())
-	_material.set_shader_parameter("depth_map", ImageTexture.create_from_image(image))
+	_depth_texture = ImageTexture.create_from_image(_depth_image())
+	_material.set_shader_parameter("depth_map", _depth_texture)
 	_material.set_shader_parameter("depth_map_size", map_size)
 	_material.set_shader_parameter("level_depths", level_depths)
+
+
+## Lifts the seabed to the starting depth around some spots: x, z and radius. It slopes back down
+## over the outer half of the radius. The water never gets lighter than the default sea.
+func raise_seabed(banks: PackedVector3Array) -> void:
+	var pixel := map_size / MAP_PIXELS
+	for bank in banks:
+		var middle := Vector2(bank.x, bank.y) / pixel + Vector2.ONE * (MAP_PIXELS * 0.5 - 0.5)
+		var reach := bank.z / pixel
+		for y in range(maxi(floori(middle.y - reach), 0), mini(ceili(middle.y + reach) + 1, MAP_PIXELS)):
+			for x in range(maxi(floori(middle.x - reach), 0), mini(ceili(middle.x + reach) + 1, MAP_PIXELS)):
+				var i := y * MAP_PIXELS + x
+				var rise := 1.0 - smoothstep(0.5, 1.0, Vector2(x, y).distance_to(middle) / reach)
+				_depths[i] = lerpf(_depths[i], minf(_depths[i], start_depth), rise)
+	_depth_texture.update(_depth_image())
+
+
+func _depth_image() -> Image:
+	return Image.create_from_data(MAP_PIXELS, MAP_PIXELS, false, Image.FORMAT_RF, _depths.to_byte_array())
 
 
 ## Physics interpolation shows the world slightly in the past; the water has to match it.

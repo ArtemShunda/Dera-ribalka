@@ -1,22 +1,24 @@
 class_name SeaObstacles
 extends Node3D
-## Scatters things to steer around: rocks, sea stacks and wrecks that stop a boat, and floating
-## things that it knocks aside. The same seed always gives the same sea.
+## Things to steer around: rocks, sea stacks and wrecks that stop a boat, and floating things
+## that it knocks aside. SeaChart decides where they lie. The same seed gives the same sea.
 
 @export var layout_seed := 7
-@export var rock_fields := 34
+## Reefs trail off this many headlands of every island.
+@export var reefs_per_island := 3
+## Banks with rocks out at sea. Wrecks lie on them, so there are never more wrecks than shoals.
+@export var shoals := 6
 @export var wrecks := 3
-@export var drifters := 24
-## Everything lies within this distance of the world's centre.
-@export var spread := 520.0
-## This share of everything lies nearer, so that there is something to see from the start.
-@export_range(0.0, 1.0) var near_share := 0.25
-@export var near_spread := 170.0
+@export var logs := 16
+## Rows of net floats off the village.
+@export var nets := 3
+## Shoals lie within this distance of the start.
+@export var spread := 480.0
 ## Open water around the place where the game starts.
 @export var start_clearance := 38.0
-## Room kept free on both sides of the way to a jetty.
-@export var fairway := 15.0
 
+const DANGER := Color(0.8, 0.58, 0.16)
+const GREEN := Color(0.2, 0.42, 0.3)
 const ROCK := Color(0.4, 0.38, 0.39)
 const WET_ROCK := Color(0.2, 0.22, 0.23)
 const WEED := Color(0.27, 0.34, 0.22)
@@ -25,44 +27,48 @@ const OLD_WOOD := Color(0.4, 0.34, 0.29)
 var _rng := RandomNumberGenerator.new()
 ## Everything that stops a boat: x, z and radius.
 var _solid := PackedVector3Array()
-## The straight ways that stay free of rocks, as pairs of points.
-var _fairways: Array[PackedVector2Array] = []
+var _chart: SeaChart
 
 
 func _ready() -> void:
 	add_to_group("obstacles")
 	_rng.seed = layout_seed
-	for island: SeaIsland in get_tree().get_nodes_in_group("islands"):
-		var berth := island.berth()
-		var way_in := berth.basis.z.normalized() * 70.0
-		if (berth.origin + way_in - island.global_position).length() < (berth.origin - way_in - island.global_position).length():
-			way_in = -way_in
-		_fairways.append(PackedVector2Array([_flat(berth.origin), _flat(berth.origin + way_in)]))
-	# The first trip, to the nearest island, should be an easy one.
-	var first: PackedVector2Array
-	for way in _fairways:
-		if first.is_empty() or way[0].length() < first[0].length():
-			first = way
-	if not first.is_empty():
-		_fairways.append(PackedVector2Array([Vector2.ZERO, first[0]]))
+	var islands: Array[SeaIsland] = []
+	islands.assign(get_tree().get_nodes_in_group("islands"))
+	_chart = SeaChart.new(islands, Vector2.ZERO, start_clearance, _rng)
+	_chart.plan_shoals(shoals, spread, wrecks)
+	_chart.plan_reefs(reefs_per_island)
+	_chart.plan_harbours()
+	_chart.plan_logs(logs)
+	_chart.plan_nets(nets)
 
-	var fields: Array[Vector2] = []
-	for i in rock_fields + wrecks:
-		var spot := _find_spot(fields, 40.0, 11.0, i >= wrecks and i < wrecks + rock_fields * near_share)
-		if spot == Vector2.INF:
-			continue
-		fields.append(spot)
-		if i < wrecks:
-			_add_wreck(spot, i)
-		else:
-			_add_rocks(spot, i)
-	var taken: Array[Vector2] = []
-	for i in drifters:
-		var spot := _find_spot(taken, 16.0, 0.0, i < drifters * near_share)
-		if spot == Vector2.INF or touches(Vector3(spot.x, 0, spot.y), 4.0):
-			continue
-		taken.append(spot)
-		_add_drifter(spot, i)
+	for i in _chart.rocks.size():
+		_add_rocks(_chart.rocks[i], i)
+	for i in _chart.wrecks.size():
+		_add_wreck(_chart.wrecks[i], i)
+	for spot in _chart.danger_buoys:
+		_add_buoy(spot, DANGER)
+	for spot in _chart.red_buoys:
+		_add_buoy(spot, BoatBuilder.RED)
+	for spot in _chart.green_buoys:
+		_add_buoy(spot, GREEN)
+	for i in _chart.logs.size():
+		_add_log(_chart.logs[i], i)
+	for i in _chart.net_floats.size():
+		_add_net_float(_chart.net_floats[i], i / 5)
+	_raise_seabed(islands)
+
+
+## Rocks stand in shallow water, so the sea is never dark around islands and shoals.
+func _raise_seabed(islands: Array[SeaIsland]) -> void:
+	var sea := get_tree().get_first_node_in_group("sea") as Sea
+	if sea == null:
+		return
+	var banks := _chart.banks.duplicate()
+	for island in islands:
+		var middle := _flat(island.global_position)
+		banks.append(Vector3(middle.x, middle.y, island.island.radius + 120.0))
+	sea.raise_seabed(banks)
 
 
 ## Whether a point (only x and z are used) is on a rock or wreck.
@@ -77,51 +83,23 @@ func touches(point: Vector3, margin: float) -> bool:
 	return false
 
 
-## An open place at least "apart" from the others. Vector2.INF when there is none.
-func _find_spot(others: Array[Vector2], apart: float, size: float, is_near: bool) -> Vector2:
-	for attempt in 60:
-		# The square root spreads them evenly instead of crowding the middle.
-		var spot := Vector2.from_angle(_rng.randf() * TAU) * sqrt(_rng.randf()) * (near_spread if is_near else spread)
-		if spot.length() < start_clearance + size:
-			continue
-		if _is_open(spot, size) and others.all(func(other: Vector2) -> bool: return other.distance_to(spot) > apart):
-			return spot
-	return Vector2.INF
-
-
-func _is_open(spot: Vector2, size: float) -> bool:
-	for island: SeaIsland in get_tree().get_nodes_in_group("islands"):
-		if _flat(island.global_position).distance_to(spot) < island.island.radius * 1.65 + size:
-			return false
-	for way in _fairways:
-		if Geometry2D.get_closest_point_to_segment(spot, way[0], way[1]).distance_to(spot) < fairway + size:
-			return false
-	return true
-
-
-func _add_rocks(spot: Vector2, index: int) -> void:
+func _add_rocks(group: SeaChart.Rocks, index: int) -> void:
 	var made := LowPoly.new(layout_seed * 100 + index)
 	made.shade_variation = 0.05
-	var body := _new_body(spot)
-	var count := _rng.randi_range(2, 6)
-	var is_stack := index % 4 == 0
+	var body := _new_body(group.spot)
 	var tint := _rng.randf_range(0.88, 1.12)
-	var reach := 0.0
-	for i in count:
-		var size := _rng.randf_range(0.9, 2.3) if i > 0 else _rng.randf_range(1.9, 3.1)
-		var place := Vector2.ZERO if i == 0 else Vector2.from_angle(TAU * i / count + _rng.randf_range(-0.5, 0.5)) * _rng.randf_range(3.0, 8.0)
+	for i in group.count:
+		var size := group.size * (_rng.randf_range(0.4, 0.75) if i > 0 else _rng.randf_range(0.9, 1.05))
+		var place := Vector2.ZERO
+		if i > 0:
+			place = Vector2.from_angle(TAU * i / group.count + _rng.randf_range(-0.5, 0.5)) * group.room * _rng.randf_range(0.5, 1.0)
 		var tall := size * _rng.randf_range(0.75, 1.15)
-		if is_stack and i == 0:
+		if group.has_stack and i == 0:
 			tall = size * _rng.randf_range(2.6, 3.8)
 		_add_rock(made, place, size, tall, tint)
 		_add_wall(body, place, size, tall > 4.0)
-		_solid.append(Vector3(spot.x + place.x, spot.y + place.y, size))
-		reach = maxf(reach, place.length() + size)
+		_solid.append(Vector3(group.spot.x + place.x, group.spot.y + place.y, size))
 	_show(body, made)
-	# A lit buoy warns of the bigger fields.
-	if count >= 4:
-		var side := Vector2.from_angle(_rng.randf() * TAU) * (reach + 3.5)
-		_add_buoy(spot + side, index)
 
 
 ## A jagged rock with its wet, weedy foot at the waterline.
@@ -154,14 +132,16 @@ func _add_rock(made: LowPoly, place: Vector2, size: float, tall: float, tint: fl
 
 
 ## The back half of a fishing boat, thrown onto rocks.
-func _add_wreck(spot: Vector2, index: int) -> void:
-	var body := _new_body(spot)
+func _add_wreck(wreck: SeaChart.Wreck, index: int) -> void:
+	var body := _new_body(wreck.spot)
+	# It ran onto the bank bow first, and the bow is at -z.
+	body.rotation.y = atan2(wreck.stern.x, wreck.stern.y)
 	var made := BoatBuilder.new(layout_seed + index)
 	made.shade_variation = 0.07
 	for rock: Vector3 in [Vector3(-1.9, 1.7, 1.7), Vector3(1.7, -1.6, 1.9), Vector3(0.6, -5.0, 1.3)]:
 		_add_rock(made, Vector2(rock.x, rock.y), rock.z, rock.z * 0.6, 1.0)
 		_add_wall(body, Vector2(rock.x, rock.y), rock.z, false)
-		_solid.append(Vector3(spot.x + rock.x, spot.y + rock.y, rock.z))
+		_add_solid(body, Vector3(rock.x, 0, rock.y), rock.z)
 	made.base = Transform3D(Basis.from_euler(Vector3(-0.2, 0.25, 0.42)), Vector3(0, 0.55, 0))
 	var paint: Color = [Color(0.45, 0.5, 0.5), Color(0.52, 0.34, 0.28), Color(0.42, 0.47, 0.38)][index % 3]
 	made.hull([[3.3, 1.1, 1.1, 0.95, -0.5], [1.9, 1.38, 1.0, 1.2, -0.65], [0.2, 1.42, 1.05, 1.22, -0.7], [-1.2, 1.38, 1.15, 1.15, -0.7]],
@@ -189,44 +169,44 @@ func _add_wreck(spot: Vector2, index: int) -> void:
 	node.rotation.y = 0.25
 	body.add_child(node)
 	for z: float in [-2.4, 0.0, 2.4]:
-		_solid.append(Vector3(spot.x + sin(0.25) * z, spot.y + z, 1.6))
+		_add_solid(body, Vector3(sin(0.25) * z, 0, z), 1.6)
 	_show(body, made)
-	_add_buoy(spot + Vector2(7.5, 4.0), index)
-	body.rotation.y = 0.0
 
 
-func _add_drifter(spot: Vector2, index: int) -> void:
+## A drifting log with the stump of a branch.
+func _add_log(spot: Vector2, index: int) -> void:
 	var made := BoatBuilder.new(layout_seed * 10 + index)
+	made.base = Transform3D(Basis.IDENTITY, Vector3(0, -0.07, 0))
+	made.beam(Vector3(-0.03, 0.02, -1.6), Vector3(0.05, 0.04, 1.5), 0.25, OLD_WOOD * 0.85, 0.19, 7)
+	made.beam(Vector3(0, 0.1, 0.5), Vector3(0.35, 0.5, 0.85), 0.08, OLD_WOOD * 0.85, 0.05, 5)
+	made.beam(Vector3(-0.032, 0.02, -1.63), Vector3(-0.03, 0.02, -1.59), 0.19, OLD_WOOD * 1.5, -1.0, 7)
+	var box := BoxShape3D.new()
+	box.size = Vector3(0.5, 2.0, 3.2)
+	var thing := _add_floating(spot, made, box, 0.38)
+	thing.reach = 1.2
+	thing.size = 1.5
+
+
+## One of a row of floats that hold up a net. A row has one colour.
+func _add_net_float(spot: Vector2, row: int) -> void:
+	var made := BoatBuilder.new(row + 1)
+	made.buoy(Vector3(0, -0.2, 0), [BoatBuilder.RED, BoatBuilder.FLOAT, DANGER][row % 3], 2.1)
+	_add_floating(spot, made, _pillar(0.32), 0.06).is_anchored = true
+
+
+func _add_floating(spot: Vector2, made: LowPoly, shape: Shape3D, weight: float) -> FloatingThing:
 	var thing := FloatingThing.new()
-	var shape: Shape3D
-	match index % 2:
-		0:
-			# A drifting log with the stump of a branch.
-			made.base = Transform3D(Basis.IDENTITY, Vector3(0, -0.07, 0))
-			made.beam(Vector3(-0.03, 0.02, -1.6), Vector3(0.05, 0.04, 1.5), 0.25, OLD_WOOD * 0.85, 0.19, 7)
-			made.beam(Vector3(0, 0.1, 0.5), Vector3(0.35, 0.5, 0.85), 0.08, OLD_WOOD * 0.85, 0.05, 5)
-			made.beam(Vector3(-0.032, 0.02, -1.63), Vector3(-0.03, 0.02, -1.59), 0.19, OLD_WOOD * 1.5, -1.0, 7)
-			var box := BoxShape3D.new()
-			box.size = Vector3(0.5, 2.0, 3.2)
-			shape = box
-			thing.weight = 0.38
-			thing.reach = 1.2
-			thing.size = 1.5
-		1:
-			# A lost net float with a tangle of rope.
-			made.buoy(Vector3(0, -0.2, 0), [BoatBuilder.FLOAT, BoatBuilder.RED, Color(0.8, 0.62, 0.24)][_rng.randi() % 3], 2.1)
-			shape = _pillar(0.32)
-			thing.weight = 0.06
 	thing.set_up(made.build(), shape)
+	thing.weight = weight
 	thing.position = Vector3(spot.x, 0, spot.y)
 	thing.rotation.y = _rng.randf() * TAU
 	add_child(thing)
+	return thing
 
 
 ## An anchored iron buoy with a lamp that is always lit.
-func _add_buoy(spot: Vector2, index: int) -> void:
-	var made := BoatBuilder.new(index + 1)
-	var paint := BoatBuilder.RED if index % 2 else Color(0.2, 0.42, 0.3)
+func _add_buoy(spot: Vector2, paint: Color) -> void:
+	var made := BoatBuilder.new(1)
 	made.column(_at(0, -0.6, 0), 0.5, 0.72, 0.6, 9, BoatBuilder.IRON)
 	made.column(_at(0, 0.0, 0), 0.72, 0.72, 0.3, 9, paint)
 	made.column(_at(0, 0.3, 0), 0.72, 0.3, 0.16, 9, paint)
@@ -238,14 +218,10 @@ func _add_buoy(spot: Vector2, index: int) -> void:
 	made.column(_at(0, 0.98, 0), 0.15, 0.06, 0.2, 7, BoatBuilder.BRASS)
 	made.column(_at(0, 1.72, 0), 0.25, 0.25, 0.06, 8, BoatBuilder.CREAM)
 	made.ship_lamp(Vector3(0, 1.76, 0), 0.24)
-	var thing := FloatingThing.new()
-	thing.set_up(made.build(), _pillar(0.75))
-	thing.weight = 0.5
+	var thing := _add_floating(spot, made, _pillar(0.75), 0.5)
 	thing.is_anchored = true
 	thing.reach = 0.8
 	thing.size = 1.0
-	thing.position = Vector3(spot.x, 0, spot.y)
-	add_child(thing)
 
 
 func _new_body(spot: Vector2) -> StaticBody3D:
@@ -253,6 +229,11 @@ func _new_body(spot: Vector2) -> StaticBody3D:
 	body.position = Vector3(spot.x, 0, spot.y)
 	add_child(body)
 	return body
+
+
+func _add_solid(body: Node3D, place: Vector3, radius: float) -> void:
+	var spot := body.transform * place
+	_solid.append(Vector3(spot.x, spot.z, radius))
 
 
 ## An upright wall around a rock, so that boats cannot ride up on it.
