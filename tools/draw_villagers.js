@@ -52,30 +52,27 @@ function neck(c) { P(flesh(c, -0.42), '340 570, 336 780, 440 812, 540 780, 530 6
 function ear(c) {
 	P(flesh(c, -0.28), '284 408, 304 390, 330 402, 336 440, 326 478, 304 500, 290 484'); P(flesh(c, -0.08), '290 412, 306 398, 324 406, 316 420, 302 424, 298 456, 292 472'); P(flesh(c, -0.52), '306 430, 322 424, 322 448, 310 464');
 }
-// jaw: how wide the lower face is; chin: how low it ends; far: the edge of the face beside the far eye, which must stay inside it.
-const FAR = 573;
-function face(c, { jaw = 0, chin = 712, soft = false, brim = 0, far = FAR } = {}) {
+// jaw: how wide the lower face is; chin: how low it ends.
+function face(c, { jaw = 0, chin = 712, soft = false, brim = 0 } = {}) {
 	const l = 345 - jaw, r = 540 + jaw * 0.6, cheek = soft ? 586 : 580;
-	P(flesh(c, 0), `296 256, 566 256, ${far} 392, ${far - 2} 440, ${cheek} 500, ${cheek - 10} 584, ${r} ${chin - 50}, ${soft ? 500 : 508} ${chin}, ${soft ? 452 : 436} ${chin + 4}, ${l} ${chin - 72}, 304 520`);
+	P(flesh(c, 0), `296 256, 566 256, 572 392, 561 432, ${cheek} 500, ${cheek - 10} 584, ${r} ${chin - 50}, ${soft ? 500 : 508} ${chin}, ${soft ? 452 : 436} ${chin + 4}, ${l} ${chin - 72}, 304 520`);
 	P(flesh(c, -0.27), `296 256, 384 256, 376 420, 354 500, ${l + 30} ${chin - 100}, ${soft ? 452 : 436} ${chin + 4}, ${l} ${chin - 72}, 304 520`);
 	P(flesh(c, -0.12), `384 256, 432 256, 402 400, 376 470, 390 570, ${l + 58} ${chin - 70}, ${soft ? 452 : 436} ${chin + 4}, ${l + 30} ${chin - 100}, 354 500, 376 420`);
-	P(flesh(c, 0.22), `${far - 6} 400, ${far} 392, ${far - 2} 440, ${cheek} 500, ${cheek - 10} 584, ${r} ${chin - 50}, 548 570`);
+	P(flesh(c, 0.22), `553 446, 566 446, ${cheek} 500, ${cheek - 10} 584, ${r} ${chin - 50}, 548 570`);
 	// Cheekbone, and the red the wind leaves on it.
 	P(flesh(c, 0.14), '390 492, 432 476, 466 488, 472 532, 442 580, 398 560'); P(mix(flesh(c, 0.06), '#c95f4c', soft ? 0.13 : 0.08), '398 560, 404 522, 450 514, 472 532, 442 580'); P(flesh(c, 0.3), '404 496, 432 482, 458 493, 446 506, 412 512');
 	// Around the mouth, and the chin.
 	P(flesh(c, 0.06), `470 566, 556 562, 552 ${chin - 68}, 474 ${chin - 58}, 452 610`); P(flesh(c, 0.16), `458 ${chin - 44}, 526 ${chin - 48}, 508 ${chin - 4}, 448 ${chin}`);
 	if (brim) P(flesh(c, -0.5), `296 280, 568 280, 571 ${brim}, 430 ${brim - 12}, 298 ${brim + 26}`);
 }
-function eyes(c, iris, { size = 1, old = false, lash = false, brow = '#444444', thick = 1, lift = 0, far = FAR } = {}) {
-	// The far eye reaches from behind the nose to a little before the edge of the face, however large it is.
-	const outer = far - 15, inner = 501, x2 = (outer * 43 + inner * 45) / 88;
-	for (const [x, y, w, k] of [[425, 444, 1, 0], [x2, 443, (outer - inner) / 88 / size, 1]]) group(around(x, y, size * w, size), () => {
+function eyes(c, iris, { size = 1, old = false, lash = false, brow = '#444444', thick = 1, lift = 0 } = {}) {
+	for (const [x, y, w, k] of [[425, 444, 1, 0], [537, 443, 0.78, 1]]) group(around(x, y, size * w, size), () => {
 		const p = (color, list) => P(color, list.map(([a, b]) => `${x + a} ${y + b}`).join(', '));
 		const o = old ? 5 : 0;
 		p(flesh(c, -0.16), [[-54, 6 + o], [-48, -22], [-14, -36], [32, -34], [54, -14], [50, 6], [22, -12], [-18, -13], [-42, 6 + o]]);
 		p(flesh(c, k ? 0.16 : 0.04), [[-48, -22], [-14, -36], [32, -34], [54, -14], [24, -19], [-16, -19]]);
 		p('#e9dfca', [[-42, 6 + o], [-20, -13], [22, -13], [42, 2], [18, 15], [-20, 16]]);
-		out.push(`<g transform="translate(${x} ${y}) scale(${1 / w} 1)"><g transform="translate(${k ? 4 : 0} 0) scale(${k ? 0.8 : 1.06} 1)"><circle cx="-3" cy="0" r="16.5" fill="${tone(iris, -0.45)}"/><circle cx="-3" cy="2" r="12.6" fill="${tone(iris, 0.12)}"/><circle cx="-3" cy="0" r="7.8" fill="#161d22"/><circle cx="3" cy="-5" r="3.8" fill="#fff8e4"/></g></g>`);
+		out.push(`<g transform="translate(${x} ${y}) scale(${1 / w} 1)"><g transform="scale(${w * 1.06} 1)"><circle cx="-3" cy="0" r="16.5" fill="${tone(iris, -0.45)}"/><circle cx="-3" cy="2" r="12.6" fill="${tone(iris, 0.12)}"/><circle cx="-3" cy="0" r="7.8" fill="#161d22"/><circle cx="3" cy="-5" r="3.8" fill="#fff8e4"/></g></g>`);
 		p('#432a2a', [[k ? -43 : -52, (lash ? 3 : 12) + o], [-44, (lash ? -1 : 3) + o], [-20, lash ? -17 : -15], [22, lash ? -16 : -15], [45, 3], [22, -8.5], [-18, -8.5], [-40, 5 + o]]);
 		p(flesh(c, k ? 0.16 : 0.0), [[-44, 8 + o], [-20, 15], [18, 14], [44, 3], [44, 14], [14, 27], [-24, 27]]);
 		if (old) { p(flesh(c, -0.3), [[-32, 27], [-22, 31], [14, 31], [38, 21], [14, 39], [-20, 39]]); if (!k) p(flesh(c, -0.4), [[-54, 2], [-80, -8], [-72, 2]]); if (!k) p(flesh(c, -0.4), [[-54, 16], [-80, 20], [-68, 25]]); }
@@ -83,11 +80,11 @@ function eyes(c, iris, { size = 1, old = false, lash = false, brow = '#444444', 
 	const t = thick * 9;
 	P(brow, `360 ${412 - lift * 0.4}, 382 ${388 - lift}, 424 ${374 - lift}, 470 ${379 - lift * 0.5}, 471 ${379 + t * 1.5 - lift * 0.5}, 424 ${376 + t * 1.7 - lift}, 388 ${392 + t - lift}`);
 	P(tone(brow, 0.18), `360 ${412 - lift * 0.4}, 382 ${388 - lift}, 424 ${374 - lift}, 470 ${379 - lift * 0.5}, 424 ${375 + t * 0.7 - lift}, 384 ${391 + t * 0.4 - lift}`);
-	P(tone(brow, 0.1), `506 ${382 - lift * 0.5}, 522 ${372 - lift}, 550 ${374 - lift}, ${far - 6} ${398 - lift * 0.4}, 549 ${376 + t * 1.5 - lift}, 524 ${374 + t * 1.6 - lift}, 507 ${382 + t * 1.4 - lift * 0.5}`);
+	P(tone(brow, 0.1), `506 ${382 - lift * 0.5}, 522 ${372 - lift}, 554 ${374 - lift}, 578 ${400 - lift * 0.4}, 554 ${376 + t * 1.5 - lift}, 524 ${374 + t * 1.6 - lift}, 507 ${382 + t * 1.4 - lift * 0.5}`);
 }
 function nose(c, size = 1) {
 	group(around(504, 452, 0.5 + size * 0.5, size), () => {
-		P(flesh(c, -0.34), '484 404, 496 404, 504 470, 510 520, 500 554, 470 548, 468 524, 484 490'); P(flesh(c, 0.34), '496 404, 508 404, 520 460, 548 522, 528 534, 507 480, 500 470');
+		P(flesh(c, -0.34), '484 404, 496 404, 504 470, 510 520, 500 554, 470 548, 468 524, 484 490'); P(flesh(c, 0.34), '496 404, 508 404, 520 460, 548 522, 528 534, 507 480');
 		P(mix(flesh(c, 0.08), '#cf6a55', 0.16), '510 520, 528 534, 548 522, 547 545, 524 558, 500 554'); P(flesh(c, -0.52), '482 552, 500 554, 524 558, 547 545, 535 564, 508 566'); P(flesh(c, 0.5), '530 520, 542 518, 545 530, 534 533');
 	});
 }
@@ -210,7 +207,7 @@ const people = {
 		child(() => {
 		P(tone(h, -0.2), '250 240, 170 214, 118 300, 122 440, 170 560, 196 640, 214 520, 208 400, 226 320'); P(tone(h, 0.12), '250 240, 170 214, 150 260, 176 360, 190 470, 208 400, 226 320'); P('#2d4058', '236 210, 262 240, 250 296, 222 306, 214 250');
 		P(tone(h, -0.35), '300 560, 252 480, 226 350, 254 224, 340 156, 340 420');
-		face(SKIN[2], { jaw: 16, chin: 664, soft: true, far: 586 }); ear(SKIN[2]); eyes(SKIN[2], '#6a8f56', { lash: true, size: 1.36, far: 586, brow: '#a54a1c', thick: 0.65, lift: 18 }); nose(SKIN[2], 0.6); mouth(SKIN[2], { y: 592, size: 0.84, smile: 12 });
+		face(SKIN[2], { jaw: 16, chin: 664, soft: true }); ear(SKIN[2]); eyes(SKIN[2], '#6a8f56', { lash: true, size: 1.36, brow: '#a54a1c', thick: 0.65, lift: 18 }); nose(SKIN[2], 0.6); mouth(SKIN[2], { y: 592, size: 0.84, smile: 12 });
 		for (const [x, y] of [[404, 520], [424, 534], [444, 520], [420, 508], [560, 520], [556, 536], [460, 536]]) out.push(`<circle cx="${x}" cy="${y}" r="3.4" fill="${flesh(SKIN[2], -0.3)}"/>`);
 		P(tone(h, 0.02), '304 420, 282 400, 236 330, 248 224, 340 148, 462 130, 556 172, 596 270, 584 350, 552 320, 500 300, 420 322, 372 352, 348 420, 330 398'); P(tone(h, 0.26), '340 148, 462 130, 556 172, 596 270, 584 350, 552 320, 500 300, 470 200'); P(tone(h, -0.22), '248 224, 340 148, 370 210, 330 330, 330 398, 304 420, 282 400, 236 330'); P(tone(h, 0.14), '370 210, 470 200, 500 300, 420 322, 372 352, 336 340');
 		});
@@ -219,7 +216,7 @@ const people = {
 		room('#20434a', '#4f8586', '#a9c6ae', '#eee0b0');
 		group(around(410, 1000, 0.76, 0.86), () => { trunk('#2f6d72'); P('#d5c8a6', '236 890, 420 916, 604 888, 604 922, 420 950, 240 924'); }); group(around(430, 760, 0.86, 1), () => neck(SKIN[1])); group(around(420, 820, 0.8, 0.9), () => rolled('#2a5f66'));
 		child(() => {
-		shortHair('#cf9f4c'); face(SKIN[1], { jaw: 18, chin: 666, soft: true, brim: 366, far: 586 }); ear(SKIN[1]); eyes(SKIN[1], '#6a4a30', { size: 1.32, far: 586, brow: '#a67a36', thick: 0.75, lift: 4 }); nose(SKIN[1], 0.6); mouth(SKIN[1], { y: 594, size: 0.86, smile: 9 });
+		shortHair('#cf9f4c'); face(SKIN[1], { jaw: 18, chin: 666, soft: true, brim: 366 }); ear(SKIN[1]); eyes(SKIN[1], '#6a4a30', { size: 1.32, brow: '#a67a36', thick: 0.75, lift: 4 }); nose(SKIN[1], 0.6); mouth(SKIN[1], { y: 594, size: 0.86, smile: 9 });
 		P(tone('#cf9f4c', 0.12), '380 336, 440 330, 430 372, 410 352, 396 384'); P(tone('#cf9f4c', 0.3), '440 330, 500 330, 500 362, 474 346, 456 370'); beanie('#a5342a');
 		});
 	},
