@@ -96,6 +96,10 @@ func _add_sight(kind: Island.Sight, place: Vector3, path: PackedVector3Array) ->
 	if glow.w > 0.0:
 		var color := IslandProps.RUNE if kind == Island.Sight.STONE_CIRCLE else IslandProps.LAMP
 		_add_light(at * (Vector3(glow.x, glow.y, glow.z) * size), glow.w * (1.0 if _ashore else 0.6), color)
+	if kind == Island.Sight.LIGHTHOUSE:
+		var beam := LighthouseBeam.new(240.0 if _ashore else 150.0, 0.8 * size)
+		beam.position = at * (IslandProps.LIGHTHOUSE_LAMP * size)
+		add_child(beam)
 
 
 func _add_jetty() -> void:

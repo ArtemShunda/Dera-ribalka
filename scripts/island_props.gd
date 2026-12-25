@@ -172,6 +172,10 @@ static func lantern_post(ground := Callable()) -> ArrayMesh:
 	return made.build()
 
 
+## The middle of the glass at the top of the lighthouse.
+const LIGHTHOUSE_LAMP := Vector3(0, 16.9, 0)
+
+
 static func lighthouse(ground := Callable()) -> ArrayMesh:
 	var made := LowPoly.new(6, ground)
 	made.column(_at(0, -2.0, 0), 4.2, 3.7, 2.7, 10, STONE)
