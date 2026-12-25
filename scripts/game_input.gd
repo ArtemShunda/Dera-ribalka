@@ -5,7 +5,8 @@ class_name GameInput
 const INTERACT := &"interact"
 const JUMP := &"jump"
 const RUN := &"run"
-const KEYS := { INTERACT: KEY_E, JUMP: KEY_SPACE, RUN: KEY_SHIFT }
+const MAP := &"map"
+const KEYS := { INTERACT: KEY_E, JUMP: KEY_SPACE, RUN: KEY_SHIFT, MAP: KEY_M }
 
 
 static func ensure() -> void:

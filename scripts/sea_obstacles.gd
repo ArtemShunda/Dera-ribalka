@@ -128,6 +128,23 @@ func _place(spot: Vector2) -> Vector3:
 	return Vector3(spot.x, 0, spot.y)
 
 
+## The plan of this sea, for the map.
+func chart() -> SeaChart:
+	return _chart
+
+
+## The opposite of _place(): where on the chart a point of this scene is.
+func on_chart(point: Vector3) -> Vector2:
+	var spot := _flat(point)
+	if _seen_from == null:
+		return spot
+	var shore := _seen_from.shore_radius(spot.angle())
+	var far := spot.length()
+	if far < shore * Island.ACROSS:
+		return _middle + spot / Island.ACROSS
+	return _middle + spot / far * (shore + (far - shore * Island.ACROSS) / _size)
+
+
 func _is_in_sight(spot: Vector2, sight := SMALL_SIGHT) -> bool:
 	return _seen_from == null or _place(spot).length() < sight
 

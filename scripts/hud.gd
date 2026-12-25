@@ -1,6 +1,7 @@
 class_name Hud
 extends CanvasLayer
 ## Plain white text over the game: what the player can do here, and the names of places.
+## It also brings the map along, see SeaMap.
 
 var _title_fade: Tween
 
@@ -13,6 +14,7 @@ func _ready() -> void:
 	GameInput.ensure()
 	_prompt.modulate.a = 0.0
 	_title.modulate.a = 0.0
+	add_child(SeaMap.new())
 
 
 func show_prompt(action: StringName, text: String) -> void:
