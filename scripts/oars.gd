@@ -11,7 +11,7 @@ const WATER := [
 	preload("res://assets/audio/row_6.ogg"),
 ]
 ## Angles in radians. Sweep is towards the bow, dip is down towards the water.
-const CATCH_SWEEP := 0.4
+const CATCH_SWEEP := 0.35
 const FINISH_SWEEP := -0.45
 const PULL_DIP := 0.43
 const LIFTED_DIP := 0.18
@@ -24,7 +24,7 @@ const PULL_PART := 0.45
 ## Distance from the oarlock to the middle of the blade.
 const BLADE_DISTANCE := 1.85
 ## Distance from the oarlock to the hand.
-const HANDLE_DISTANCE := 0.48
+const HANDLE_DISTANCE := 0.52
 
 @export var strokes_per_second := 0.6
 ## How much the boat surges with every stroke.
@@ -94,6 +94,11 @@ func row(delta: float, throttle: float, rudder: float, is_moving: bool) -> void:
 ## Where an oar is held, seen from the hull: 0 is port, 1 is starboard.
 func handle(side: int) -> Vector3:
 	return transform * _oars[side].transform * Vector3(-HANDLE_DISTANCE, 0, 0)
+
+
+## Where the end of the handle points, seen from the hull.
+func inward(side: int) -> Vector3:
+	return transform.basis * _oars[side].basis * Vector3.LEFT
 
 
 ## 0 while the oars are out, 1 when they lie along the boat.

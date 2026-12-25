@@ -42,7 +42,7 @@ var _bob := 0.0
 var _eyes_y := 0.0
 var _steps := 0
 var _time := 0.0
-var _body := PlayerBody.new()
+var _body := FolkBody.dressed(PlayerLook.mine())
 var _body_yaw := 0.0
 ## How much the body walks, runs and hangs in the air, from 0 to 1.
 var _moving := 0.0
@@ -199,7 +199,7 @@ func _move_body(delta: float, feet: Vector3) -> void:
 	# The camera sits where the eyes are, a little ahead of the neck.
 	_body.global_transform = Transform3D(Basis(Vector3.UP, _body_yaw), feet)
 	_body.global_position += Basis(Vector3.UP, _yaw).z * (0.2 - pose.spine.x * 0.5)
-	_body.apply(pose)
+	_body.apply(pose, delta)
 
 
 ## Which way the legs go. People turn their hips half towards where they walk, but walk

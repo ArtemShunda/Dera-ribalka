@@ -152,7 +152,7 @@ func _people() -> void:
 	var free := range(_homes.size())
 	var sunny := _seats.keys()
 
-	var miner := _resident("old miner", { "skin": 1, "hair": 1, "hair_color": 5, "beard": 3, "hat": 3, "hat_color": 10, "top": 4, "top_color": 7, "trousers": 10, "boots": 7 }, [
+	var miner := _resident("old miner", [
 		"Forty years underground. Now I sit in the light and make up for it.",
 		"When the mine closed, half the village left on one boat.",
 		"Don't bother with the old shaft. It's boarded up, and that's for the best.",
@@ -171,7 +171,7 @@ func _people() -> void:
 	miner.stops.append(outlook)
 	_move_in(miner, sunny[0] if not sunny.is_empty() else free.pop_front())
 
-	var widow := _resident("widow", { "skin": 0, "hair": 6, "hair_color": 6, "beard": 0, "hat": 0, "top": 0, "top_color": 10, "trousers": 10, "boots": 10 }, [
+	var widow := _resident("widow", [
 		"Sand, sand, always sand. I sweep it out and the wind brings it back.",
 		"My husband's lamp is still in the window. You never know.",
 		"You look cold. Go and stand by somebody's stove.",
@@ -187,7 +187,7 @@ func _people() -> void:
 		widow.stops.append(stall[1])
 	_move_in(widow, home)
 
-	var washer := _resident("washerwoman", { "skin": 2, "hair": 4, "hair_color": 1, "beard": 0, "hat": 0, "top": 3, "top_color": 6, "trousers": 6, "boots": 7 }, [
+	var washer := _resident("washerwoman", [
 		"If it rains on my sheets again, I'm giving up.",
 		"Water from the well, water from the sky, water all around. And still it runs short.",
 		"The two little ones? They belong to all of us, more or less.",
@@ -196,7 +196,7 @@ func _people() -> void:
 	washer.stops.append_array(washing + [water, talks[1]])
 	_move_in(washer, free.pop_front())
 
-	var deckhand := _resident("deckhand", { "skin": 3, "hair": 3, "hair_color": 0, "beard": 2, "hat": 2, "hat_color": 4, "top": 1, "top_color": 9, "trousers": 4, "boots": 10 }, [
+	var deckhand := _resident("deckhand", [
 		"Dried fish keeps all winter. It tastes like it, too.",
 		"The dog? He isn't mine. Nobody told him that.",
 		"Red on the left, green on the right, and you're home.",
@@ -209,7 +209,7 @@ func _people() -> void:
 	_move_in(deckhand, free.pop_front())
 
 	if stall:
-		var pedlar := _resident("pedlar", { "skin": 1, "hair": 2, "hair_color": 3, "beard": 1, "hat": 3, "hat_color": 6, "top": 4, "top_color": 2, "trousers": 7, "boots": 7 }, [
+		var pedlar := _resident("pedlar", [
 			"Fresh this morning! Well, fresh yesterday morning.",
 			"Nobody here has two coins to rub together, so we mostly swap.",
 			"The old man in the shop gets the good fish. I get what he leaves.",
@@ -219,7 +219,7 @@ func _people() -> void:
 		_move_in(pedlar, free.pop_front())
 
 	if _island.has_lake():
-		var angler := _resident("angler", { "skin": 1, "hair": 5, "hair_color": 4, "beard": 0, "hat": 5, "hat_color": 5, "top": 2, "top_color": 5, "trousers": 7, "boots": 6 }, [
+		var angler := _resident("angler", [
 			"Shh. They can hear you.",
 			"There's a carp in here older than I am.",
 			"Nothing yet. That's the nice part.",
@@ -234,7 +234,7 @@ func _people() -> void:
 		angler.stops.append(Stop.new(pier * Vector3(0.5, 0, length - 0.6), pier.basis.get_euler().y + PI, Act.ANGLE))
 		_move_in(angler, free.pop_front())
 
-	var girl := _resident("girl", { "skin": 2, "hair": 7, "hair_color": 3, "beard": 0, "hat": 0, "top": 3, "top_color": 4, "trousers": 4, "boots": 7 }, [
+	var girl := _resident("girl", [
 		"You can't catch me!",
 		"I saw a light in the chapel. A real one.",
 		"When I'm big I'll have a boat with an engine.",
@@ -243,7 +243,7 @@ func _people() -> void:
 	girl.stay = Vector2(2.5, 7.0)
 	girl.hours = Vector2(6.8, 19.2)
 	girl.stops.append_array(corners + [outlook, water, talks[0]])
-	var boy := _resident("boy", { "skin": 1, "hair": 3, "hair_color": 4, "beard": 0, "hat": 2, "hat_color": 2, "top": 1, "top_color": 5, "trousers": 7, "boots": 10 }, [
+	var boy := _resident("boy", [
 		"Wait for me!",
 		"The hens don't like it when you run. I tried.",
 		"Is that your boat? It's very small.",
@@ -254,7 +254,7 @@ func _people() -> void:
 	_move_in(girl, home)
 	_move_in(boy, home)
 
-	var watchman := _resident("night watchman", { "skin": 1, "hair": 0, "beard": 4, "hair_color": 5, "hat": 1, "hat_color": 10, "top": 0, "top_color": 4, "trousers": 10, "boots": 10 }, [
+	var watchman := _resident("night watchman", [
 		"All's well. Mostly.",
 		"Out late? Keep to the lamps.",
 		"I count the lights out at sea. Some nights there's one too many.",
@@ -272,8 +272,8 @@ func _people() -> void:
 	_creatures.append(dog)
 
 
-func _resident(who: String, look: Dictionary, lines: Array[String], size := 1.0) -> Resident:
-	return Resident.new(who, look, lines, size)
+func _resident(who: String, lines: Array[String], size := 1.0) -> Resident:
+	return Resident.new(who, lines, size)
 
 
 func _move_in(who: Resident, home: int) -> void:

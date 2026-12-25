@@ -13,7 +13,7 @@ const ROD_HOLD := Vector3(0.13, 0.98, -0.27)
 var _model: BoatModel
 var _rod: FishingRod
 var _oars: Oars
-var _body := PlayerBody.new()
+var _body := FolkBody.dressed(PlayerLook.mine())
 var _path := PackedVector3Array()
 var _path_length := 0.0
 ## Distance walked from the fishing spot towards the helm.
@@ -24,6 +24,9 @@ var _rod_in_hand := 0.0
 var _doing := &""
 var _before := BodyPose.new()
 var _shown := BodyPose.new()
+## The pose one physics step earlier. What is seen lies between the two.
+var _last := BodyPose.new()
+var _seen := BodyPose.new()
 var _blend := 1.0
 var _reeled := 0.0
 ## Thrown off balance by a crash: how far, and how fast.
@@ -43,6 +46,7 @@ func set_up(model: BoatModel, rod: FishingRod, oars: Oars) -> void:
 	scale = Vector3.ONE * PERSON_SCALE
 	add_child(_body)
 	_body.add_to_group("my_body")
+	_body.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	# Cabins are entered when the boat sets off; at an open helm there is a seat.
 	_goes_to_helm = model.helm == BoatModel.Helm.SEAT
 	_along = _path_length if _goes_to_helm else 0.0
@@ -100,8 +104,13 @@ func act(delta: float, throttle: float, rudder: float) -> void:
 	if _rod_in_hand > 0.0:
 		_hold_rod(pose, delta)
 	_keep_balance(pose, delta)
+	_last = _shown
 	_shown = pose
-	_body.apply(pose)
+
+
+func _process(delta: float) -> void:
+	_seen = BodyPose.mix(_last, _shown, Engine.get_physics_interpolation_fraction())
+	_body.apply(_seen, delta)
 
 
 ## Standing on deck, with a gesture now and then.
@@ -136,7 +145,7 @@ func _helm_pose() -> BodyPose:
 	if _model.oar:
 		_row(pose)
 	elif _model.tiller != Vector3.ZERO:
-		pose.hands[1] = transform.affine_inverse() * _model.tiller
+		pose.grip(1, transform.affine_inverse() * _model.tiller, Vector3(-0.4, 0.1, -1))
 		pose.spine = Vector3(-0.08, -0.12, 0)
 	return pose
 
@@ -147,19 +156,20 @@ func _row(pose: BodyPose) -> void:
 	if grip <= 0.0:
 		return
 	var to_body := transform.affine_inverse()
+	var ways: Array[Vector3] = [to_body.basis * _oars.inward(1), to_body.basis * _oars.inward(0)]
 	var handles: Array[Vector3] = [to_body * _oars.handle(1), to_body * _oars.handle(0)]
 	var ahead := -(handles[0].z + handles[1].z) * 0.5
 	var rowing := pose.spine
-	rowing.x = remap(ahead, 0.15, 0.8, 0.2, -0.8)
+	rowing.x = remap(ahead, 0.15, 0.8, 0.2, -0.68)
 	rowing.y = clampf((handles[0].z - handles[1].z) * -0.35, -0.25, 0.25)
 	pose.spine = pose.spine.lerp(rowing, grip)
-	pose.hips.z += rowing.x * 0.14 * grip
+	pose.hips.z += minf(rowing.x, 0.0) * 0.32 * grip
 	pose.feet[0] = pose.feet[0].lerp(Vector3(-0.15, 0.03, -0.64), grip)
 	pose.feet[1] = pose.feet[1].lerp(Vector3(0.15, 0.03, -0.64), grip)
 	# Every few strokes, a look over the shoulder to see where the boat is heading.
 	pose.head.y = lerpf(pose.head.y, -1.15 * smoothstep(0.75, 0.95, sin(_time * 0.8)), grip)
 	for i in 2:
-		pose.hands[i] = pose.hands[i].lerp(handles[i], grip)
+		pose.grip(i, handles[i], ways[i], grip, Vector3((i * 2 - 1) * 0.7, -0.2, -1))
 
 
 func _hold_rod(pose: BodyPose, delta: float) -> void:
@@ -177,15 +187,16 @@ func _hold_rod(pose: BodyPose, delta: float) -> void:
 	pose.head.y *= 1.0 - amount
 	pose.feet[0] = pose.feet[0].lerp(Vector3(-0.13, 0, -0.16), amount)
 	pose.feet[1] = pose.feet[1].lerp(Vector3(0.15, 0, 0.14), amount)
+	var way := to_body.basis * (_rod.grip(0.24) - _rod.grip(0.02))
 	for i in 2:
-		pose.hands[i] = pose.hands[i].lerp(grips[i], amount)
+		pose.grip(i, grips[i], way, amount, Vector3(0.6 - i * 1.2, -0.6, -0.5))
 
 
 ## The largest distance between a hand and the thing it should hold, in metres. For tests.
 func grip_error() -> float:
 	var worst := 0.0
 	for i in 2:
-		worst = maxf(worst, _body.palm(i).distance_to(_shown.hands[i]))
+		worst = maxf(worst, _body.palm(i).distance_to(_seen.hands[i]))
 	return worst
 
 

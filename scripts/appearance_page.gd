@@ -9,7 +9,7 @@ const SHOW_OFF := 5.0
 
 var _look: PlayerLook
 var _rows := {}
-var _body := PlayerBody.new()
+var _body := FolkBody.dressed(PlayerLook.mine())
 var _turn := 0.35
 var _time := 0.0
 
@@ -20,7 +20,7 @@ func _ready() -> void:
 	# Anchored, because the page has no size yet while it is hidden.
 	list.anchor_top = 0.5
 	list.offset_left = 76
-	list.offset_top = -292
+	list.offset_top = -316
 	list.add_theme_constant_override("separation", 4)
 	add_child(list)
 	for part: String in PlayerLook.PARTS:

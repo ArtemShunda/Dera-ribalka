@@ -13,14 +13,15 @@ const COUNTER := Vector3(0.27, 1.07, -0.56)
 
 ## What the player calls them, after "the".
 var title := ""
-## Painted for the dialogue window. Most people have none yet.
+## Painted for the dialogue window.
 var portrait: Texture2D
 ## While they talk to the player they stay where they are.
 var is_in_conversation := false
 var _lines: Array[String] = []
 var _work := Work.MIND_THE_SHOP
-## A PlayerBody, or a FolkBody for the new people.
-var _body: Node3D = PlayerBody.new()
+var _body: FolkBody
+## How far they bend forward when they stand.
+var _stoop := 0.0
 var _hammer: MeshInstance3D
 var _next_line := 0
 var _time := randf() * 20.0
@@ -44,7 +45,7 @@ static func fishmonger() -> Villager:
 		"New to fishing? Try the lake first. The perch there forgive a clumsy hand.",
 		"Bring me your catch one day, and I'll give you a fair price for it.",
 	]
-	who.portrait = load("res://assets/portraits/old_fisherman.webp")
+	who.portrait = Cast.portrait(who.title)
 	who._become(Folk.old_fisherman())
 	return who
 
@@ -60,17 +61,11 @@ static func builder() -> Villager:
 		"Rowing keeps you warm, but an engine gets you home before the storm.",
 		"Come back when you have some coins to spare. We'll find you a proper boat.",
 	]
-	who._dress({ "skin": 2, "hair": 3, "hair_color": 3, "beard": 1, "hat": 3, "hat_color": 7, "top": 3, "top_color": 5, "trousers": 7, "boots": 7 })
+	who._become_one_of("boat builder")
 	who._hammer = MeshInstance3D.new()
 	who._hammer.mesh = _hammer_mesh()
 	who._body.add_child(who._hammer)
 	return who
-
-
-func _init() -> void:
-	add_child(_body)
-	# They are moved in _process, and Godot would smooth that a second time.
-	_body.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 
 
 ## Whether the player can talk to them now.
@@ -117,18 +112,20 @@ func _process(delta: float) -> void:
 		Work.MIND_THE_SHOP:
 			pose = _behind_the_counter(attention)
 		Work.HAMMER:
-			pose = BodyPose.mix(_hammering(), pose, attention)
+			var hammer_down := pose
+			hammer_down.point(1, _hammer_way(attention), Vector3(-0.1, -1, -0.15), 1.2)
+			pose = BodyPose.mix(_hammering(), hammer_down, attention)
+			_talk_with_hand(pose, 0)
 	# The head turns first, and the rest of the body follows a little.
 	var turn := clampf(_toward, -1.9, 1.9) * attention
 	pose.head.y = lerpf(pose.head.y, turn * 0.45, attention)
-	if _body is FolkBody:
-		_body.gaze = _glance(turn - pose.head.y - turn * 0.55, attention)
+	_body.gaze = _glance(turn - pose.head.y - turn * 0.55, attention)
 	pose.spine.y += turn * 0.3
 	_body.rotation.y = turn * 0.25
-	_body.apply(pose)
+	_body.apply(pose, delta)
 	if _hammer:
 		_hammer.position = _body.palm(1)
-		_hammer.rotation.x = -0.5 + (_swing() * 1.1) * (1.0 - attention) - 0.6 * attention
+		_hammer.basis = Basis.looking_at(_hammer_way(attention), Vector3.UP)
 
 
 ## An old man at work: he leans on the counter, strokes his beard, waves when somebody comes in
@@ -157,21 +154,29 @@ func _behind_the_counter(attention: float) -> BodyPose:
 		var swing := sin(_since_sight * 9.0)
 		_raise_hand(pose, wave, Vector3(0.36 + swing * 0.03, 1.55, -0.22), Vector3(0.12 + swing * 0.28, 1, 0), Vector3(-1, 0.1, 0), 0.05)
 		pose.head.z -= 0.07 * wave
-	# An open hand while he talks, and a nod.
-	var talk := smoothstep(0.0, 0.4, _since_word) * (1.0 - smoothstep(3.2, 4.0, _since_word))
-	if talk > 0.0:
-		var beat := sin(_since_word * 4.2)
-		_raise_hand(pose, talk, Vector3(0.27, 1.24 + beat * 0.035, -0.42), Vector3(0.1, 0.25, -1), Vector3(0.75, 0.6, 0), 0.2)
-		pose.head += Vector3(sin(_since_word * 5.0) * 0.05, 0, sin(_since_word * 2.1) * 0.04) * talk
+	_talk_with_hand(pose, 1)
 	return pose
 
 
-func _raise_hand(pose: BodyPose, amount: float, spot: Vector3, fingers: Vector3, thumb: Vector3, curl: float) -> void:
+## An open hand while they talk, and a nod.
+func _talk_with_hand(pose: BodyPose, side: int) -> void:
+	var talk := smoothstep(0.0, 0.4, _since_word) * (1.0 - smoothstep(3.2, 4.0, _since_word))
+	if talk <= 0.0:
+		return
+	var beat := sin(_since_word * 4.2)
+	_raise_hand(pose, talk, Vector3(0.27, 1.24 + beat * 0.035, -0.42), Vector3(0.1, 0.25, -1), Vector3(0.75, 0.6, 0), 0.2, side)
+	pose.head += Vector3(sin(_since_word * 5.0) * 0.05, 0, sin(_since_word * 2.1) * 0.04) * talk
+
+
+## Described for the right hand; the left one mirrors it.
+func _raise_hand(pose: BodyPose, amount: float, spot: Vector3, fingers: Vector3, thumb: Vector3, curl: float, side := 1) -> void:
+	var mirror := Vector3(side * 2 - 1, 1, 1)
 	# In an arc over the edge of the counter, not through it.
-	pose.hands[1] = pose.hands[1].lerp(spot, amount) + Vector3(0, 0.06, 0.05) * sin(amount * PI)
-	pose.fingers[1] = pose.fingers[1].lerp(fingers.normalized(), amount)
-	pose.thumbs[1] = pose.thumbs[1].slerp(thumb.normalized(), amount)
-	pose.curl[1] = lerpf(pose.curl[1], curl, amount)
+	pose.hands[side] = pose.hands[side].lerp(spot * mirror, amount) + Vector3(0, 0.06, 0.05) * sin(amount * PI)
+	pose.fingers[side] = pose.fingers[side].lerp(fingers.normalized() * mirror, amount)
+	var from := pose.thumbs[side]
+	pose.thumbs[side] = from.lerp(thumb.normalized() * mirror, amount) if from.length() < 0.9 else from.slerp(thumb.normalized() * mirror, amount)
+	pose.curl[side] = lerpf(pose.curl[side], curl, amount)
 
 
 ## The eyes are faster than the head, and rest on the player. Alone, they wander.
@@ -194,23 +199,33 @@ func _hammering() -> BodyPose:
 	var up := _swing()
 	pose.spine = Vector3(-0.28 + up * 0.1, -0.1, 0)
 	pose.head = Vector3(-0.3, 0.0, 0)
-	pose.hands[0] = Vector3(-0.24, 0.98, -0.48)
+	pose.hands[0] = Vector3(-0.2, 1.0, -0.47)
+	pose.point(0, Vector3(1, 0.2, 0.1), Vector3(0.35, 0.1, -1), 0.45)
 	pose.hands[1] = Vector3(0.2, 1.02 + up * 0.36, -0.42 + up * 0.08)
+	pose.point(1, _hammer_way(0.0), Vector3(-0.15, -0.55, -0.7), 1.2)
 	return pose
 
 
-func _become(body: Node3D) -> void:
-	_body.free()
+## Where the head of the hammer points: up and down at work, and down while he looks up.
+func _hammer_way(attention: float) -> Vector3:
+	var angle := lerpf(-0.5 + _swing() * 1.1, -0.35, attention)
+	return Vector3(0, sin(angle), -cos(angle))
+
+
+func _become(body: FolkBody) -> void:
 	_body = body
+	# They are moved in _process, and Godot would smooth that a second time.
 	_body.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(_body)
 
 
-func _dress(choices: Dictionary) -> void:
-	var look := PlayerLook.new()
-	for part: String in choices:
-		look.choose(part, choices[part])
-	_body.look = look
+## Somebody from the cast: the title says who.
+func _become_one_of(who: String) -> void:
+	title = who
+	portrait = Cast.portrait(who)
+	var look := Cast.look(who)
+	_stoop = look.traits.get("stoop", 0.0)
+	_become(FolkBody.dressed(look))
 
 
 ## Held at the end of the handle, with the head ahead of the hand.

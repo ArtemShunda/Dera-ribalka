@@ -2,7 +2,7 @@ class_name FolkBody
 extends Node3D
 ## The body of one of the new people: a mesh on a skeleton, and a head with eyes that look and
 ## blink. Give it a BodyPose, and it bends elbows, wrists, fingers and knees so that everything
-## ends up where the pose wants it. The other people still have a PlayerBody.
+## ends up where the pose wants it.
 
 const SHOULDER := Vector3(0.175, 0.46, -0.01)
 const HIP := Vector3(0.1, -0.02, 0)
@@ -15,6 +15,10 @@ const ANKLE := 0.09
 ## From the wrist to the middle of the palm, and from the middle of the hand to its skin.
 const PALM := 0.088
 const GRIP := 0.03
+## How far a shoulder can be stretched towards something.
+const SHOULDER_REACH := 0.06
+## How fast a hand can turn at the wrist, in radians a second.
+const WRIST_SPEED := 11.0
 const KNUCKLES := 0.1
 const FINGERS := 0.042
 const THUMB := Vector3(0, -0.03, -0.035)
@@ -24,20 +28,27 @@ const HEM := Vector3(0.228, 0.145, 0.2)
 const EYE_REACH := Vector2(0.0075, 0.003)
 
 ## The first bones belong to the trunk, then each side has its own set.
-enum Bone { HEM, PELVIS, TORSO, SIDES }
+enum Bone { HEM, PELVIS, TORSO, SKIRT_KNEES, SKIRT_HEM, SIDES }
 enum Limb { SHOULDER, UPPER_ARM, ELBOW, FOREARM, HAND, FINGER_1, FINGER_2, THUMB, THIGH, KNEE, SHIN, FOOT, COUNT }
 
 ## Where the eyes look, seen from the head: radians to the left, and up.
 var gaze := Vector2.ZERO
 ## Blinks by itself while this is on.
 var can_blink := true
+## What this body wears, unless it was made as somebody special. Change it with wear().
+var look: PlayerLook
+## Children have larger heads for their size.
+var head_size := 1.0
 
 var _skeleton := Skeleton3D.new()
+var _mesh := MeshInstance3D.new()
 var _head := MeshInstance3D.new()
+var _eyes: Array[Node3D] = []
 var _irises: Array[MeshInstance3D] = []
 var _lids: Array[MeshInstance3D] = []
 var _palms: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 var _curl: Array[float] = [-1.0, -1.0]
+var _turns: Array[Quaternion] = [Quaternion.IDENTITY, Quaternion.IDENTITY]
 var _until_blink := randf_range(1.0, 4.0)
 var _blink := 0.0
 
@@ -49,6 +60,8 @@ static func bone(limb: Limb, side: int) -> int:
 ## Where a bone is while the mesh is made: standing straight, with hanging arms.
 static func rest(index: int) -> Vector3:
 	var hips := Vector3(0, BodyPose.HIP_HEIGHT, 0)
+	if index == Bone.SKIRT_KNEES or index == Bone.SKIRT_HEM:
+		return Vector3(0, Folk.SKIRT_KNEES if index == Bone.SKIRT_KNEES else Folk.SKIRT_HEM, 0)
 	if index < Bone.SIDES:
 		return hips
 	var mirror := Vector3((index - Bone.SIDES) / Limb.COUNT * 2 - 1, 1, 1)
@@ -67,6 +80,13 @@ static func rest(index: int) -> Vector3:
 	return hip + Vector3.DOWN * (THIGH + SHIN)
 
 
+## Somebody who looks as chosen.
+static func dressed(new_look: PlayerLook) -> FolkBody:
+	var body := FolkBody.new(Folk.of(new_look))
+	body.look = new_look
+	return body
+
+
 ## "parts" comes from Folk: the body, the head, and an iris and a lid for each eye.
 func _init(parts: Dictionary) -> void:
 	for i in Bone.SIDES + Limb.COUNT * 2:
@@ -76,30 +96,48 @@ func _init(parts: Dictionary) -> void:
 		_skeleton.set_bone_parent(bone(Limb.FINGER_2, side), bone(Limb.FINGER_1, side))
 		_skeleton.set_bone_parent(bone(Limb.THUMB, side), bone(Limb.HAND, side))
 	add_child(_skeleton)
-	var body := MeshInstance3D.new()
-	body.mesh = parts.body
 	var skin := Skin.new()
 	for i in _skeleton.get_bone_count():
 		skin.add_bind(i, Transform3D(Basis.IDENTITY, -rest(i)))
-	body.skin = skin
+	_mesh.skin = skin
 	# The mesh is made in one pose and seen in others.
-	body.custom_aabb = AABB(Vector3(-1.1, -0.4, -1.2), Vector3(2.2, 2.7, 2.4))
-	_skeleton.add_child(body)
-	body.skeleton = NodePath("..")
-	_head.mesh = parts.head
+	_mesh.custom_aabb = AABB(Vector3(-1.1, -0.4, -1.2), Vector3(2.2, 2.7, 2.4))
+	_skeleton.add_child(_mesh)
+	_mesh.skeleton = NodePath("..")
 	add_child(_head)
 	for i in 2:
 		var eye := Node3D.new()
-		eye.transform = Folk.eye_place(i * 2.0 - 1.0)
 		_head.add_child(eye)
-		for part: Array in [[parts.irises[i], _irises], [parts.lids[i], _lids]]:
+		_eyes.append(eye)
+		for pieces: Array in [_irises, _lids]:
 			var piece := MeshInstance3D.new()
-			piece.mesh = part[0]
 			piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			eye.add_child(piece)
-			part[1].append(piece)
+			pieces.append(piece)
 		_lids[i].position.y = Folk.LID_TOP
 		_lids[i].hide()
+	_put_on(parts)
+
+
+func wear(new_look: PlayerLook) -> void:
+	look = new_look
+	_put_on(Folk.of(look))
+
+
+## Seen through its own eyes: the head only casts a shadow.
+func hide_head() -> void:
+	_head.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	for eye in _eyes:
+		eye.hide()
+
+
+func _put_on(parts: Dictionary) -> void:
+	_mesh.mesh = parts.body
+	_head.mesh = parts.head
+	for i in 2:
+		_eyes[i].transform = parts.eyes[i]
+		_irises[i].mesh = parts.irises[i]
+		_lids[i].mesh = parts.lids[i]
 
 
 func _ready() -> void:
@@ -121,17 +159,19 @@ func _process(delta: float) -> void:
 		_irises[i].position = Vector3(clampf(-gaze.x / 0.7, -1.0, 1.0) * EYE_REACH.x, clampf(gaze.y / 0.4, -1.0, 1.0) * EYE_REACH.y, 0)
 
 
-func apply(pose: BodyPose) -> void:
+## With the time since the last pose, wrists turn no faster than they can.
+func apply(pose: BodyPose, delta := INF) -> void:
 	var torso := Transform3D(Basis.from_euler(pose.spine), pose.hips)
 	var pelvis := Transform3D(Basis.from_euler(pose.pelvis + pose.spine * Vector3(0.3, 0.2, 0.3)), pose.hips)
 	_skeleton.set_bone_pose(Bone.TORSO, torso)
 	_skeleton.set_bone_pose(Bone.PELVIS, pelvis)
 	# The head stays level when the back bends.
-	_head.transform = Transform3D(Basis.from_euler(Vector3(pose.spine.x * 0.25, pose.spine.y, pose.spine.z * 0.3) + pose.head), torso * NECK)
+	_head.transform = Transform3D(Basis.from_euler(Vector3(pose.spine.x * 0.25, pose.spine.y, pose.spine.z * 0.3) + pose.head).scaled(Vector3.ONE * head_size), torso * NECK)
 	for i in 2:
-		_place_arm(i, pose, torso)
-	var knees := [_place_leg(0, pose, pelvis), _place_leg(1, pose, pelvis)]
-	_drape(pose, pelvis.basis, knees)
+		_place_arm(i, pose, torso, delta)
+	var legs := [_place_leg(0, pose, pelvis), _place_leg(1, pose, pelvis)]
+	_drape(pose, pelvis.basis, [legs[0][0], legs[1][0]])
+	_drape_skirt(pose, legs)
 
 
 ## The middle of what a hand holds or touches, seen from the body.
@@ -143,7 +183,7 @@ func head_place() -> Transform3D:
 	return _head.transform
 
 
-func _place_arm(i: int, pose: BodyPose, torso: Transform3D) -> void:
+func _place_arm(i: int, pose: BodyPose, torso: Transform3D, delta: float) -> void:
 	var side := i * 2.0 - 1.0
 	var goal := pose.hands[i]
 	var shoulder := torso * (SHOULDER * Vector3(side, 1, 1))
@@ -158,7 +198,16 @@ func _place_arm(i: int, pose: BodyPose, torso: Transform3D) -> void:
 	if hold > 0.001:
 		var fingers := pose.fingers[i] if pose.fingers[i].length() > 0.01 else ahead + Vector3.DOWN * 0.25
 		turn = Basis(turn.get_rotation_quaternion().slerp(_grasp(pose.thumbs[i], fingers).get_rotation_quaternion(), hold))
+	var wanted := turn.get_rotation_quaternion()
+	var angle := _turns[i].angle_to(wanted)
+	if angle > WRIST_SPEED * delta:
+		wanted = _turns[i].slerp(wanted, WRIST_SPEED * delta / angle)
+		turn = Basis(wanted)
+	_turns[i] = wanted
 	var to_palm := turn * Vector3(-side * GRIP, -PALM, 0)
+	# Reaching far, the shoulder goes along.
+	var missing := shoulder.distance_to(goal - to_palm) - UPPER_ARM - FOREARM + 0.003
+	shoulder += (goal - to_palm - shoulder).normalized() * clampf(missing, 0.0, SHOULDER_REACH)
 	var arm := _bend(shoulder, goal - to_palm, UPPER_ARM, FOREARM, pole)
 	var elbow := arm[0]
 	var wrist := arm[1]
@@ -166,7 +215,7 @@ func _place_arm(i: int, pose: BodyPose, torso: Transform3D) -> void:
 	_palms[i] = wrist + to_palm
 	var upper := (elbow - shoulder).normalized()
 	var lower := (wrist - elbow).normalized()
-	_move_bone(Limb.SHOULDER, i, _hang(upper + torso.basis.x * side * 0.7, across), shoulder)
+	_move_bone(Limb.SHOULDER, i, _hang(upper + torso.basis.x * side * 0.25, across), shoulder)
 	_move_bone(Limb.UPPER_ARM, i, _hang(upper, across), shoulder)
 	_move_bone(Limb.ELBOW, i, _hang(upper + lower, across), elbow)
 	_move_bone(Limb.FOREARM, i, _hang(lower, across), elbow)
@@ -179,7 +228,8 @@ func _place_arm(i: int, pose: BodyPose, torso: Transform3D) -> void:
 		_move_bone(Limb.THUMB, i, Basis(Vector3.BACK, -side * (curl * 0.9 - 0.25)), THUMB * Vector3(side, 1, 1))
 
 
-func _place_leg(i: int, pose: BodyPose, pelvis: Transform3D) -> Vector3:
+## Gives the knee and the ankle.
+func _place_leg(i: int, pose: BodyPose, pelvis: Transform3D) -> Array[Vector3]:
 	var side := i * 2.0 - 1.0
 	var hip := pelvis * (HIP * Vector3(side, 1, 1))
 	var leg := _bend(hip, pose.feet[i] + Vector3(0, ANKLE, 0), THIGH, SHIN, Vector3(side * 0.16, 0.1, -1))
@@ -189,7 +239,7 @@ func _place_leg(i: int, pose: BodyPose, pelvis: Transform3D) -> Vector3:
 	_move_bone(Limb.KNEE, i, _hang(upper + lower, leg[2]), leg[0])
 	_move_bone(Limb.SHIN, i, _hang(lower, leg[2]), leg[0])
 	_move_bone(Limb.FOOT, i, Basis(Vector3.RIGHT, pose.toes[i]), leg[1])
-	return leg[0]
+	return [leg[0], leg[1]]
 
 
 ## The coat hangs from the hips, and gives way to the thighs.
@@ -197,14 +247,39 @@ func _drape(pose: BodyPose, turn: Basis, knees: Array) -> void:
 	var front := HEM.z
 	var back := HEM.z
 	var side := HEM.x
+	# On a seat it lies on the lap: it turns with whichever thigh is raised less.
+	var raised := INF
+	for knee: Vector3 in knees:
+		var thigh := turn.inverse() * (knee - pose.hips)
+		raised = minf(raised, atan2(-thigh.z, -thigh.y))
+	turn *= Basis(Vector3.RIGHT, clampf(raised - 0.25, 0.0, 1.3) * 0.7)
 	for knee: Vector3 in knees:
 		# Where the thigh passes the hem.
-		var spot := (knee - pose.hips) * 0.4
-		front = maxf(front, -spot.z + 0.12)
-		back = maxf(back, spot.z + 0.12)
+		var spot := turn.inverse() * (knee - pose.hips) * 0.4
+		front = maxf(front, -spot.z + 0.15)
+		back = maxf(back, spot.z + 0.14)
 		side = maxf(side, absf(spot.x) + 0.12)
 	var drape := Basis(Vector3(side / HEM.x, 0, 0), Vector3(0, 1, (front - back) * 0.5 / HEM.y), Vector3(0, 0, (front + back) * 0.5 / HEM.z))
 	_skeleton.set_bone_pose(Bone.HEM, Transform3D(turn * drape, pose.hips))
+
+
+## A long skirt has a ring around both knees and one around both shins.
+func _drape_skirt(pose: BodyPose, legs: Array) -> void:
+	var hem_share := (Folk.SKIRT_KNEES - Folk.SKIRT_HEM) / SHIN
+	var knees := (legs[0][0] + legs[1][0]) as Vector3 * 0.5
+	var ankles := (legs[0][1] + legs[1][1]) as Vector3 * 0.5
+	var above := (pose.hips - knees).normalized()
+	var below := (knees - ankles).normalized()
+	for ring: Array in [[Bone.SKIRT_KNEES, 0.0, above + below, Folk.SKIRT_WIDTHS[1]], [Bone.SKIRT_HEM, hem_share, below, Folk.SKIRT_WIDTHS[0]]]:
+		var left: Vector3 = legs[0][0].lerp(legs[0][1], ring[1])
+		var right: Vector3 = legs[1][0].lerp(legs[1][1], ring[1])
+		var turn := _hang(-ring[2], Vector3.RIGHT)
+		var apart := turn.inverse() * (right - left) * 0.5
+		var size: Vector2 = ring[3]
+		# Wide enough for both legs, and never less than it hangs by itself.
+		var wide := maxf(1.0, (absf(apart.x) + 0.11) / size.x)
+		var deep := maxf(1.0, (absf(apart.z) + 0.16) / size.y)
+		_skeleton.set_bone_pose(ring[0], Transform3D(turn * Basis.from_scale(Vector3(wide, 1, deep)), (left + right) * 0.5))
 
 
 func _move_bone(limb: Limb, side: int, turn: Basis, place: Vector3) -> void:

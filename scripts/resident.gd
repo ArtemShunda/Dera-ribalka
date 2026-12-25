@@ -59,6 +59,8 @@ var _is_going_home := false
 var _wait := 0.0
 var _speed := 0.0
 var _steps := 0.0
+## 0 standing, 1 walking.
+var _stride := 0.0
 var _seated := 0.0
 var _patience := PATIENCE
 var _player_distance := INF
@@ -71,16 +73,14 @@ var _saved_time := 0.0
 var _frame := randi() % 4
 
 
-func _init(who: String, look: Dictionary, lines: Array[String], size := 1.0) -> void:
-	super()
-	title = who
+func _init(who: String, lines: Array[String], size := 1.0) -> void:
 	_lines = lines
 	_size = size
-	_dress(look)
+	_become_one_of(who)
 	_body.scale = Vector3.ONE * size
 	if size < 0.9:
 		# Children have larger heads.
-		_body.head_size = 1.22
+		_body.head_size = 1.28
 	# They are moved in _process, and Godot would smooth that a second time.
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	var shape := CapsuleShape3D.new()
@@ -417,7 +417,9 @@ func _turn_to(yaw: float, delta: float) -> void:
 
 
 func _move_body(delta: float) -> void:
-	var walking := clampf(_speed / 0.7, 0.0, 1.0)
+	# Nobody breaks into a walk from one moment to the next.
+	_stride = move_toward(_stride, clampf(_speed / 0.7, 0.0, 1.0), delta * 2.4)
+	var walking := smoothstep(0.0, 1.0, _stride)
 	var act := _stop.act if _stop and not _is_walking and leader == null else Act.STAND
 	if _is_walking and _next < _route.size():
 		var way := _route[_next] - position
@@ -432,9 +434,15 @@ func _move_body(delta: float) -> void:
 		pose = BodyPose.mix(pose, BodyPose.walk(_steps, _pace_share()), walking)
 	var turn := clampf(_toward, -1.7, 1.7) * attention
 	pose.head.y = lerpf(pose.head.y, turn * 0.55, attention)
+	pose.spine.x -= _stoop * (1.0 - _seated)
+	pose.head.x += _stoop * 0.5
+	_body.gaze = _glance(turn * 0.35, attention)
 	pose.spine.y += turn * (0.12 if act in [Act.SIT, Act.ANGLE] else 0.3)
-	_hold(pose, act, walking)
-	_body.apply(pose)
+	var busy := _hold(pose, act, walking)
+	if not busy[0] or not busy[1]:
+		_talk_with_hand(pose, 0 if busy[1] else 1)
+	_body.apply(pose, delta)
+	_place_props()
 	if walking > 0.5 and int(_steps) != int(_steps - _speed * delta / _step_length()) and _player_distance < 14.0 and is_inside_tree():
 		_step_sound.pitch_scale = randf_range(0.86, 1.06) / sqrt(_size)
 		_step_sound.play()
@@ -447,25 +455,32 @@ func _act_pose(act: Act, attention: float) -> BodyPose:
 			# Talking with the hands, by turns.
 			var turn := sin(Time.get_ticks_msec() * 0.0007) * (1.0 if _stop.get_instance_id() > _stop.partner.get_instance_id() else -1.0)
 			var speaking := smoothstep(-0.1, 0.3, turn) * (1.0 - attention) if _has_company() else 0.0
-			pose.hands[1] = pose.hands[1].lerp(Vector3(0.24, 1.08 + sin(_time * 4.1) * 0.07, -0.34 + sin(_time * 2.7) * 0.05), speaking)
-			pose.hands[0] = pose.hands[0].lerp(Vector3(-0.24, 1.0 + sin(_time * 3.3 + 1.0) * 0.06, -0.3), speaking * 0.7)
+			pose.hands[1] = pose.hands[1].lerp(Vector3(0.24, 1.12 + sin(_time * 4.1) * 0.06, -0.38 + sin(_time * 2.7) * 0.04), speaking)
+			pose.hands[0] = pose.hands[0].lerp(Vector3(-0.24, 1.02 + sin(_time * 3.3 + 1.0) * 0.05, -0.33), speaking * 0.7)
+			# Open hands, the palms turned up a little.
+			pose.point(1, Vector3(0.8, 0.5 + sin(_time * 4.1) * 0.2, 0), Vector3(0.05, 0.25, -1), 0.22, speaking)
+			pose.point(0, Vector3(-0.6, 0.8, 0), Vector3(0.1, 0.1, -1), 0.3, speaking * 0.7)
 			pose.head.x += sin(_time * 3.0) * 0.06 * (1.0 - speaking)
 		Act.DRAW_WATER:
 			# Hand over hand on the rope.
 			for i in 2:
 				var pull := fposmod(_time * 0.8 + i * 0.5, 1.0)
-				pose.hands[i] = Vector3((i * 2 - 1) * 0.05, 1.42 - 0.42 * smoothstep(0.0, 0.75, pull) + 0.42 * smoothstep(0.75, 1.0, pull), -0.4)
+				var release := smoothstep(0.72, 0.8, pull) * (1.0 - smoothstep(0.93, 1.0, pull))
+				pose.grip(i, Vector3((i * 2 - 1) * (0.012 + 0.05 * release), 1.42 - 0.42 * smoothstep(0.0, 0.75, pull) + 0.42 * smoothstep(0.75, 1.0, pull), -0.4 + 0.05 * release), Vector3.UP)
+				pose.curl[i] = 1.25 - 0.8 * release
 			pose.spine.x = -0.14 + sin(_time * 10.0) * 0.02
 			pose.head.x = -0.25
 		Act.HANG_WASHING, Act.HANG_FISH:
 			var reach := smoothstep(-0.4, 0.4, sin(_time * 0.9))
 			for i in 2:
 				var side := i * 2 - 1
-				pose.hands[i] = Vector3(side * 0.2, lerpf(1.0, 1.72, reach), -0.36 + 0.02 * sin(_time * 7.0 + i))
+				pose.hands[i] = Vector3(side * 0.2, lerpf(1.0, 1.7, reach), -0.36 + 0.02 * sin(_time * 7.0 + i))
+				# Between thumb and fingers.
+				pose.point(i, Vector3(-side, 0.15, 0.3), Vector3(-side * 0.25, lerpf(-0.3, 0.9, reach), -0.8), 0.55 + 0.15 * sin(_time * 7.0 + i))
 			pose.spine.x = lerpf(-0.22, 0.02, reach)
 			pose.head.x = lerpf(-0.3, 0.2, reach)
 		Act.LOOK_OUT:
-			pose = BodyPose.mix(pose, BodyPose.gesture(1 if fmod(_time, 24.0) < 12.0 else 0, _time), smoothstep(-0.2, 0.2, sin(_time * TAU / 12.0)) * (1.0 - attention))
+			pose = BodyPose.mix(pose, BodyPose.gesture(1 if fmod(_time, 24.0) < 12.0 else 0, _time), smoothstep(0.0, 0.4, sin(_time * TAU / 12.0)) * (1.0 - attention))
 		Act.SELL:
 			var cycle := fmod(_time, 19.0)
 			pose = BodyPose.mix(pose, BodyPose.gesture(3 if cycle < 9.5 else 0, _time), smoothstep(4.0, 4.7, fmod(cycle, 9.5)) * (1.0 - smoothstep(8.6, 9.3, fmod(cycle, 9.5))))
@@ -474,41 +489,56 @@ func _act_pose(act: Act, attention: float) -> BodyPose:
 	return pose
 
 
-## Shows what they need for this, and puts their hands on it.
-func _hold(pose: BodyPose, act: Act, walking: float) -> void:
+## Shows what they need for this, and puts their hands on it. Tells which hands are busy.
+func _hold(pose: BodyPose, act: Act, walking: float) -> Array[bool]:
+	var busy: Array[bool] = [false, false]
+	# They let go before what they held is put away.
+	var hold := 1.0 - smoothstep(0.0, 0.6, _stride)
 	for kind: String in _props:
 		var prop: Node3D = _props[kind]
 		match kind:
 			"bucket":
 				prop.visible = walking > 0.3
-				pose.hands[1] = pose.hands[1].lerp(Vector3(0.31, 0.72, -0.02), walking)
-				prop.position = _body.palm(1) + Vector3(0, -0.02, 0)
+				pose.grip(1, Vector3(0.33, 0.775, -0.03 + sin(_steps * PI) * 0.03), Vector3.FORWARD, walking, Vector3(-0.15, -1, 0))
 				prop.rotation.x = sin(_steps * PI) * 0.12
+				busy[1] = prop.visible
 			"lantern":
 				prop.visible = true
-				pose.hands[1] = Vector3(0.27, 1.12 + 0.01 * sin(_time * 1.7), -0.34)
-				prop.position = _body.palm(1) + Vector3(0, -0.02, 0)
+				pose.grip(1, Vector3(0.27, 1.14 + 0.01 * sin(_time * 1.7), -0.36), Vector3(-1, 0.25, 0), 1.0, Vector3(-0.1, -0.1, -1))
 				prop.rotation.x = sin(_steps * PI) * 0.1
+				busy[1] = true
 			"broom":
-				prop.visible = act == Act.SWEEP and walking < 0.3
+				prop.visible = act == Act.SWEEP and _stride < 0.55
 				if not prop.visible:
 					continue
 				var stroke := sin(_time * 3.4) * (1.0 - smoothstep(0.0, 1.0, _attention))
 				var top := Vector3(0.12, 1.32, -0.22)
 				var foot := Vector3(-0.1 + stroke * 0.32, 0.03 + 0.05 * maxf(cos(_time * 3.4), 0.0), -0.75)
 				_lay_along(prop, top, foot)
-				pose.hands = [top.lerp(foot, 0.36), top.lerp(foot, 0.06)]
-				pose.spine = Vector3(-0.16, stroke * 0.12, 0)
-				pose.head.x = -0.22
+				pose.grip(0, top.lerp(foot, 0.36), top - foot, hold, Vector3(0.6, 0.0, -0.8))
+				pose.grip(1, top.lerp(foot, 0.06), top - foot, hold, Vector3(-0.7, 0.0, -0.7))
+				busy = [true, true]
+				pose.spine = pose.spine.lerp(Vector3(-0.16, stroke * 0.12, 0), hold)
+				pose.head.x = lerpf(pose.head.x, -0.22, hold)
 			"rod":
-				prop.visible = act == Act.ANGLE and walking < 0.3
+				prop.visible = act == Act.ANGLE and _stride < 0.55
 				if not prop.visible:
 					continue
 				var twitch := pow(maxf(sin(_time * 0.37), 0.0), 40.0) * 0.25
 				var butt := Vector3(0.14, 0.92, -0.08)
 				var tip := butt + Vector3(-0.02, 0.62 + twitch, -1.0)
 				_lay_along(prop, butt, tip)
-				pose.hands = [butt.lerp(tip, 0.38), butt.lerp(tip, 0.1)]
+				pose.grip(0, butt.lerp(tip, 0.34), tip - butt, hold, Vector3(0.6, -0.5, -0.5))
+				pose.grip(1, butt.lerp(tip, 0.1), tip - butt, hold, Vector3(-0.5, -0.6, -0.5))
+				busy = [true, true]
+	return busy
+
+
+## What hangs from a hand goes where the hand went.
+func _place_props() -> void:
+	for kind: String in ["bucket", "lantern"]:
+		if _props.has(kind):
+			_props[kind].position = _body.palm(1)
 
 
 ## The prop's -Z runs from one point to the other.

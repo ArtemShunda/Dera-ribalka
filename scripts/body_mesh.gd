@@ -7,14 +7,22 @@ const SIDES := 9
 
 ## What is added next belongs to this bone.
 var bone := 0
+## Given a point, tells the two bones it hangs between, and the share of the second.
+## While this is set it takes the place of "bone".
+var weigh := Callable()
 
 var _bones := PackedInt32Array()
+var _seconds := PackedInt32Array()
+var _shares := PackedFloat32Array()
 
 
 func triangle(a: Vector3, b: Vector3, c: Vector3, color: Color, outward: Vector3, glow := false) -> void:
 	super(a, b, c, color, outward, glow)
 	while _bones.size() < _solid[0].size():
-		_bones.append(bone)
+		var weight: Array = weigh.call(_solid[0][_bones.size()]) if weigh.is_valid() else [bone, bone, 0.0]
+		_bones.append(weight[0])
+		_seconds.append(weight[1])
+		_shares.append(weight[2])
 
 
 ## Slices from one end to the other: middle, half width, half depth, colour up to the next slice, bone.
@@ -51,7 +59,9 @@ func build_skinned() -> ArrayMesh:
 	weights.resize(_bones.size() * 4)
 	for i in _bones.size():
 		bones[i * 4] = _bones[i]
-		weights[i * 4] = 1.0
+		weights[i * 4] = 1.0 - _shares[i]
+		bones[i * 4 + 1] = _seconds[i]
+		weights[i * 4 + 1] = _shares[i]
 	var surface := []
 	surface.resize(Mesh.ARRAY_MAX)
 	surface[Mesh.ARRAY_VERTEX] = _solid[0]

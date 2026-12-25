@@ -1,0 +1,40 @@
+class_name Cast
+## The people of the village: what each of them wears and what sets them apart.
+## See PlayerLook for the choices, and Folk for the traits.
+
+const PEOPLE := {
+	"boat builder": [{ "skin": 2, "eyes": 2, "hair": 3, "hair_color": 3, "beard": 1, "hat": 3, "hat_color": 7, "top": 3, "top_color": 5, "trousers": 7, "boots": 7 },
+			{ "girth": 1.1, "jaw": 1.08 }],
+	"old miner": [{ "skin": 1, "eyes": 4, "hair": 1, "hair_color": 5, "beard": 3, "hat": 3, "hat_color": 10, "top": 4, "top_color": 7, "trousers": 10, "boots": 7 },
+			{ "is_old": true, "girth": 0.98, "eye_size": 1.0, "stoop": 0.1 }],
+	"widow": [{ "skin": 0, "eyes": 4, "hair": 6, "hair_color": 5, "beard": 0, "hat": 6, "hat_color": 10, "top": 5, "top_color": 10, "trousers": 10, "boots": 10 },
+			{ "is_old": true, "lashes": true, "girth": 0.96, "jaw": 0.9, "eye_size": 1.04, "stoop": 0.06 }],
+	"washerwoman": [{ "skin": 2, "eyes": 0, "hair": 6, "hair_color": 1, "beard": 0, "hat": 0, "top": 5, "top_color": 6, "trousers": 6, "boots": 7 },
+			{ "lashes": true, "apron": true, "girth": 1.13, "eye_size": 1.1 }],
+	"deckhand": [{ "skin": 3, "eyes": 0, "hair": 3, "hair_color": 0, "beard": 2, "hat": 2, "hat_color": 4, "top": 1, "top_color": 9, "trousers": 4, "boots": 10 },
+			{ "jaw": 1.1 }],
+	"pedlar": [{ "skin": 1, "eyes": 3, "hair": 2, "hair_color": 3, "beard": 1, "hat": 3, "hat_color": 6, "top": 4, "top_color": 2, "trousers": 7, "boots": 7 },
+			{ "girth": 1.22, "jaw": 1.12, "eye_size": 1.04 }],
+	"angler": [{ "skin": 1, "eyes": 1, "hair": 5, "hair_color": 4, "beard": 0, "hat": 5, "hat_color": 5, "top": 2, "top_color": 5, "trousers": 7, "boots": 6 },
+			{ "lashes": true, "girth": 0.94, "jaw": 0.88, "eye_size": 1.13 }],
+	"girl": [{ "skin": 2, "eyes": 2, "hair": 7, "hair_color": 3, "beard": 0, "hat": 0, "top": 3, "top_color": 4, "trousers": 4, "boots": 7 },
+			{ "is_child": true, "lashes": true, "jaw": 1.08, "eye_size": 1.3 }],
+	"boy": [{ "skin": 1, "eyes": 0, "hair": 3, "hair_color": 4, "beard": 0, "hat": 2, "hat_color": 2, "top": 1, "top_color": 5, "trousers": 7, "boots": 10 },
+			{ "is_child": true, "jaw": 1.12, "eye_size": 1.26 }],
+	"night watchman": [{ "skin": 1, "eyes": 4, "hair": 0, "hair_color": 5, "beard": 4, "hat": 1, "hat_color": 10, "top": 0, "top_color": 4, "trousers": 10, "boots": 10 },
+			{ "is_old": true, "girth": 1.04, "eye_size": 1.02 }],
+}
+
+
+static func look(who: String) -> PlayerLook:
+	var made := PlayerLook.new()
+	for part: String in PEOPLE[who][0]:
+		made.choose(part, PEOPLE[who][0][part])
+	made.traits = PEOPLE[who][1]
+	return made
+
+
+## The painting for the dialogue window, if there is one.
+static func portrait(who: String) -> Texture2D:
+	var path := "res://assets/portraits/%s.webp" % who.replace(" ", "_")
+	return load(path) if ResourceLoader.exists(path) else null

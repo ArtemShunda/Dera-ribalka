@@ -1,6 +1,6 @@
 class_name BodyPose
 extends RefCounted
-## Where a body's hips, hands and feet are. PlayerBody bends the arms and legs to fit.
+## Where a body's hips, hands and feet are. FolkBody bends the arms and legs to fit.
 ## The body faces -Z and stands on y = 0. Arrays hold the left side first, then the right.
 
 const HIP_HEIGHT := 0.945
@@ -11,11 +11,10 @@ var hips := Vector3(0, HIP_HEIGHT, 0)
 ## Rotations: x leans back, y turns left, z tilts left.
 var spine := Vector3.ZERO
 var head := Vector3.ZERO
-var hands: Array[Vector3] = [Vector3(-0.27, 0.8, -0.06), Vector3(0.27, 0.8, -0.06)]
+var hands: Array[Vector3] = [Vector3(-0.285, 0.785, -0.05), Vector3(0.285, 0.785, -0.05)]
 var feet: Array[Vector3] = [Vector3(-0.12, 0, 0), Vector3(0.12, 0, 0.02)]
 ## How far the toes point up.
 var toes: Array[float] = [0.0, 0.0]
-# The rest is only for a FolkBody, which has wrists and fingers.
 var pelvis := Vector3.ZERO
 ## How far every joint of the fingers bends, in radians: 0 is a flat hand, 1.2 a fist.
 var curl: Array[float] = [0.3, 0.3]
@@ -69,7 +68,7 @@ static func walk(steps: float, pace: float, way := Vector2(0, 1)) -> BodyPose:
 	var reach := Vector2(aside * lerpf(0.15, 0.2, pace), ahead * lerpf(0.26, 0.46, pace) * (1.0 - 0.3 * back))
 	var strolling := maxf(back, absf(aside) * 0.7)
 	var bounce := absf(sin(steps * PI))
-	pose.hips.y += -0.085 - 0.03 * pace - 0.012 * strolling + bounce * lerpf(0.025, 0.06, pace) * (1.0 - 0.4 * strolling)
+	pose.hips.y += -0.05 - 0.065 * pace - 0.012 * strolling + bounce * lerpf(0.032, 0.06, pace) * (1.0 - 0.4 * strolling)
 	# Lean into the way ahead, and sit back a little when walking backwards.
 	pose.spine = Vector3(-lerpf(0.05, 0.2, pace) * ahead - 0.1 * back, 0, -aside * lerpf(0.05, 0.12, pace))
 	for i in 2:
@@ -92,15 +91,42 @@ static func walk(steps: float, pace: float, way := Vector2(0, 1)) -> BodyPose:
 		pose.feet[i] = Vector3(side * apart + forward * reach.x, lift * lerpf(0.1, 0.24, pace) * (1.0 - 0.45 * strolling), -forward * reach.y)
 		# Going back, the toes touch down first and the heel follows.
 		pose.toes[i] = roll * maxf(ahead, 0.0) + (-0.45 * lift - 0.25 * smoothstep(0.4, 1.0, forward)) * back - 0.15 * lift * absf(aside)
-		# Arms swing against the legs. Backwards and sideways they are held out for balance.
-		var raised := lerpf(0.02, 0.26, pace)
+		# Going back and aside, the arms are held out for balance.
 		var swinging := forward * ahead * (1.0 - 0.5 * back)
-		pose.hands[i] = Vector3(side * (lerpf(0.27, 0.23, pace) + 0.12 * strolling),
-				0.8 + raised + 0.1 * strolling + maxf(-swinging, 0.0) * lerpf(0.06, 0.16, pace),
-				-0.06 - raised * 0.5 + swinging * lerpf(0.2, 0.3, pace) - 0.06 * strolling)
-		pose.hands[i].x += forward * aside * 0.06
-		pose.spine.y += side * swinging * -0.06
+		_swing_arm(pose, i, swinging * lerpf(0.42, 0.8, pace) - 0.4 * pace, lerpf(0.22, 1.45, pace) + 0.35 * strolling + maxf(swinging, 0.0) * lerpf(0.25, 0.3, pace),
+				lerpf(0.09, 0.05, pace) + 0.09 * strolling + forward * aside * side * 0.04)
+		pose.curl[i] = lerpf(0.35, 1.05, pace)
+		pose.spine.y += side * swinging * -0.055
+	# The hips turn against the shoulders, and the eyes stay on the road.
+	pose.pelvis.y = -pose.spine.y * 0.9
+	pose.head.y = -pose.spine.y
 	return pose
+
+
+## Lets an arm hang from the shoulder: how far it swings forward, how much the elbow bends, and
+## how far the hand is out to the side.
+static func _swing_arm(pose: BodyPose, i: int, angle: float, bend: float, out: float) -> void:
+	var side := i * 2.0 - 1.0
+	var shoulder := pose.hips + Basis.from_euler(pose.spine * Vector3(1, 0, 1)) * (FolkBody.SHOULDER * Vector3(side, 1, 1))
+	var lower := angle + bend
+	# A running arm comes in front of the chest a little.
+	var inwards := maxf(sin(lower), 0.0) * 0.07 * smoothstep(0.6, 1.4, bend)
+	pose.hands[i] = shoulder + Vector3(side * (out - inwards), 0, 0) \
+			+ Vector3(0, -cos(angle), -sin(angle)) * FolkBody.UPPER_ARM + Vector3(0, -cos(lower), -sin(lower)) * (FolkBody.FOREARM + FolkBody.PALM)
+
+
+## Points a hand: where the thumb and the fingers go, and how far these are bent.
+func point(i: int, thumb: Vector3, along: Vector3, bent: float, amount := 1.0) -> void:
+	thumbs[i] = thumbs[i].lerp(thumb.normalized(), amount)
+	fingers[i] = along.normalized() if fingers[i].is_zero_approx() else fingers[i].lerp(along.normalized(), amount)
+	curl[i] = lerpf(curl[i], bent, amount)
+
+
+## Closes a hand around a stick that runs towards the thumb.
+func grip(i: int, spot: Vector3, stick: Vector3, amount := 1.0, along := Vector3.ZERO) -> void:
+	hands[i] = hands[i].lerp(spot, amount)
+	var side := i * 2.0 - 1.0
+	point(i, stick, along if along != Vector3.ZERO else Vector3(-side * 0.45, -0.35, -1), 1.25, amount)
 
 
 ## Something to do while waiting.
@@ -108,22 +134,34 @@ static func gesture(which: int, time: float) -> BodyPose:
 	var pose := stand(time)
 	match which:
 		0:  # Hands on the hips.
-			pose.hands = [Vector3(-0.2, 1.0, -0.06), Vector3(0.2, 1.0, -0.06)]
-			pose.spine = Vector3(0.06, 0, 0)
+			pose.hands = [Vector3(-0.235, 0.99, -0.03), Vector3(0.235, 0.99, -0.03)]
+			for i in 2:
+				pose.point(i, Vector3(0, 1, 0.35), Vector3((1 - i * 2) * 0.35, -0.25, -1), 0.35)
+				pose.elbows[i] = 1.0
+			pose.spine = Vector3(0.05, 0, 0)
 			pose.head = Vector3(0.05, sin(time * 1.1) * 0.35, 0)
 		1:  # A hand above the eyes, looking out to sea.
-			pose.hands[1] = Vector3(0.1, 1.665, -0.17)
-			pose.spine = Vector3(-0.08, -0.1, 0)
-			pose.head = Vector3(0.04, sin(time * 0.9) * 0.4, 0)
+			pose.hands[1] = Vector3(0.075, 1.735, -0.215)
+			pose.point(1, Vector3(0.1, -0.25, 1), Vector3(-1, 0.18, -0.1), 0.08)
+			pose.elbows[1] = 0.9
+			pose.spine = Vector3(-0.06, -0.1, 0)
+			pose.head = Vector3(0.02, 0.1 + sin(time * 0.9) * 0.16, 0)
 		2:  # A long stretch.
-			pose.hands = [Vector3(-0.3, 1.98, 0.03), Vector3(0.3, 1.98, 0.03)]
-			pose.spine = Vector3(0.16, 0, sin(time * 1.4) * 0.08)
-			pose.head = Vector3(0.22, 0, 0)
+			var sway := sin(time * 1.4)
+			pose.hands = [Vector3(-0.27 + sway * 0.05, 1.96, 0.03), Vector3(0.27 + sway * 0.05, 1.96, 0.03)]
+			for i in 2:
+				pose.point(i, Vector3(1 - i * 2, 0.1, 0), Vector3((i * 2 - 1) * 0.15, 1, 0), 1.0)
+			pose.spine = Vector3(0.13, 0, -sway * 0.07)
+			pose.head = Vector3(0.18, 0, 0)
 		3:  # Rubbing cold hands together.
-			var rub := sin(time * 13.0) * 0.035
-			pose.hands = [Vector3(-0.035, 1.2 + rub, -0.32), Vector3(0.035, 1.2 - rub, -0.32)]
+			var rub := sin(time * 11.0) * 0.03
+			for i in 2:
+				var way := Vector3(0, 0.55, -1).normalized()
+				pose.hands[i] = Vector3((i * 2 - 1) * 0.004, 1.19, -0.3) + way * rub * (i * 2 - 1)
+				pose.point(i, Vector3(0, 1, 0.55), way, 0.12)
+				pose.elbows[i] = 0.35
 			pose.spine = Vector3(-0.1, 0, 0)
-			pose.head = Vector3(-0.14, 0, 0)
+			pose.head = Vector3(-0.12, 0, 0)
 	return pose
 
 
@@ -142,7 +180,9 @@ static func jump(rise: float) -> BodyPose:
 	pose.spine.x = -0.12
 	pose.feet = [Vector3(-0.12, 0.16 + rise * 0.05, -0.14), Vector3(0.12, 0.08, 0.2 * rise + 0.06)]
 	pose.toes = [-0.3, -0.5]
-	pose.hands = [Vector3(-0.42, 1.08 - rise * 0.08, -0.16), Vector3(0.42, 1.08 - rise * 0.08, -0.1)]
+	pose.hands = [Vector3(-0.44, 1.06 - rise * 0.08, -0.16), Vector3(0.44, 1.06 - rise * 0.08, -0.1)]
+	for i in 2:
+		pose.point(i, Vector3((1 - i * 2) * 0.3, 0.2, -1), Vector3((i * 2 - 1) * 0.8, -0.35, -0.3), 0.15)
 	return pose
 
 
@@ -154,5 +194,13 @@ static func sit(height: float, time: float) -> BodyPose:
 	pose.spine = Vector3(-0.2 + breath * 0.015, 0, 0)
 	pose.head = Vector3(0.02, sin(time * 0.37) * 0.5 * smoothstep(0.0, 0.8, sin(time * 0.21)), 0)
 	pose.feet = [Vector3(-0.17, 0, -0.56), Vector3(0.17, 0, -0.56)]
-	pose.hands = [Vector3(-0.17, height + 0.27, -0.36), Vector3(0.17, height + 0.27, -0.36)]
+	for i in 2:
+		# On the thighs, close to the knees.
+		var side := i * 2.0 - 1.0
+		var hip := pose.hips + FolkBody.HIP * Vector3(side, 1, 1)
+		var knee := FolkBody._bend(hip, pose.feet[i] + Vector3(0, FolkBody.ANKLE, 0), FolkBody.THIGH, FolkBody.SHIN, Vector3(side * 0.16, 0.1, -1))[0]
+		var along := (knee - hip).normalized()
+		var up := (Vector3.UP - along * along.y).normalized()
+		pose.hands[i] = hip.lerp(knee, 0.78) + up * 0.088
+		pose.point(i, Vector3(-side, 0, -0.2), along + Vector3(-side * 0.15, 0, 0), 0.22)
 	return pose
