@@ -1,33 +1,33 @@
-[gd_scene format=4 uid="uid://diy05o3kslpen"]
+[gd_scene format=3 uid="uid://diy05o3kslpen"]
 
 [ext_resource type="PackedScene" path="res://scenes/boat.tscn" id="3_boat"]
 [ext_resource type="Script" uid="uid://h58fqnvr18th" path="res://scripts/follow_camera.gd" id="4_camera"]
 [ext_resource type="PackedScene" path="res://scenes/pause_menu.tscn" id="11_menu"]
 [ext_resource type="PackedScene" path="res://scenes/ocean.tscn" id="12_ocean"]
 [ext_resource type="PackedScene" path="res://scenes/hud.tscn" id="13_hud"]
-[ext_resource type="Script" path="res://scripts/sea_island.gd" id="14_island"]
+[ext_resource type="Script" uid="uid://c4fuvx0ahyxgd" path="res://scripts/sea_island.gd" id="14_island"]
 [ext_resource type="Resource" path="res://islands/lantern_rock.tres" id="15_lantern"]
 [ext_resource type="Resource" path="res://islands/pinewood_isle.tres" id="16_pinewood"]
 [ext_resource type="Resource" path="res://islands/hollow_stones.tres" id="17_stones"]
 
 [node name="Main" type="Node3D" unique_id=22086838]
 
-[node name="Ocean" parent="." instance=ExtResource("12_ocean")]
+[node name="Ocean" parent="." unique_id=1525666719 instance=ExtResource("12_ocean")]
 
-[node name="Islands" type="Node3D" parent="."]
+[node name="Islands" type="Node3D" parent="." unique_id=179762334]
 
-[node name="LanternRock" type="Node3D" parent="Islands"]
-position = Vector3(-45, 0, -125)
+[node name="LanternRock" type="Node3D" parent="Islands" unique_id=1147052526]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -45, 0, -125)
 script = ExtResource("14_island")
 island = ExtResource("15_lantern")
 
-[node name="PinewoodIsle" type="Node3D" parent="Islands"]
-position = Vector3(190, 0, -210)
+[node name="PinewoodIsle" type="Node3D" parent="Islands" unique_id=1803345967]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 190, 0, -210)
 script = ExtResource("14_island")
 island = ExtResource("16_pinewood")
 
-[node name="HollowStones" type="Node3D" parent="Islands"]
-position = Vector3(-270, 0, -330)
+[node name="HollowStones" type="Node3D" parent="Islands" unique_id=296791850]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -270, 0, -330)
 script = ExtResource("14_island")
 island = ExtResource("17_stones")
 
@@ -42,4 +42,4 @@ target = NodePath("../Boat")
 
 [node name="PauseMenu" parent="." unique_id=117351027 instance=ExtResource("11_menu")]
 
-[node name="Hud" parent="." instance=ExtResource("13_hud")]
+[node name="Hud" parent="." unique_id=1487665631 instance=ExtResource("13_hud")]

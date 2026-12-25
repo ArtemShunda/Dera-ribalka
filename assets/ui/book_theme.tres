@@ -1,20 +1,20 @@
-[gd_resource type="Theme" format=3]
+[gd_resource type="Theme" format=3 uid="uid://ec6l3iwf5ewh"]
 
-[ext_resource type="Texture2D" path="res://assets/ui/slider_knob.svg" id="1_knob"]
-[ext_resource type="Texture2D" path="res://assets/ui/slider_knob_hover.svg" id="2_knob"]
+[ext_resource type="Texture2D" uid="uid://bsd8xx3o0ujxx" path="res://assets/ui/slider_knob.svg" id="1_knob"]
+[ext_resource type="Texture2D" uid="uid://c7d6tiykbvcp" path="res://assets/ui/slider_knob_hover.svg" id="2_knob"]
 [ext_resource type="FontVariation" path="res://assets/fonts/game_font.tres" id="3_font"]
 
 [sub_resource type="StyleBoxEmpty" id="empty"]
-
-[sub_resource type="StyleBoxFlat" id="track"]
-content_margin_top = 3.0
-content_margin_bottom = 3.0
-bg_color = Color(0.23, 0.14, 0.09, 0.28)
 
 [sub_resource type="StyleBoxFlat" id="fill"]
 content_margin_top = 3.0
 content_margin_bottom = 3.0
 bg_color = Color(0.48, 0.29, 0.17, 1)
+
+[sub_resource type="StyleBoxFlat" id="track"]
+content_margin_top = 3.0
+content_margin_bottom = 3.0
+bg_color = Color(0.23, 0.14, 0.09, 0.28)
 
 [resource]
 default_font = ExtResource("3_font")
