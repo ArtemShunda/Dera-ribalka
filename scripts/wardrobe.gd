@@ -77,7 +77,7 @@ func _torso() -> ArrayMesh:
 			_loft(made, [[0.49, 0.092, 0.085], [0.535, 0.08, 0.078]], WOOL * 0.92)
 		"Waistcoat":
 			_loft(made, chest, WOOL)
-			_loft(made, [[-0.05, 0.176, 0.136], [0.1, 0.182, 0.137], [0.3, 0.216, 0.147], [0.42, 0.208, 0.132], [0.475, 0.15, 0.108]], _cloth)
+			_loft(made, [[-0.05, 0.176, 0.136], [0.1, 0.182, 0.137], [0.3, 0.216, 0.147], [0.43, 0.213, 0.133], [0.485, 0.152, 0.112]], _cloth)
 			_buttons(made, [0.03, 0.11, 0.19], BRASS)
 			# The shirt shows in the neck, with a scarf around it.
 			made.box(Transform3D(Basis(Vector3.RIGHT, 0.14), Vector3(0, 0.36, -0.13)), Vector3(0.075, 0.2, 0.03), WOOL)
@@ -105,9 +105,10 @@ func _head() -> ArrayMesh:
 	made.column(_at(0, -0.03, 0), 0.055, 0.055, 0.12, 7, _skin * 0.94)
 	_loft(made, [[0.04, 0.06, 0.07, -0.015], [0.1, 0.09, 0.105], [0.19, 0.1, 0.115], [0.27, 0.088, 0.103], [0.315, 0.05, 0.062]], _skin)
 	made.box(Transform3D(Basis(Vector3.RIGHT, 0.25), Vector3(0, 0.158, -0.128)), Vector3(0.034, 0.06, 0.045), _skin * 0.96, 0.6)
-	for x: float in [-0.042, 0.042]:
-		made.box(_at(x, 0.19, -0.11), Vector3(0.022, 0.024, 0.014), DARK)
-		made.box(_at(x, 0.217, -0.113), Vector3(0.044, 0.014, 0.016), _hair * 0.85)
+	# Deep enough to reach the face, which curves away to the sides.
+	for side: float in [-1.0, 1.0]:
+		made.box(_at(side * 0.036, 0.19, -0.098), Vector3(0.021, 0.024, 0.038), DARK)
+		made.box(_at(side * 0.038, 0.217, -0.096), Vector3(0.042, 0.014, 0.046), _hair * 0.85)
 	for x: float in [-0.1, 0.1]:
 		made.box(_at(x, 0.165, 0.005), Vector3(0.025, 0.06, 0.04), _skin * 0.92)
 	if _look.style("beard") in ["None", "Goatee"]:
@@ -153,6 +154,7 @@ func _draw_hair(made: LowPoly) -> void:
 		return
 	match hair:
 		"Curly":
+			_loft(made, [[0.232, 0.105, 0.106, 0.013], [0.285, 0.092, 0.1, 0.004], [0.325, 0.05, 0.06, 0.004]], _hair * 0.92)
 			for spot: Vector3 in [Vector3(0, 0.31, -0.03), Vector3(-0.07, 0.285, -0.06), Vector3(0.07, 0.285, -0.06), Vector3(-0.095, 0.24, 0.02),
 					Vector3(0.095, 0.24, 0.02), Vector3(-0.05, 0.31, 0.05), Vector3(0.05, 0.31, 0.05), Vector3(0, 0.26, 0.105),
 					Vector3(-0.08, 0.19, 0.08), Vector3(0.08, 0.19, 0.08)]:
