@@ -1,5 +1,6 @@
 shader_type spatial;
-render_mode ambient_light_disabled;
+// Reading the depth texture makes this a transparent material, which would not hide waves behind waves.
+render_mode ambient_light_disabled, depth_draw_always;
 
 // Smooth illustrated sea in flat colours. sea.gd supplies the waves and the clock, so gameplay code
 // can compute exactly the same surface height as the one drawn here.
@@ -35,12 +36,16 @@ uniform sampler2D depth_texture : hint_depth_texture, repeat_disable, filter_nea
 // Set by sea.gd. Each wave is (direction x, direction z, wavelength, amplitude).
 uniform vec4 waves[WAVE_COUNT];
 uniform float wave_time = 0.0;
-// The crossing waves of a storm, how much of them there is, and the islands (x, z, radius) they stay away from.
+// The crossing waves of a storm, how much of them there is, and the calm water
+// around islands (x, z, radius) that they stay out of.
 uniform vec4 storm_waves[WAVE_COUNT];
 uniform float chop = 0.0;
 uniform vec3 havens[8];
 uniform int haven_count = 0;
-uniform vec2 haven_edge = vec2(15.0, 70.0);
+uniform float haven_fade = 55.0;
+// They die down between these distances from the middle of the water.
+uniform vec2 storm_sight = vec2(280.0, 380.0);
+uniform vec2 sea_middle = vec2(0.0);
 // Multiplies the height of the waves.
 uniform float swell = 1.0;
 // The brightness and colour of the day; white is the golden hour. The sea makes its own light.
@@ -80,9 +85,9 @@ void vertex() {
 	}
 	height *= swell;
 	slope *= swell;
-	float roughness = chop;
+	float roughness = chop * (1.0 - smoothstep(storm_sight.x, storm_sight.y, distance(world_pos.xz, sea_middle)));
 	for (int i = 0; i < haven_count; i++) {
-		roughness = min(roughness, chop * smoothstep(haven_edge.x, haven_edge.y, distance(world_pos.xz, havens[i].xy) - havens[i].z));
+		roughness = min(roughness, chop * smoothstep(0.0, haven_fade, distance(world_pos.xz, havens[i].xy) - havens[i].z));
 	}
 	if (roughness > 0.0) {
 		for (int i = 0; i < WAVE_COUNT; i++) {

@@ -14,6 +14,7 @@ var _hour := HSlider.new()
 var _clock := Label.new()
 var _weather: Label
 var _pace: Label
+var _light: Label
 
 
 func _ready() -> void:
@@ -34,6 +35,10 @@ func _ready() -> void:
 	_pace = _add_choice("Time runs", func(step: int) -> void:
 		var paces := PACES.values()
 		Climate.pace = paces[posmod(paces.find(Climate.pace) + step, paces.size())])
+	_light = _add_choice("Boat light", func(step: int) -> void:
+		var boat := _boat()
+		if boat:
+			boat.set_light_level(posmod(boat.light_level() + step, boat.model.light_reach.size())))
 	visibility_changed.connect(_refresh)
 	_refresh()
 
@@ -72,6 +77,10 @@ func _add_choice(title: String, change: Callable) -> Label:
 	return value
 
 
+func _boat() -> Boat:
+	return get_tree().get_first_node_in_group("boat") as Boat
+
+
 ## Shows the values, and lets the paused game behind the book show them too.
 func _refresh() -> void:
 	if not is_visible_in_tree():
@@ -80,4 +89,6 @@ func _refresh() -> void:
 	_clock.text = "%d:%02d" % [int(Climate.hour), int(fmod(Climate.hour, 1.0) * 60.0)]
 	_weather.text = WEATHERS[Climate.fixed + 1]
 	_pace.text = PACES.find_key(Climate.pace)
+	var boat := _boat()
+	_light.text = "%d of %d" % [boat.light_level() + 1, boat.model.light_reach.size()] if boat else "No boat"
 	get_tree().call_group("sky_weather", "refresh")

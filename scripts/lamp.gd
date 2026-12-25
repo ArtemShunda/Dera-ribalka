@@ -2,6 +2,8 @@ class_name Lamp
 extends OmniLight3D
 ## A lamp that shines stronger in the dark. SkyWeather tells it how dark it is.
 
+const DAY_SHARE := 0.6
+
 ## Some lamps are only lit at night.
 @export var only_at_night := false
 ## How many times further it reaches at night.
@@ -13,6 +15,13 @@ extends OmniLight3D
 
 func _ready() -> void:
 	add_to_group("lamps")
+
+
+## Changes how far it reaches at night. By day it only lights what is close.
+func set_reach(night_range: float, energy: float) -> void:
+	_full_range = night_range * DAY_SHARE
+	night_reach = 1.0 / DAY_SHARE
+	_full_energy = energy
 
 
 ## "strength" is 1 in the golden hour. "dark" goes from 0 by day to 1 at night.

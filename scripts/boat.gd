@@ -74,10 +74,25 @@ func reach() -> float:
 	return size * model.hull_size.z / 5.4
 
 
+func light_level() -> int:
+	return clampi(Voyage.light_levels.get(model.title, 0), 0, model.light_reach.size() - 1)
+
+
+## Upgrades the lamp, or puts an older one back.
+func set_light_level(level: int) -> void:
+	Voyage.light_levels[model.title] = level
+	_fit_lamp()
+
+
+func _fit_lamp() -> void:
+	($Hull/Lamp as Lamp).set_reach(model.light_reach[light_level()] * size, model.light_energy)
+
+
 ## Physics bodies must not be scaled, so the parts are.
 func _fit_model() -> void:
 	$Hull/Mesh.mesh = model.mesh
 	$Hull/Lamp.position = model.lamp
+	_fit_lamp()
 	$Hull/FishingRod.position = model.rod
 	$Wake.stern_offset = model.stern
 	$Wake.start_width = model.hull_size.x * 0.32

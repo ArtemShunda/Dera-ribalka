@@ -63,6 +63,7 @@ position = Vector3(0, 2.3, -1.4)
 light_color = Color(1, 0.75, 0.42, 1)
 light_energy = 1.5
 omni_range = 7.0
+omni_attenuation = 0.6
 script = ExtResource("12_lamp")
 night_reach = 2.2
 

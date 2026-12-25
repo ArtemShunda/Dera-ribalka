@@ -93,10 +93,12 @@ func _rebuild(head: TrailPoint) -> void:
 
 func _cross_section(point: TrailPoint) -> PackedVector3Array:
 	var half_width := start_width + spread * pow(point.age, 0.75)
+	# The water's mesh cuts the corners of steep waves, and must not cover the foam.
+	var above := 0.03 + 0.09 * _sea.chop
 	var row := PackedVector3Array()
 	for column: float in COLUMNS:
 		var spot := point.position + point.right * column * half_width
-		spot.y = _sea.get_drawn_height(spot) + 0.03
+		spot.y = _sea.get_drawn_height(spot) + above
 		row.append(spot)
 	return row
 

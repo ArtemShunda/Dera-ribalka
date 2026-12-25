@@ -24,28 +24,34 @@ const DROPS := 1100
 @export_range(0.0, 1.0) var rain_volume := 0.12
 @export_range(0.0, 1.0) var sea_rain_volume := 0.16
 @export_range(0.0, 1.0) var thunder_volume := 0.75
+## Seconds between a bolt and its thunder.
+@export_range(0.0, 5.0) var thunder_delay := 1.0
 
 ## The colours of the day. "light" is the sun or moon, "tint" is how bright the water is, and
-## "lamps" is how strongly lamps shine.
+## "lamps" is how strongly lamps shine. "murk" is how much the dark shortens the view.
 const NIGHT := {
-	top = Color(0.035, 0.07, 0.15), middle = Color(0.07, 0.125, 0.22), horizon = Color(0.13, 0.2, 0.29), below = Color(0.03, 0.05, 0.08),
-	light = Color(0.62, 0.74, 1.0), energy = 0.5, tint = Color(0.36, 0.45, 0.62), glow_color = Color(0.4, 0.52, 0.7), glow = 0.25,
-	cloud_light = Color(0.27, 0.34, 0.45), cloud_body = Color(0.15, 0.2, 0.29), cloud_shade = Color(0.11, 0.15, 0.23), stars = 1.0, lamps = 1.5,
+	top = Color(0.012, 0.026, 0.06), middle = Color(0.022, 0.045, 0.085), horizon = Color(0.04, 0.07, 0.11), below = Color(0.01, 0.018, 0.03),
+	light = Color(0.62, 0.74, 1.0), energy = 0.16, tint = Color(0.075, 0.105, 0.155), glow_color = Color(0.4, 0.52, 0.7), glow = 0.16,
+	cloud_light = Color(0.12, 0.16, 0.23), cloud_body = Color(0.055, 0.08, 0.125), cloud_shade = Color(0.035, 0.055, 0.09), stars = 1.0, lamps = 1.5,
+	murk = 1.0,
 }
 const TWILIGHT := {
 	top = Color(0.13, 0.19, 0.33), middle = Color(0.38, 0.35, 0.45), horizon = Color(0.82, 0.5, 0.43), below = Color(0.07, 0.1, 0.15),
 	light = Color(1.0, 0.66, 0.5), energy = 0.9, tint = Color(0.66, 0.64, 0.74), glow_color = Color(1.0, 0.45, 0.3), glow = 0.6,
 	cloud_light = Color(0.9, 0.58, 0.5), cloud_body = Color(0.55, 0.42, 0.48), cloud_shade = Color(0.38, 0.32, 0.42), stars = 0.25, lamps = 1.2,
+	murk = 0.25,
 }
 const GOLDEN := {
 	top = Color(0.16, 0.29, 0.4), middle = Color(0.5, 0.52, 0.53), horizon = Color(0.9, 0.68, 0.49), below = Color(0.1, 0.17, 0.2),
 	light = Color(1.0, 0.83, 0.65), energy = 1.3, tint = Color(1.0, 1.0, 1.0), glow_color = Color(1.0, 0.58, 0.28), glow = 0.7,
 	cloud_light = Color(1.0, 0.86, 0.68), cloud_body = Color(0.86, 0.68, 0.58), cloud_shade = Color(0.68, 0.55, 0.55), stars = 0.0, lamps = 1.0,
+	murk = 0.0,
 }
 const DAY := {
 	top = Color(0.2, 0.4, 0.54), middle = Color(0.42, 0.6, 0.67), horizon = Color(0.66, 0.78, 0.78), below = Color(0.12, 0.21, 0.25),
 	light = Color(1.0, 0.95, 0.85), energy = 1.35, tint = Color(1.08, 1.07, 1.04), glow_color = Color(1.0, 0.86, 0.6), glow = 0.4,
 	cloud_light = Color(0.98, 0.96, 0.9), cloud_body = Color(0.84, 0.86, 0.86), cloud_shade = Color(0.68, 0.73, 0.77), stars = 0.0, lamps = 0.5,
+	murk = 0.0,
 }
 const HOURS: Array = [[0.0, NIGHT], [4.5, NIGHT], [5.8, TWILIGHT], [7.0, GOLDEN], [10.0, DAY], [16.0, DAY],
 		[18.8, GOLDEN], [20.2, TWILIGHT], [21.5, NIGHT], [24.0, NIGHT]]
@@ -84,7 +90,7 @@ func _ready() -> void:
 	_make_rain()
 	SoundGroups.assign(_rain_sound, SoundGroups.WEATHER)
 	SoundGroups.assign(_thunder, SoundGroups.WEATHER)
-	_rain_sound.stream = RAIN_SOUND if _water.is_sheltered else SEA_RAIN_SOUND
+	_rain_sound.stream = RAIN_SOUND if _water.is_ashore else SEA_RAIN_SOUND
 	(_rain_sound.stream as AudioStreamOggVorbis).loop = true
 	_rain_sound.volume_linear = 0.0
 	add_child(_rain_sound)
@@ -152,12 +158,14 @@ func refresh() -> void:
 		_haze_end = world.fog_depth_end
 	world.fog_light_color = (colors.horizon * 0.977).lerp(storm * 1.05, gloom)
 	world.ambient_light_energy = lerpf(1.0, 0.75, gloom)
-	world.fog_depth_begin = _haze_begin * lerpf(1.0, 0.2, Climate.haze)
-	world.fog_depth_end = _haze_end * lerpf(1.0, 0.33, Climate.haze)
+	world.fog_depth_begin = _haze_begin * lerpf(1.0, 0.2, Climate.haze) * lerpf(1.0, 0.3, colors.murk)
+	world.fog_depth_end = _haze_end * lerpf(1.0, 0.33, Climate.haze) * lerpf(1.0, 0.55, colors.murk)
 
 	_water.swell = Climate.swell
 	_water.chop = Climate.chop
-	_water.show_weather(Climate.rain, colors.light, strength * lerpf(1.0, 0.0, gloom))
+	# The sun and moon only glitter on the water while they show through the clouds.
+	var glitter: Color = colors.light * (1.0 - smoothstep(0.25, 0.6, gloom))
+	_water.show_weather(Climate.rain, glitter, strength * lerpf(1.0, 0.0, gloom))
 	Climate.apply_daylight(tint)
 	_show_lamps(colors.lamps + gloom * 0.3)
 
@@ -210,7 +218,7 @@ func _show_rain(delta: float) -> void:
 	if camera:
 		var ahead := -camera.global_basis.z * Vector3(1, 0, 1)
 		_rain.global_position = camera.global_position + ahead.normalized() * 9.0 + Vector3.UP * 9.0
-	var loudest := rain_volume if _water.is_sheltered else sea_rain_volume
+	var loudest := rain_volume if _water.is_ashore else sea_rain_volume
 	_rain_sound.volume_linear = move_toward(_rain_sound.volume_linear, sqrt(rain) * loudest, delta * 0.1)
 	if rain > 0.0 and not _rain_sound.playing:
 		_rain_sound.play()
@@ -218,7 +226,7 @@ func _show_rain(delta: float) -> void:
 		_rain_sound.stop()
 
 
-## Now and then a storm throws a bolt out at sea, and it thunders at the same moment. One soft flash, never a flicker.
+## Now and then a storm throws a bolt out at sea, with thunder shortly after it. One soft flash, never a flicker.
 func _strike(delta: float) -> void:
 	_flash = move_toward(_flash, 0.0, delta * 1.8)
 	if _bolt.visible:
@@ -244,6 +252,7 @@ func strike() -> void:
 	_bolt.global_transform = Transform3D(Basis.looking_at(way), camera.global_position * Vector3(1, 0, 1) + way * distance)
 	_bolt.transparency = 0.0
 	_bolt.show()
+	await get_tree().create_timer(thunder_delay, false).timeout
 	var recording: Array = THUNDER.pick_random()
 	_thunder.stream = recording[0]
 	_thunder.pitch_scale = randf_range(0.88, 1.08)

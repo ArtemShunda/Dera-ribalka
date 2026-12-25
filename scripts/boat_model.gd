@@ -16,6 +16,11 @@ enum Helm { CABIN, SEAT }
 ## How many crates fit on board. Nothing uses it until there is an inventory.
 @export var hold := 16
 
+@export_group("Light")
+## How many metres the lamp reaches at night: first as the boat is bought, then after each upgrade.
+@export var light_reach := PackedFloat32Array([9.0, 12.0, 15.0])
+@export var light_energy := 1.2
+
 @export_group("Shape")
 @export var mesh: Mesh
 ## Size of the box that bumps into shores and jetties.

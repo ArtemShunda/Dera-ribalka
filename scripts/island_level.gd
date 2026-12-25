@@ -41,6 +41,8 @@ func _ready() -> void:
 	_boat.global_transform = IslandScenery.berth(island, true)
 	_boat.reset_physics_interpolation()
 
+	($Ocean/Water as Sea).add_haven(Vector3.ZERO, _calm_radius())
+
 	_explorer.level = self
 	# Beside the boat, facing the island.
 	_explorer.place(_jetty * Vector3(0, 0.1, _jetty_length - 3.0), _jetty.basis.get_euler().y)
@@ -72,6 +74,14 @@ func _clear_the_air() -> void:
 	world.environment = world.environment.duplicate()
 	world.environment.fog_depth_begin = 70.0
 	world.environment.fog_depth_end = SeaObstacles.SIGHT
+
+
+## Storm waves stay outside the moored boat, and only just begin at the furthest cape.
+func _calm_radius() -> float:
+	var furthest := _boat.position.length() + 6.0
+	for i in 72:
+		furthest = maxf(furthest, island.shore_radius(TAU * i / 72.0) * Island.ACROSS - 8.0)
+	return furthest
 
 
 ## Whether the player may be at a point: on land, in shallow water or on the jetty.

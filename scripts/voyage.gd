@@ -10,6 +10,8 @@ static var island: Island
 static var boat: BoatModel
 ## Where the rocks, wrecks and buoys lie, for the islands to show them too.
 static var chart: SeaChart
+## How far the lamp of each boat has been upgraded, by the boat's title. 0 is as bought.
+static var light_levels := {}
 static var _berth := Transform3D.IDENTITY
 static var _is_returning := false
 

@@ -29,6 +29,9 @@ func _ready() -> void:
 	ground.mesh = terrain.mesh
 	add_child(ground)
 	add_child(IslandScenery.new(terrain, false))
+	var sea := get_tree().get_first_node_in_group("sea") as Sea
+	if sea:
+		sea.add_haven(global_position, (island.radius + 15.0) * global_basis.get_scale().x)
 
 	if is_backdrop:
 		return
@@ -37,9 +40,6 @@ func _ready() -> void:
 	_add_body(hills, CAMERA_LAYER)
 	_add_body(_make_shore_wall(), 1)
 	_berth = global_transform * IslandScenery.berth(island, false)
-	var sea := get_tree().get_first_node_in_group("sea") as Sea
-	if sea:
-		sea.add_haven(global_position, island.radius)
 
 
 func _physics_process(_delta: float) -> void:
