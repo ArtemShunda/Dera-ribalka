@@ -1,7 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/boat.gd" id="1_script"]
-[ext_resource type="ArrayMesh" path="res://assets/boat/cutter.res" id="2_mesh"]
+[ext_resource type="ArrayMesh" path="res://assets/boat/skiff.res" id="2_mesh"]
 
 [ext_resource type="Script" path="res://scripts/wake.gd" id="3_wake"]
 [ext_resource type="Shader" path="res://shaders/wake.gdshader" id="4_wake"]
@@ -9,7 +9,7 @@
 [ext_resource type="Script" path="res://scripts/boat_audio.gd" id="6_audio"]
 [ext_resource type="AudioStream" path="res://assets/audio/engine.ogg" id="7_engine"]
 
-[ext_resource type="Resource" path="res://boats/cutter.tres" id="8_model"]
+[ext_resource type="Resource" path="res://boats/skiff.tres" id="8_model"]
 
 [sub_resource type="FastNoiseLite" id="Noise_foam"]
 seed = 3
