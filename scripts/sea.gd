@@ -50,6 +50,8 @@ const MAP_PIXELS := 384
 ## As many as the water shader has room for.
 const MAX_FLOATING := 16
 const MAX_HAVENS := 8
+## How many metres deep one can see into the water on a fair day.
+const CLARITY := 15.0
 ## Metres in which storm waves grow to their full height outside a haven.
 const HAVEN_FADE := 55.0
 ## The same on an island, where the storm has to be near enough to see from the jetty.
@@ -72,6 +74,9 @@ var chop := 0.0:
 ## Where there are no storm waves: x, z and radius of the calm water around each island.
 var _havens := PackedVector3Array()
 var _haven_fade := HAVEN_FADE
+## The visible ground, where there is any. SeaObstacles builds it.
+var seabed: Seabed
+
 var _floating: Array[Node] = []
 var _depths := PackedFloat32Array()
 var _depth_texture: ImageTexture
@@ -96,6 +101,7 @@ func _ready() -> void:
 	_material.set_shader_parameter("waves", PackedVector4Array(waves))
 	_material.set_shader_parameter("storm_waves", PackedVector4Array(storm_waves))
 	_material.set_shader_parameter("haven_count", 0)
+	_material.set_shader_parameter("clarity", CLARITY * (Island.DOCK if is_ashore else 1.0))
 	_material.set_shader_parameter("haven_fade", _haven_fade)
 	_material.set_shader_parameter("storm_sight", STORM_SIGHT)
 	_build_depth_map()
@@ -149,6 +155,12 @@ func is_land(point: Vector3) -> bool:
 
 ## Depth of the water in metres at a point (only x and z are used).
 func get_depth(point: Vector3) -> float:
+	var open_sea := _charted_depth(point)
+	return minf(open_sea, seabed.depth_at(point)) if is_instance_valid(seabed) else open_sea
+
+
+## What the depth map says, which only colours the open water.
+func _charted_depth(point: Vector3) -> float:
 	# Blend the four nearest map pixels, exactly like the water shader does.
 	var x := clampf((point.x / map_size + 0.5) * MAP_PIXELS - 0.5, 0.0, MAP_PIXELS - 1.0)
 	var y := clampf((point.z / map_size + 0.5) * MAP_PIXELS - 0.5, 0.0, MAP_PIXELS - 1.0)

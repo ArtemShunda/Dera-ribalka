@@ -147,6 +147,7 @@ func _raise_seabed() -> void:
 	var sea := get_tree().get_first_node_in_group("sea") as Sea
 	if sea == null:
 		return
+	_build_seabed(sea)
 	if _seen_from:
 		sea.level_seabed()
 		return
@@ -154,6 +155,28 @@ func _raise_seabed() -> void:
 	for island: SeaIsland in get_tree().get_nodes_in_group("islands"):
 		banks.append(Vector3(island.position.x, island.position.z, island.island.radius + 120.0))
 	sea.raise_seabed(banks)
+
+
+## The ground that shows through the water around islands, reefs and shoals.
+func _build_seabed(sea: Sea) -> void:
+	var seabed := Seabed.new(_size)
+	for land in _chart.lands():
+		if land.island == _seen_from:
+			seabed.add_shore(Vector2.ZERO, land.island, Island.ACROSS)
+		elif _is_in_sight(land.center, SIGHT):
+			seabed.add_shore(_flat(_place(land.center)), land.island, _size)
+	for group in _chart.rocks:
+		if _is_in_sight(group.spot):
+			seabed.add_mound(_flat(_place(group.spot)), group.room + 16.0, Seabed.REEF_DEPTH)
+	for wreck in _chart.wrecks:
+		if _is_in_sight(wreck.spot):
+			seabed.add_mound(_flat(_place(wreck.spot)), 24.0, Seabed.REEF_DEPTH)
+	for bank in _chart.banks:
+		if _is_in_sight(Vector2(bank.x, bank.y)):
+			seabed.add_mound(_flat(_place(Vector2(bank.x, bank.y))), bank.z * 0.75, Seabed.SHOAL_DEPTH)
+	seabed.build()
+	add_child(seabed)
+	sea.seabed = seabed
 
 
 ## Whether a point (only x and z are used) is on a rock or wreck.
@@ -191,6 +214,9 @@ func _add_rocks(group: SeaChart.Rocks, index: int) -> void:
 ## A jagged rock with its wet, weedy foot at the waterline.
 func _add_rock(made: LowPoly, place: Vector2, size: float, tall: float, tint: float) -> void:
 	var at := Transform3D(Basis(Vector3.UP, _rng.randf() * TAU), Vector3(place.x, 0, place.y))
+	# Under water it goes on, wider and wider, down to the seabed.
+	made.column(at.translated_local(Vector3(0, -4.0, 0)), size * 1.45, size * 1.0, 3.3, 7, WET_ROCK * tint * 1.25)
+	made.column(at.translated_local(Vector3(0, -12.0, 0)), size * 2.3, size * 1.45, 8.0, 7, WET_ROCK * tint * 1.1)
 	made.boulder(at.translated_local(Vector3(0, -0.6, 0)), Vector3(size * 1.02, 1.0, size * 1.02), WET_ROCK * tint, 0.12)
 	made.boulder(at.translated_local(Vector3(0, 0.02, 0)), Vector3(size * 0.92, 0.42, size * 0.92), WEED * tint, 0.16)
 	if tall > 4.0:

@@ -32,6 +32,10 @@ uniform float glint_amount : hint_range(0.0, 1.0) = 0.3;
 uniform float foam_width : hint_range(0.0, 3.0) = 0.0;
 
 uniform sampler2D depth_texture : hint_depth_texture, repeat_disable, filter_nearest;
+// Everything solid that was drawn before the water: the seabed, rocks, hulls and fish.
+uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_linear;
+// How many metres deep one can see into the water.
+uniform float clarity = 15.0;
 
 // Set by sea.gd. Each wave is (direction x, direction z, wavelength, amplitude).
 uniform vec4 waves[WAVE_COUNT];
@@ -121,6 +125,13 @@ float drop_rings(vec2 uv, float speed) {
 	return (1.0 - smoothstep(0.018, 0.034, edge)) * (1.0 - age) * step(chance, rain);
 }
 
+// The spot behind the water on the screen, seen from the camera (xyz). w is 0 for the empty sky.
+vec4 spot_behind(vec2 screen, mat4 inverse_projection) {
+	float raw = texture(depth_texture, screen).r;
+	vec4 spot = inverse_projection * vec4(screen * 2.0 - 1.0, raw, 1.0);
+	return vec4(spot.xyz / max(spot.w, 0.000001), step(0.0000001, raw));
+}
+
 void fragment() {
 	vec2 uv = world_pos.xz;
 	float dist = length(VERTEX);
@@ -157,6 +168,7 @@ void fragment() {
 	// Far away the lines are too fine to draw, so they fade out.
 	lace *= smoothstep(0.0, 0.12, patch_mask) * (1.0 - smoothstep(60.0, 220.0, dist));
 	color = mix(color, foam_color, lace * foam_opacity);
+	float covered = max(lace * foam_opacity, dash * 0.4);
 
 	if (rain > 0.0) {
 		float rings = max(drop_rings(uv * 1.1, 1.5), drop_rings(uv.yx * 1.6 + 3.7, 1.9));
@@ -177,12 +189,29 @@ void fragment() {
 		}
 	}
 	color = mix(color, foam_color, foam);
+	covered = max(covered, foam);
+
+	// What lies under water shows through, less and less the deeper it is. The ripples bend it a little.
+	vec2 bend = vec2(texture(surface_noise, uv * 0.022 + drift * 2.0).r, texture(surface_noise, uv.yx * 0.022 - drift * 2.0).r) - 0.5;
+	vec2 through = SCREEN_UV + bend * 0.03 * clamp(gap * 0.4, 0.0, 1.0) * min(12.0 / dist, 1.0);
+	vec4 under = spot_behind(through, INV_PROJECTION_MATRIX);
+	if (under.z > VERTEX.z) {
+		// That is something in front of the water.
+		through = SCREEN_UV;
+		under = spot_behind(through, INV_PROJECTION_MATRIX);
+	}
+	float water_above = world_pos.y - (INV_VIEW_MATRIX * vec4(under.xyz, 1.0)).y;
+	float thickness = (max(water_above, 0.0) + distance(under.xyz, VERTEX) * 0.12) / (clarity * (1.0 - 0.4 * chop - 0.2 * rain));
+	float clear = pow(clamp(1.0 - thickness, 0.0, 1.0), 1.5) * 0.85 * under.w * (1.0 - covered);
+	// Far away the haze would count twice.
+	clear *= 1.0 - smoothstep(70.0, 220.0, dist);
+	vec3 seen = texture(screen_texture, through).rgb * mix(vec3(0.62, 0.93, 0.95), vec3(0.12, 0.46, 0.54), clamp(thickness * 1.5, 0.0, 1.0));
 
 	glint_noise = texture(surface_noise, uv * vec2(0.09, 0.09) + drift * 3.0).r;
 	NORMAL = normalize((VIEW_MATRIX * vec4(normalize(wave_normal), 0.0)).xyz);
-	ALBEDO = color;
+	ALBEDO = color * (1.0 - clear);
 	// Mostly self-coloured, so the sky and sun can't add realistic reflections.
-	EMISSION = color * 0.7 * daylight;
+	EMISSION = ALBEDO * 0.7 * daylight + seen * clear;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 }

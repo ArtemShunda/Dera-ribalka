@@ -73,6 +73,8 @@ static func sea_stack(color: Color, variant: int) -> ArrayMesh:
 		width = top * rng.randf_range(0.82, 1.02)
 	made.boulder(Transform3D(Basis.IDENTITY, spot), Vector3(width, 0.35, width), color, 0.2)
 	made.boulder(_at(1.1, -0.35, 0.5), Vector3(0.5, 0.55, 0.45), color * 0.8, 0.25)
+	# The part under water.
+	made.column(_at(0, -6.0, 0), 1.9, 1.02, 4.9, 7, color * 0.7)
 	return made.build()
 
 
