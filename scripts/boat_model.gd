@@ -27,7 +27,10 @@ enum Helm { CABIN, SEAT }
 @export var hull_size := Vector3(2.2, 1.8, 5.4)
 ## Where that box's middle lies along the boat; the stern is at +Z.
 @export var hull_middle := -0.2
-@export var lamp := Vector3(0, 2.3, -1.4)
+## The middle of the lantern's glass.
+@export var lamp := Vector3(0, 2.28, -0.85)
+## The same for a second lantern at the stern. Zero for a boat without one.
+@export var stern_lamp := Vector3.ZERO
 @export var rod := Vector3(0.95, 0.85, 0.95)
 ## Distance from the centre back to the stern, where the wake begins.
 @export var stern := 2.4

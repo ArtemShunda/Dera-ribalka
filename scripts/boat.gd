@@ -14,6 +14,8 @@ const HARDEST_CRASH := 9.0
 const NIGHT_VIEW := Vector2(20.0, 60.0)
 ## How far those two lamps reach.
 const LAMP_REACH := Vector2(4.0, 25.0)
+## Everything of the boat this close to a lantern's glass is the lantern itself, and lets the light out.
+const LANTERN_SIZE := 0.36
 
 ## Which boat of the fleet this is.
 @export var model: BoatModel
@@ -97,12 +99,42 @@ func night_view() -> float:
 
 func _fit_lamp() -> void:
 	($Hull/Lamp as Lamp).set_reach(model.light_reach[light_level()] * size, model.light_energy)
+	var has_stern_lamp := model.stern_lamp != Vector3.ZERO
+	($Hull/SternLamp as Lamp).set_reach(model.light_reach[light_level()] * size * 0.7, model.light_energy * 0.5 if has_stern_lamp else 0.0)
+
+
+## The boat's own cabin, mast and hull throw shadows in its lamplight. An invisible copy of the mesh
+## does that, without the lanterns, which would shut the light in.
+func _block_lamplight() -> void:
+	$Hull/Mesh.layers = Lamp.NO_SHADOW_LAYER
+	var corners: PackedVector3Array = model.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var kept := PackedVector3Array()
+	for i in range(0, corners.size(), 3):
+		var is_lantern := false
+		for lantern: Vector3 in [model.lamp, model.stern_lamp]:
+			var furthest := 0.0
+			for c in 3:
+				furthest = maxf(furthest, corners[i + c].distance_to(lantern))
+			is_lantern = is_lantern or furthest < LANTERN_SIZE
+		if not is_lantern:
+			kept.append_array([corners[i], corners[i + 1], corners[i + 2]])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = kept
+	var copy := ArrayMesh.new()
+	copy.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var blocker := MeshInstance3D.new()
+	blocker.mesh = copy
+	blocker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	_hull.add_child(blocker)
 
 
 ## Physics bodies must not be scaled, so the parts are.
 func _fit_model() -> void:
 	$Hull/Mesh.mesh = model.mesh
 	$Hull/Lamp.position = model.lamp
+	$Hull/SternLamp.position = model.stern_lamp
+	_block_lamplight()
 	_fit_lamp()
 	$Hull/FishingRod.position = model.rod
 	$Wake.stern_offset = model.stern

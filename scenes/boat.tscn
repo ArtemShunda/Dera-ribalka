@@ -60,12 +60,27 @@ mesh = ExtResource("2_mesh")
 
 [node name="Lamp" type="OmniLight3D" parent="Hull"]
 position = Vector3(0, 2.3, -1.4)
-light_color = Color(1, 0.75, 0.42, 1)
+light_color = Color(1, 0.82, 0.56, 1)
 light_energy = 1.5
+light_specular = 0.0
+shadow_opacity = 0.65
+shadow_blur = 1.5
 omni_range = 7.0
-omni_attenuation = 1.0
+omni_attenuation = 0.7
 script = ExtResource("12_lamp")
-night_reach = 2.2
+casts_shadows = true
+
+[node name="SternLamp" type="OmniLight3D" parent="Hull"]
+position = Vector3(0, 2.3, -1.4)
+light_color = Color(1, 0.82, 0.56, 1)
+light_energy = 1.5
+light_specular = 0.0
+shadow_opacity = 0.65
+shadow_blur = 1.5
+omni_range = 7.0
+omni_attenuation = 0.7
+script = ExtResource("12_lamp")
+casts_shadows = true
 
 [node name="FishingRod" parent="Hull" instance=ExtResource("5_rod")]
 position = Vector3(0.95, 0.85, 0.95)

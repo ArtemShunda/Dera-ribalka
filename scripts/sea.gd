@@ -81,6 +81,7 @@ var _material: ShaderMaterial
 
 func _ready() -> void:
 	add_to_group("sea")
+	layers = Lamp.NO_SHADOW_LAYER
 	for set_of_waves: Array[Vector4] in [waves, storm_waves]:
 		assert(set_of_waves.size() == WAVE_COUNT, "The water shader expects exactly %d waves." % WAVE_COUNT)
 		for i in WAVE_COUNT:
