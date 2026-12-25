@@ -8,16 +8,27 @@ const AWAKE := Vector2(5.8, 19.8)
 const FLEEING_DISTANCE := 2.0
 ## Two hens never come closer to each other than this, from middle to middle.
 const ROOM := 0.6
+## The hips, and the point around which the body tips.
+const HIP := Vector3(0.036, 0.15, 0.012)
+const ANKLE := 0.012
 ## They are not drawn from further away than this.
 const SIGHT := 90.0
 
 ## One hen: its nodes and what it is up to.
 class Hen:
 	var node := Node3D.new()
+	## Everything but the legs. It tips forward when the hen pecks.
+	var trunk := Node3D.new()
 	var head := MeshInstance3D.new()
+	var legs: Array[Animals.Leg] = []
+	var open_eyes: ArrayMesh
+	var shut_eyes: ArrayMesh
+	## Strides so far, how long they are, and how much it is walking (0 to 1).
+	var strides := 0.0
+	var stride := 0.24
+	var going := 0.0
 	var goal := Vector2.ZERO
 	var wait := 0.0
-	var walked := 0.0
 	var time := randf() * 9.0
 	var is_running := false
 	## The side on which it walks around others, and for how long something has been in its way.
@@ -50,11 +61,20 @@ func _init(at: Transform3D, spots: PackedVector2Array, height: Callable, count :
 		var body := MeshInstance3D.new()
 		body.mesh = Animals.hen_body(i)
 		body.visibility_range_end = SIGHT
-		hen.head.mesh = Animals.hen_head(i)
+		hen.open_eyes = Animals.hen_head(i)
+		hen.shut_eyes = Animals.hen_head(i, true)
+		hen.head.mesh = hen.open_eyes
 		hen.head.position = Vector3(0, 0.25, -0.1)
 		hen.head.visibility_range_end = SIGHT
-		hen.node.add_child(body)
-		hen.node.add_child(hen.head)
+		hen.trunk.add_child(body)
+		hen.trunk.add_child(hen.head)
+		hen.node.add_child(hen.trunk)
+		var parts := Animals.hen_leg(i)
+		for s: float in [-1.0, 1.0]:
+			var leg := Animals.Leg.new(parts, Animals.HEN_LEG, -1.0, SIGHT)
+			hen.node.add_child(leg)
+			hen.legs.append(leg)
+		_move(hen, 0.0, 0.0, 0.0)
 		var free := _free_spots(hen)
 		hen.goal = free[randi() % free.size()] if free else _hatch
 		hen.is_inside = not _is_out()
@@ -128,6 +148,7 @@ func _live(hen: Hen, delta: float, is_out: bool) -> void:
 			if spot.distance_to(here + threat) < hen.goal.distance_to(here + threat):
 				hen.goal = spot
 	var pose := 0.0
+	var walked := 0.0
 	if hen.wait > 0.0:
 		hen.wait -= delta
 		# Peck, peck, look up.
@@ -150,7 +171,7 @@ func _live(hen: Hen, delta: float, is_out: bool) -> void:
 		else:
 			var move := _way_around(hen, here, way.normalized() * step)
 			if move:
-				hen.walked += step
+				walked = move.length()
 				hen.node.rotation.y = lerp_angle(hen.node.rotation.y, atan2(-move.x, -move.y), 1.0 - exp(-9.0 * delta))
 				_place(hen, here + move)
 				pose = 0.12
@@ -161,10 +182,28 @@ func _live(hen: Hen, delta: float, is_out: bool) -> void:
 				if hen.held_up > 2.5 and is_out:
 					hen.held_up = 0.0
 					_wander(hen)
-	hen.node.rotation.z = sin(hen.walked * 26.0) * 0.07
-	# The head jerks forward with every step.
-	hen.head.position.z = -0.1 - 0.03 * absf(sin(hen.walked * 26.0))
+	_move(hen, walked, pose, delta)
+
+
+## Sets the hen's legs, body and head. "pose" is how far the head is down.
+func _move(hen: Hen, walked: float, pose: float, delta: float) -> void:
+	hen.stride = lerpf(hen.stride, 0.36 if hen.is_running else 0.24, 1.0 - exp(-8.0 * delta))
+	hen.strides += walked / hen.stride
+	hen.going = move_toward(hen.going, 1.0 if walked > 0.0 else 0.0, delta * 6.0)
 	hen.head.rotation.x = lerpf(hen.head.rotation.x, -pose, 1.0 - exp(-22.0 * delta))
+	var down := maxf(-hen.head.rotation.x, 0.0) / 1.75
+	hen.trunk.rotation = Vector3(-0.42 * down, 0, sin(hen.strides * TAU) * 0.06 * hen.going)
+	hen.trunk.position = HIP * Vector3(0, 1, 1) - hen.trunk.basis * (HIP * Vector3(0, 1, 1))
+	# While the body moves on, the head stays where it is, and then catches up.
+	var beat := fposmod(hen.strides * 2.0, 1.0)
+	var lag := lerpf(-1.0, 1.0, beat / 0.7) if beat < 0.7 else lerpf(1.0, -1.0, smoothstep(0.7, 1.0, beat))
+	hen.head.position = Vector3(0, 0.25 - 0.035 * down, -0.1 + 0.022 * lag * hen.going)
+	hen.head.mesh = hen.shut_eyes if Animals.is_blinking(hen.time) else hen.open_eyes
+	for i in 2:
+		var side := i * 2.0 - 1.0
+		var foot := Animals.step(hen.strides + 0.5 * i)
+		var hip := Vector3(side * HIP.x, HIP.y, HIP.z)
+		hen.legs[i].reach(hip, Vector3(hip.x, ANKLE + foot.y * 0.05 * hen.going, 0.005 - foot.x * hen.stride * 0.25 * hen.going), foot.y * 0.8 * hen.going)
 
 
 func _wander(hen: Hen) -> void:

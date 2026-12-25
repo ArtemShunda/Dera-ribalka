@@ -120,20 +120,32 @@ func _process(_delta: float) -> void:
 func _fish(look: Dictionary) -> ArrayMesh:
 	var long: float = look.length
 	var tall: float = look.height * 0.5
-	var nose := Vector3(0, 0, -long * 0.5)
-	var root := Vector3(0, 0, long * 0.3)
-	var top := Vector3(0, tall, -long * 0.12)
-	var bottom := Vector3(0, -tall, -long * 0.12)
+	var nose := Vector3(0, -tall * 0.1, -long * 0.5)
+	var root := Vector3(0, 0, long * 0.33)
+	# Two rings of four points: behind the head, and before the tail.
+	var rings := []
+	for ring: Array in [[-long * 0.2, 1.0], [long * 0.1, 0.72]]:
+		rings.append([Vector3(0, tall * ring[1], ring[0]), Vector3(0, -tall * ring[1], ring[0]), tall * 0.7 * ring[1]])
 	var faces: Array = []
 	for side: float in [-1.0, 1.0]:
-		var flank := Vector3(side * tall * 0.75, 0, -long * 0.12)
-		for end: Vector3 in [nose, root]:
-			faces.append([end, top, flank, look.back, Vector3(side, 1, 0)])
-			faces.append([end, bottom, flank, look.belly, Vector3(side, -1, 0)])
-		# The tail is flat, so it has a face on both sides.
-		var notch := Vector3(0, 0, long * 0.4)
+		for i in 2:
+			# 0 is the back, 1 the belly.
+			var color: Color = [look.back, look.belly][i]
+			var out := Vector3(side, 1.0 - 2.0 * i, 0)
+			var front: Vector3 = rings[0][i]
+			var rear: Vector3 = rings[1][i]
+			var front_flank := Vector3(side * rings[0][2], tall * 0.1, front.z)
+			var rear_flank := Vector3(side * rings[1][2], tall * 0.08, rear.z)
+			faces.append([nose, front, front_flank, color, out])
+			faces.append([front, rear, rear_flank, color, out])
+			faces.append([front, rear_flank, front_flank, color, out])
+			faces.append([rear, root, rear_flank, color, out])
+		# The fins are flat, so they have a face on both sides.
+		var fin: Color = (look.back as Color) * 0.85
+		faces.append([Vector3(0, tall * 0.92, -long * 0.14), Vector3(0, tall * 1.5, long * 0.02), Vector3(0, tall * 0.7, long * 0.1), fin, Vector3(side, 0, 0)])
+		var notch := Vector3(0, 0, long * 0.41)
 		for up: float in [-1.0, 1.0]:
-			faces.append([root, notch, Vector3(0, up * tall * 0.95, long * 0.5), look.back, Vector3(side, 0, 0)])
+			faces.append([root - Vector3(0, 0, long * 0.04), notch, Vector3(0, up * tall * 0.95, long * 0.5), fin, Vector3(side, 0, 0)])
 	var corners := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()

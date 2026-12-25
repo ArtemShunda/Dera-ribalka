@@ -4,16 +4,28 @@ class_name Pets
 
 ## Trots behind somebody, sits when they stop, and wags its tail at the player.
 class Dog extends Node3D:
+	const HIPS: Array[Vector3] = [Vector3(-0.075, 0.4, -0.19), Vector3(0.075, 0.4, -0.19), Vector3(-0.072, 0.41, 0.215), Vector3(0.072, 0.41, 0.215)]
+	const ANKLE := 0.025
+	## How far it gets with one stride of all four legs.
+	const STRIDE := 0.66
+
 	var _master: Resident
 	var _head := MeshInstance3D.new()
 	var _tail := MeshInstance3D.new()
+	var _tail_end := MeshInstance3D.new()
 	var _trunk := Node3D.new()
-	var _legs: Array[MeshInstance3D] = []
+	## Front left and right, then back left and right.
+	var _legs: Array[Animals.Leg] = []
+	var _open_eyes := Animals.dog_head()
+	var _shut_eyes := Animals.dog_head(true)
 	var _speed := 0.0
 	var _walked := 0.0
 	var _sitting := 0.0
 	var _still := 0.0
+	var _is_glad := false
 	var _joy := 0.0
+	var _wag := 0.0
+	var _glance := 0.0
 	var _time := randf() * 9.0
 	var _toward := 0.0
 	var _height: Callable
@@ -25,17 +37,20 @@ class Dog extends Node3D:
 		var body := MeshInstance3D.new()
 		body.mesh = Animals.dog_body()
 		_trunk.add_child(body)
-		_head.mesh = Animals.dog_head()
-		_head.position = Vector3(0, 0.52, -0.25)
+		_head.mesh = _open_eyes
+		_head.position = Vector3(0, 0.52, -0.23)
 		_trunk.add_child(_head)
-		_tail.mesh = Animals.dog_tail()
-		_tail.position = Vector3(0, 0.48, 0.29)
+		_tail.mesh = Animals.dog_tail(false)
+		_tail.position = Vector3(0, 0.505, 0.3)
 		_trunk.add_child(_tail)
+		_tail_end.mesh = Animals.dog_tail(true)
+		_tail_end.position = Animals.DOG_TAIL
+		_tail.add_child(_tail_end)
 		add_child(_trunk)
+		var front := Animals.dog_leg(true)
+		var back := Animals.dog_leg(false)
 		for i in 4:
-			var leg := MeshInstance3D.new()
-			leg.mesh = Animals.dog_leg()
-			leg.position = Vector3(0.075 * (i % 2 * 2 - 1), 0.4, -0.2 if i < 2 else 0.22)
+			var leg := Animals.Leg.new(front if i < 2 else back, Animals.DOG_FRONT_LEG if i < 2 else Animals.DOG_BACK_LEG, 1.0)
 			add_child(leg)
 			_legs.append(leg)
 		position = _goal()
@@ -51,11 +66,13 @@ class Dog extends Node3D:
 
 	func notice(player: Vector3) -> void:
 		var way := to_local(player)
-		_joy = 1.0 if way.length() < 4.5 else 0.0
+		_is_glad = way.length() < 4.5
 		_toward = clampf(atan2(-way.x, -way.z), -1.2, 1.2)
 
 	func _process(delta: float) -> void:
 		_time += delta
+		_glance = lerpf(_glance, _toward, 1.0 - exp(-5.0 * delta))
+		_joy = move_toward(_joy, 1.0 if _is_glad else 0.0, delta * 2.5)
 		var way := _goal() - position
 		var distance := Vector2(way.x, way.z).length()
 		var wish := clampf(distance * 1.7, 0.0, 3.6) if distance > (0.15 if _speed > 0.0 else 0.7) else 0.0
@@ -72,25 +89,41 @@ class Dog extends Node3D:
 		_sitting = move_toward(_sitting, 1.0 if _still > 2.0 else 0.0, delta * 2.2)
 		var sit := smoothstep(0.0, 1.0, _sitting)
 		var going := clampf(_speed / 0.8, 0.0, 1.0)
-		var stride := _walked * 8.0
+		var strides := _walked / STRIDE
 		# Sitting, the rump goes down and the chest up.
-		_trunk.rotation.x = 0.55 * sit
+		_trunk.rotation.x = 0.8 * sit
 		var rump := Vector3(0, 0.44, 0.22)
-		_trunk.position = rump - _trunk.basis * rump + Vector3(0, -0.28 * sit + absf(sin(stride)) * 0.025 * going, 0)
+		_trunk.position = rump - _trunk.basis * rump + Vector3(0, -0.285 * sit + (cos(strides * TAU * 2.0) * 0.012 - 0.012) * going, 0)
 		for i in 4:
 			var is_front := i < 2
-			var swing := sin(stride + (0.0 if i in [0, 3] else PI)) * 0.55 * going
-			_legs[i].rotation.x = swing if is_front else lerpf(swing, 1.35, sit)
-			_legs[i].position.y = 0.4 if is_front else lerpf(0.4, 0.13, sit)
-			_legs[i].position.z = -0.2 if is_front else lerpf(0.22, 0.27, sit)
-		_head.rotation = Vector3(-0.45 * sit + sin(_time * 1.1) * 0.05, lerpf(sin(_time * 0.5) * 0.35, _toward, _joy) * (1.0 - going * 0.7), 0)
-		_tail.rotation = Vector3(-0.35 * sit, 0, sin(_time * (6.0 + 9.0 * _joy)) * (0.12 + 0.5 * _joy + 0.15 * going))
+			# Opposite legs move together.
+			var foot := Animals.step(strides + (0.0 if i in [0, 3] else 0.5)) * going
+			var hip := _trunk.transform * HIPS[i]
+			var spot := Vector3(hip.x, ANKLE, HIPS[i].z + (0.0 if is_front else 0.03))
+			if is_front:
+				spot.z = lerpf(spot.z, -0.115, sit)
+			else:
+				# Shifts its paws under itself with a little step.
+				spot.z = lerpf(spot.z, 0.02, sit)
+				spot.y += sin(sit * PI) * 0.03
+				hip.x *= 1.0 + 0.35 * sit
+				spot.x = hip.x
+			_legs[i].reach(hip, spot + Vector3(0, foot.y * 0.085, -foot.x * STRIDE * 0.25), foot.y * 0.7)
+		_head.rotation = Vector3(-0.72 * sit + sin(_time * 1.1) * 0.05 - 0.12 * going, lerpf(sin(_time * 0.5) * 0.35, _glance, _joy) * (1.0 - going * 0.7), sin(_time * 0.37) * 0.07 * (1.0 - going))
+		_head.mesh = _shut_eyes if Animals.is_blinking(_time) else _open_eyes
+		_wag += delta * (6.0 + 9.0 * _joy)
+		var wag := 0.12 + 0.4 * _joy + 0.12 * going
+		_tail.rotation = Vector3(0.45 * sit, 0, sin(_wag) * wag)
+		# The end swings after the rest.
+		_tail_end.rotation = Vector3(0, 0, sin(_wag - 0.9) * wag * 1.1)
 
 
 ## Sits in one place, day and night, and watches.
 class Cat extends Node3D:
 	var _head := MeshInstance3D.new()
-	var _tail := MeshInstance3D.new()
+	var _tail_end := MeshInstance3D.new()
+	var _open_eyes := Animals.cat_head()
+	var _shut_eyes := Animals.cat_head(true)
 	var _toward := 0.0
 	var _interest := 0.0
 	var _time := randf() * 9.0
@@ -100,12 +133,15 @@ class Cat extends Node3D:
 		var body := MeshInstance3D.new()
 		body.mesh = Animals.cat_body()
 		add_child(body)
-		_head.mesh = Animals.cat_head()
+		_head.mesh = _open_eyes
 		_head.position = Vector3(0, 0.28, -0.04)
 		add_child(_head)
-		_tail.mesh = Animals.cat_tail()
-		_tail.position = Vector3(0.05, 0.03, 0.16)
-		add_child(_tail)
+		var tail := MeshInstance3D.new()
+		tail.mesh = Animals.cat_tail(false)
+		add_child(tail)
+		_tail_end.mesh = Animals.cat_tail(true)
+		_tail_end.position = Animals.CAT_TAIL
+		add_child(_tail_end)
 
 	func notice(player: Vector3) -> void:
 		var way := to_local(player)
@@ -119,4 +155,8 @@ class Cat extends Node3D:
 		var goal := lerpf(sin(_time * 0.4) * 0.8, _toward, _interest)
 		_head.rotation.y = lerp_angle(_head.rotation.y, goal, 1.0 - exp(-4.0 * delta))
 		_head.rotation.x = -0.05 + sin(_time * 0.7) * 0.05
-		_tail.rotation.y = sin(_time * 1.3) * 0.25 + 0.4 * pow(maxf(sin(_time * 0.9), 0.0), 8.0)
+		# Cats blink slowly.
+		_head.mesh = _shut_eyes if fmod(_time, 6.1) < 0.35 else _open_eyes
+		# Only the end of the tail moves: a flick outwards, now and then.
+		var flick := pow(maxf(sin(_time * 0.9), 0.0), 6.0)
+		_tail_end.rotation = Vector3(0.35 * flick, -0.1 + sin(_time * 1.3) * 0.08 - 0.45 * flick, 0)

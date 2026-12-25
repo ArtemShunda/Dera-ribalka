@@ -9,7 +9,9 @@ const AWAKE := Vector2(5.0, 20.6)
 
 class Gull:
 	var node := Node3D.new()
+	var head := MeshInstance3D.new()
 	var wings: Array[MeshInstance3D] = []
+	var tips: Array[MeshInstance3D] = []
 	var folded: Array[MeshInstance3D] = []
 	var legs := MeshInstance3D.new()
 	## Where it sits when it is not flying.
@@ -25,8 +27,12 @@ class Gull:
 	var time := randf() * 20.0
 	## 1 while beating its wings, 0 while gliding.
 	var effort := 0.0
+	## Where it looks while it sits.
+	var gaze := 0.0
 
 var _gulls: Array[Gull] = []
+var _open_eyes := Animals.gull_head()
+var _shut_eyes := Animals.gull_head(true)
 var _size := 1.0
 var _call: AudioStreamPlayer3D
 var _next_call := randf_range(3.0, 10.0)
@@ -40,6 +46,11 @@ func _init(middle: Vector3, size: float, count: int, posts: PackedVector3Array) 
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	position = middle
 	_size = size
+	var body_mesh := Animals.gull_body()
+	var legs_mesh := Animals.gull_legs()
+	var wing_meshes: Array[ArrayMesh] = [Animals.gull_wing(-1.0), Animals.gull_wing(1.0)]
+	var tip_meshes: Array[ArrayMesh] = [Animals.gull_wing_tip(-1.0), Animals.gull_wing_tip(1.0)]
+	var folded_meshes: Array[ArrayMesh] = [Animals.gull_folded_wing(-1.0), Animals.gull_folded_wing(1.0)]
 	for i in count + posts.size():
 		var gull := Gull.new()
 		gull.radius = randf_range(9.0, 20.0) * size
@@ -51,18 +62,27 @@ func _init(middle: Vector3, size: float, count: int, posts: PackedVector3Array) 
 			gull.is_flying = false
 			gull.node.rotation.y = randf() * TAU
 		var body := MeshInstance3D.new()
-		body.mesh = Animals.gull_body()
+		body.mesh = body_mesh
 		gull.node.add_child(body)
-		gull.legs.mesh = Animals.gull_legs()
+		gull.head.mesh = _open_eyes
+		gull.node.add_child(gull.head)
+		gull.legs.mesh = legs_mesh
+		gull.legs.position = Vector3(0, 0.1, 0)
 		gull.node.add_child(gull.legs)
-		for side: float in [-1.0, 1.0]:
+		for k in 2:
+			var side := k * 2.0 - 1.0
 			var wing := MeshInstance3D.new()
-			wing.mesh = Animals.gull_wing(side, false)
-			wing.position = Vector3(side * 0.045, 0.15, -0.03)
+			wing.mesh = wing_meshes[k]
+			wing.position = Vector3(side * 0.04, 0.155, -0.02)
 			gull.node.add_child(wing)
 			gull.wings.append(wing)
+			var tip := MeshInstance3D.new()
+			tip.mesh = tip_meshes[k]
+			tip.position = Vector3(side * Animals.GULL_ELBOW, 0, 0)
+			wing.add_child(tip)
+			gull.tips.append(tip)
 			var folded := MeshInstance3D.new()
-			folded.mesh = Animals.gull_wing(side, true)
+			folded.mesh = folded_meshes[k]
 			gull.node.add_child(folded)
 			gull.folded.append(folded)
 		gull.node.scale = Vector3.ONE * size
@@ -140,15 +160,29 @@ func _fly(gull: Gull, delta: float) -> void:
 			gull.node.rotation.y = lerp_angle(gull.node.rotation.y, atan2(-way.x, -way.z), weight)
 			gull.node.rotation.x = lerpf(gull.node.rotation.x, clampf(atan2(way.y, level), -0.5, 0.5), weight)
 			gull.node.rotation.z = lerpf(gull.node.rotation.z, 0.3 * gull.turn * -1.0 * ease_in, weight)
-	var is_up := gull.aloft > 0.02
-	gull.legs.visible = gull.aloft < 0.12
+	var is_up := gull.aloft > 0.0
+	# Sitting it holds its head up and looks around, flying it stretches its neck and tucks its legs away.
+	var flight := smoothstep(0.0, 0.15, gull.aloft)
+	var look := sin(floorf(gull.time / 2.3) * 12.9898) * 1.15
+	gull.gaze = lerpf(gull.gaze, look, 1.0 - exp(-7.0 * delta))
+	gull.head.position = Vector3(0, 0.145, -0.1).lerp(Vector3(0, 0.13, -0.118), flight)
+	gull.head.rotation = Vector3(-0.24 * flight, gull.gaze * (1.0 - flight), 0)
+	gull.head.mesh = _shut_eyes if Animals.is_blinking(gull.time) else _open_eyes
+	gull.legs.rotation.x = -1.45 * flight
+	# The wings open in the first moments and fold in the last.
+	var spread := smoothstep(0.0, 0.1, gull.aloft)
 	for i in 2:
 		gull.wings[i].visible = is_up
-		gull.folded[i].visible = not is_up
+		gull.folded[i].visible = spread < 0.5
 	if is_up:
 		# A few beats, then a long glide. Taking off and landing is hard work.
 		var is_beating := gull.aloft < 0.95 or fmod(gull.time, 9.0) < 1.7
 		gull.effort = move_toward(gull.effort, 1.0 if is_beating else 0.0, delta * 2.5)
-		var beat := sin(gull.time * 14.0) * 0.6 * gull.effort + 0.1
-		gull.wings[0].rotation.z = -beat
-		gull.wings[1].rotation.z = beat
+		var beat := sin(gull.time * 14.0) * 0.55 * gull.effort + 0.2
+		# The outer half follows later, and hangs a little while gliding.
+		var bend := sin(gull.time * 14.0 - 1.1) * 0.5 * gull.effort - 0.24
+		for i in 2:
+			var side := i * 2.0 - 1.0
+			gull.wings[i].rotation = Vector3(0, -side * 1.1 * (1.0 - spread), side * beat)
+			gull.wings[i].scale = Vector3(lerpf(0.2, 1.0, spread), 1, 1)
+			gull.tips[i].rotation = Vector3(0, -side * 0.12 * gull.effort, side * bend)
