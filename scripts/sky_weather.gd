@@ -35,6 +35,17 @@ const NIGHT := {
 	cloud_light = Color(0.07, 0.1, 0.15), cloud_body = Color(0.036, 0.055, 0.09), cloud_shade = Color(0.024, 0.04, 0.066), stars = 1.0, lamps = 1.5,
 	murk = 1.0,
 }
+## The same on an island, where one has to find the way: a bright moon and a blue haze instead of the dark.
+## Everything that is not here stays as it is at sea.
+const NIGHT_ASHORE := {
+	top = Color(0.03, 0.06, 0.125), middle = Color(0.055, 0.1, 0.175), horizon = Color(0.085, 0.14, 0.215), below = Color(0.03, 0.055, 0.085),
+	energy = 0.62, tint = Color(0.15, 0.2, 0.27), glow = 0.24,
+	cloud_light = Color(0.17, 0.23, 0.32), cloud_body = Color(0.1, 0.145, 0.215), cloud_shade = Color(0.07, 0.105, 0.165), murk = 0.0,
+}
+## Light from all around on an island at night, so that shadows are never black. It has to be stronger in a
+## storm, which hides the moon: x is for a clear sky, y for a storm.
+const NIGHT_AMBIENT_ASHORE := Color(0.42, 0.54, 0.78)
+const NIGHT_AMBIENT_STRENGTH := Vector2(0.24, 0.42)
 const TWILIGHT := {
 	top = Color(0.13, 0.19, 0.33), middle = Color(0.38, 0.35, 0.45), horizon = Color(0.82, 0.5, 0.43), below = Color(0.07, 0.1, 0.15),
 	light = Color(1.0, 0.66, 0.5), energy = 0.9, tint = Color(0.66, 0.64, 0.74), glow_color = Color(1.0, 0.45, 0.3), glow = 0.6,
@@ -131,6 +142,11 @@ static func colors_at(hour: float) -> Dictionary:
 ## Shows the time and the weather as they are now.
 func refresh() -> void:
 	var colors := colors_at(Climate.hour)
+	# How much it is night, whatever it looks like.
+	var night_share: float = colors.murk
+	if _water.is_ashore:
+		for key: String in NIGHT_ASHORE:
+			colors[key] = lerp(colors[key], NIGHT_ASHORE[key], night_share)
 	var gloom := Climate.gloom
 	var tint: Color = colors.tint * lerpf(1.0, 0.52, gloom) + Color.WHITE * _flash * 0.25
 	var to_light := Climate.light_direction()
@@ -164,6 +180,12 @@ func refresh() -> void:
 		_haze_end = world.fog_depth_end
 	world.fog_light_color = (colors.horizon * 0.977).lerp(storm * 1.05, gloom)
 	world.ambient_light_energy = lerpf(1.0, 0.75, gloom)
+	if _water.is_ashore:
+		# The strength only counts for the part that does not come from the sky.
+		world.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+		world.ambient_light_sky_contribution = 1.0 - night_share
+		world.ambient_light_color = NIGHT_AMBIENT_ASHORE
+		world.ambient_light_energy = lerpf(world.ambient_light_energy, lerpf(NIGHT_AMBIENT_STRENGTH.x, NIGHT_AMBIENT_STRENGTH.y, gloom), night_share)
 	var night := _night_view()
 	world.fog_depth_begin = lerpf(_haze_begin * lerpf(1.0, 0.2, Climate.haze), night.x, colors.murk)
 	var view := _haze_end * lerpf(1.0, 0.33, Climate.haze)
