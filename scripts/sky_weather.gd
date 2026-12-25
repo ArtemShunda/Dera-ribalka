@@ -65,11 +65,11 @@ var _bolt := MeshInstance3D.new()
 
 
 func _ready() -> void:
+	add_to_group("sky_weather")
 	if not _has_started:
 		_has_started = true
 		Climate.hour = start_hour
-		if fixed_weather >= 0:
-			Climate.switch_to(fixed_weather)
+		Climate.fix_weather(fixed_weather)
 	# The scene's own copy stays as it is, for the next time the level loads.
 	_world.environment = _world.environment.duplicate()
 	_sky = _world.environment.sky.sky_material
@@ -86,16 +86,14 @@ func _ready() -> void:
 	_bolt.top_level = true
 	_bolt.hide()
 	add_child(_bolt)
-	_show()
+	refresh()
 
 
 func _process(delta: float) -> void:
 	if not is_frozen:
 		Climate.advance(delta, delta * 24.0 / (day_minutes * 60.0))
-		if fixed_weather >= 0 and Climate.weather != fixed_weather:
-			Climate.switch_to(fixed_weather)
 	_strike(delta)
-	_show()
+	refresh()
 	_show_rain(delta)
 
 
@@ -112,7 +110,8 @@ static func colors_at(hour: float) -> Dictionary:
 	return NIGHT
 
 
-func _show() -> void:
+## Shows the time and the weather as they are now.
+func refresh() -> void:
 	var colors := colors_at(Climate.hour)
 	var gloom := Climate.gloom
 	var tint: Color = colors.tint * lerpf(1.0, 0.52, gloom) + Color.WHITE * _flash * 0.25

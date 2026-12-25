@@ -10,6 +10,7 @@
 [ext_resource type="Theme" path="res://assets/ui/book_theme.tres" id="7_book"]
 [ext_resource type="Script" path="res://scripts/settings_book.gd" id="8_book"]
 [ext_resource type="Script" path="res://scripts/appearance_page.gd" id="11_look"]
+[ext_resource type="Script" path="res://scripts/testing_settings.gd" id="12_testing"]
 [ext_resource type="Texture2D" path="res://assets/ui/journal.svg" id="9_journal"]
 
 [node name="PauseMenu" type="CanvasLayer"]
@@ -186,6 +187,14 @@ volume_db = -15.0
 
 [node name="PreviewTimer" type="Timer" parent="SettingsPage/Book/Pages/Audio"]
 one_shot = true
+
+[node name="Testing" type="VBoxContainer" parent="SettingsPage/Book/Pages"]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme_override_constants/separation = 16
+script = ExtResource("12_testing")
 
 [node name="BackCorner" type="VBoxContainer" parent="SettingsPage"]
 anchors_preset = 3

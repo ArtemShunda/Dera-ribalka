@@ -46,6 +46,11 @@ static var rain := 0.0
 static var haze := 0.0
 static var swell := 1.0
 
+## For testing: the only weather there is, or -1 to let it change.
+static var fixed := -1
+## For testing: how many times faster than normal time passes.
+static var pace := 1.0
+
 static var _hours_left := 7.0
 static var _had_mist_chance := false
 ## Materials that ignore the lights, and what they look like in full daylight.
@@ -53,13 +58,16 @@ static var _unlit := {}
 
 
 static func advance(delta: float, hours: float) -> void:
+	hours *= pace
+	# When time flies, so do the changes in the sky.
+	delta *= maxf(pace, 1.0)
 	hour = fposmod(hour + hours, 24.0)
 	_hours_left -= hours
 	var may_be_misty := weather == Weather.CLEAR and hour > MIST_HOURS.x and hour < MIST_HOURS.y
-	if may_be_misty and not _had_mist_chance and randf() < MIST_CHANCE:
+	if fixed < 0 and may_be_misty and not _had_mist_chance and randf() < MIST_CHANCE:
 		_begin(Weather.MIST)
 	_had_mist_chance = may_be_misty
-	if _hours_left <= 0.0:
+	if fixed < 0 and _hours_left <= 0.0:
 		_begin(_pick_next())
 	var look: Dictionary = LOOKS[weather]
 	var step := delta / CHANGE_TIME
@@ -81,6 +89,13 @@ static func switch_to(new_weather: Weather) -> void:
 	rain = look.rain
 	haze = look.haze
 	swell = look.swell
+
+
+## Keeps one weather from now on, or lets it change again with -1.
+static func fix_weather(new_weather: int) -> void:
+	fixed = new_weather
+	if fixed >= 0:
+		switch_to(fixed)
 
 
 static func is_day() -> bool:

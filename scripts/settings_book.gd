@@ -22,6 +22,9 @@ var _bookmarks := {}
 
 func _ready() -> void:
 	for page: Control in _pages.get_children():
+		if page.get("ONLY_FOR_TESTING") and not OS.is_debug_build():
+			page.hide()
+			continue
 		_add_bookmark(page)
 	open_page(_pages.get_child(0))
 

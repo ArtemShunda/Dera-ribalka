@@ -1,0 +1,83 @@
+extends VBoxContainer
+## Testing tab: sets the time and the weather. Nothing here is saved, and the tab is only there
+## in the editor and in debug builds.
+
+const ONLY_FOR_TESTING := true
+const TEXT_BUTTON := preload("res://scripts/text_button.gd")
+const LABEL_WIDTH := 104.0
+## Name shown to the player -> how many times faster than normal time passes.
+const PACES := { "Stopped": 0.0, "Normal": 1.0, "10 x faster": 10.0, "50 x faster": 50.0 }
+## In the order of Climate.Weather, after the first one.
+const WEATHERS: Array[String] = ["Changing", "Clear", "Cloudy", "Mist", "Rain", "Storm"]
+
+var _hour := HSlider.new()
+var _clock := Label.new()
+var _weather: Label
+var _pace: Label
+
+
+func _ready() -> void:
+	var row := _add_row("Time")
+	_hour.max_value = 23.75
+	_hour.step = 0.25
+	_hour.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hour.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_hour.value_changed.connect(func(hour: float) -> void:
+		Climate.hour = hour
+		_refresh())
+	_clock.custom_minimum_size.x = 64.0
+	_clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	row.add_child(_hour)
+	row.add_child(_clock)
+	_weather = _add_choice("Weather", func(step: int) -> void:
+		Climate.fix_weather(posmod(Climate.fixed + 1 + step, WEATHERS.size()) - 1))
+	_pace = _add_choice("Time runs", func(step: int) -> void:
+		var paces := PACES.values()
+		Climate.pace = paces[posmod(paces.find(Climate.pace) + step, paces.size())])
+	visibility_changed.connect(_refresh)
+	_refresh()
+
+
+func _add_row(title: String) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	var label := Label.new()
+	label.text = title
+	label.custom_minimum_size = Vector2(LABEL_WIDTH, 36.0)
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(label)
+	add_child(row)
+	return row
+
+
+## A row with an arrow on both sides of the value. "change" gets -1 or 1.
+func _add_choice(title: String, change: Callable) -> Label:
+	var row := _add_row(title)
+	var value := Label.new()
+	value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	for step: int in [-1, 1]:
+		var arrow := Button.new()
+		arrow.set_script(TEXT_BUTTON)
+		arrow.text = "‹" if step < 0 else "›"
+		arrow.custom_minimum_size.x = 40.0
+		arrow.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		arrow.add_theme_font_size_override("font_size", 34)
+		arrow.pressed.connect(func() -> void:
+			change.call(step)
+			_refresh())
+		row.add_child(arrow)
+		if step < 0:
+			row.add_child(value)
+	return value
+
+
+## Shows the values, and lets the paused game behind the book show them too.
+func _refresh() -> void:
+	if not is_visible_in_tree():
+		return
+	_hour.set_value_no_signal(Climate.hour)
+	_clock.text = "%d:%02d" % [int(Climate.hour), int(fmod(Climate.hour, 1.0) * 60.0)]
+	_weather.text = WEATHERS[Climate.fixed + 1]
+	_pace.text = PACES.find_key(Climate.pace)
+	get_tree().call_group("sky_weather", "refresh")
