@@ -1,12 +1,15 @@
 class_name SeaMap
 extends CanvasLayer
 ## The map in the player's journal. M opens and closes it, at sea and on the islands.
-## The game stands still meanwhile, as in the Esc menu.
+## The game stands still meanwhile, as in the Esc menu, and the mouse is free to mark things (MapMarks).
 
 const SHEET := preload("res://assets/ui/map_sheet.svg")
 const SHEET_SIZE := Vector2(1200.0, 690.0)
 ## Where on the sheet the drawing goes.
-const DRAWING := Rect2(66.0, 62.0, 1068.0, 566.0)
+const DRAWING := Rect2(66.0, 52.0, 1068.0, 540.0)
+## The first of the signs to choose from, and the words beside them.
+const SIGNS := Vector2(98.0, 624.0)
+const HINT := "Click to mark, click a mark to erase it"
 ## The drawing is made this many times larger, so that its lines stay clean on large screens.
 const FINENESS := 2
 const OPEN_TIME := 0.18
@@ -18,6 +21,9 @@ var _drawing: MapDrawing
 var _here := _Mark.new()
 var _moored := _Mark.new()
 var _tween: Tween
+var _marks: MapMarks
+var _marks_easel: SubViewport
+var _mouse_mode := Input.MOUSE_MODE_VISIBLE
 
 
 func _ready() -> void:
@@ -48,12 +54,35 @@ func _input(event: InputEvent) -> void:
 	elif not visible and event.is_action_pressed(GameInput.MAP) and not get_tree().paused and _obstacles() != null:
 		get_viewport().set_input_as_handled()
 		open()
+	elif visible and event is InputEventMouse:
+		get_viewport().set_input_as_handled()
+		_use_mouse(event)
+
+
+func _use_mouse(event: InputEventMouse) -> void:
+	var point := _page.get_global_transform_with_canvas().affine_inverse() * event.position
+	var button := event as InputEventMouseButton
+	if button and button.pressed:
+		match button.button_index:
+			MOUSE_BUTTON_LEFT:
+				_marks.click(point)
+			MOUSE_BUTTON_RIGHT:
+				_marks.erase(point)
+			MOUSE_BUTTON_WHEEL_UP:
+				_marks.choose_next(-1, point)
+			MOUSE_BUTTON_WHEEL_DOWN:
+				_marks.choose_next(1, point)
+	elif event is InputEventMouseMotion:
+		_marks.hover(point)
+	_marks_easel.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 func open() -> void:
 	if _drawing == null:
 		_draw_map(_obstacles().chart())
 	_place_marks()
+	_mouse_mode = Input.mouse_mode
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	get_tree().paused = true
 	show()
 	_move(-SHEET_SIZE.y * 0.5 + 40.0, 0.0, -SHEET_SIZE.y * 0.5, 1.0)
@@ -61,6 +90,7 @@ func open() -> void:
 
 func close() -> void:
 	get_tree().paused = false
+	Input.mouse_mode = _mouse_mode
 	if _tween:
 		_tween.kill()
 	hide()
@@ -81,34 +111,49 @@ func _move(from: float, from_alpha: float, to: float, to_alpha: float) -> void:
 	_tween.tween_property(_dim, "modulate:a", to_alpha, OPEN_TIME)
 
 
-## Drawn once, into a picture.
 func _draw_map(chart: SeaChart) -> void:
 	_drawing = MapDrawing.new(chart, DRAWING.size)
-	_drawing.scale = Vector2.ONE * FINENESS
-	# Room for lines that stray over the edge.
-	var spare := 8.0
-	_drawing.position = Vector2.ONE * spare * FINENESS
+	# With room for lines that stray over the edge.
+	_put_on_easel(_drawing, DRAWING.position, DRAWING.size, 8.0)
+	_marks = MapMarks.new(chart, _drawing, DRAWING, SIGNS)
+	_marks_easel = _put_on_easel(_marks, Vector2.ZERO, SHEET_SIZE)
+	var hint := Label.new()
+	hint.text = HINT
+	hint.add_theme_font_override("font", MapDrawing.FONT)
+	hint.add_theme_font_size_override("font_size", 20)
+	hint.add_theme_color_override("font_color", Color(MapPen.INK, 0.8))
+	hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	hint.position = SIGNS + Vector2(MapMarks.STEP * MapMarks.Sign.size(), -20.0)
+	hint.size.y = 40.0
+	_page.add_child(hint)
+	_moored.is_boat = true
+	_page.add_child(_moored)
+	_page.add_child(_here)
+
+
+## Shows a node as a picture on the page, drawn finely and once. "spare" is room around it.
+func _put_on_easel(node: Node2D, at: Vector2, size: Vector2, spare := 0.0) -> SubViewport:
+	node.scale = Vector2.ONE * FINENESS
+	node.position = Vector2.ONE * spare * FINENESS
 	var easel := SubViewport.new()
-	easel.size = Vector2i((DRAWING.size + Vector2.ONE * spare * 2.0) * FINENESS)
+	easel.size = Vector2i((size + Vector2.ONE * spare * 2.0) * FINENESS)
 	easel.transparent_bg = true
 	easel.disable_3d = true
 	easel.msaa_2d = Viewport.MSAA_4X
 	easel.render_target_update_mode = SubViewport.UPDATE_ONCE
-	easel.add_child(_drawing)
+	easel.add_child(node)
 	add_child(easel)
 	var picture := TextureRect.new()
 	picture.texture = easel.get_texture()
 	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	picture.position = DRAWING.position - Vector2.ONE * spare
-	picture.size = DRAWING.size + Vector2.ONE * spare * 2.0
+	picture.position = at - Vector2.ONE * spare
+	picture.size = size + Vector2.ONE * spare * 2.0
 	# What was drawn on nothing is already multiplied by its transparency.
 	var blend := CanvasItemMaterial.new()
 	blend.blend_mode = CanvasItemMaterial.BLEND_MODE_PREMULT_ALPHA
 	picture.material = blend
 	_page.add_child(picture)
-	_moored.is_boat = true
-	_page.add_child(_moored)
-	_page.add_child(_here)
+	return easel
 
 
 func _place_marks() -> void:

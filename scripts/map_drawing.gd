@@ -40,14 +40,40 @@ func on_paper(spot: Vector2) -> Vector2:
 	return (_stretch(spot) - _middle) * _scale + _size * 0.5
 
 
+## The opposite: which point of the chart is drawn there.
+func off_paper(point: Vector2) -> Vector2:
+	var spot := (point - _size * 0.5) / _scale + _middle
+	for land in _chart.lands():
+		var room := _room_around(land)
+		var shore := _shore_of(land, room)
+		var off := spot - land.center
+		var far := off.length()
+		if far < shore * ENLARGED:
+			return land.center + off / ENLARGED
+		if far < room:
+			return land.center + off / far * remap(far, shore * ENLARGED, room, shore, room)
+	return spot
+
+
+## How far around an island the sea is squeezed. It never reaches that of another island.
+func _room_around(land: SeaChart.Land) -> float:
+	var room := SQUEEZED
+	for other in _chart.lands():
+		if other != land:
+			room = minf(room, other.center.distance_to(land.center) * 0.5)
+	return room
+
+
+## Everything closer to the middle of the island than this is enlarged with it.
+func _shore_of(land: SeaChart.Land, room: float) -> float:
+	return minf(land.island.radius * 1.3, room * 0.55)
+
+
 ## Near an island everything moves outwards, and less and less so further away.
 func _stretch(spot: Vector2) -> Vector2:
 	for land in _chart.lands():
-		var room := SQUEEZED
-		for other in _chart.lands():
-			if other != land:
-				room = minf(room, other.center.distance_to(land.center) * 0.5)
-		var shore := minf(land.island.radius * 1.3, room * 0.55)
+		var room := _room_around(land)
+		var shore := _shore_of(land, room)
 		var off := spot - land.center
 		var far := off.length()
 		if far < shore:
