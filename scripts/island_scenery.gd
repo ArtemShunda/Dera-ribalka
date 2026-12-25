@@ -97,7 +97,7 @@ func _add_shed(dock: int) -> void:
 	var spot := _island.shed_place(dock)
 	var place := Vector3(spot.x * _across, 0.0, spot.y * _across)
 	place.y = _terrain.surface_height(place.x, place.z)
-	_add_structure(IslandProps.shed, Transform3D(Basis(Vector3.UP, atan2(out.x, out.y)), place), _prop_scale)
+	_add_structure(IslandProps.shed.bind(_island.is_poor), Transform3D(Basis(Vector3.UP, atan2(out.x, out.y)), place), _prop_scale)
 
 
 func _add_sight(kind: Island.Sight, place: Vector3, path: PackedVector3Array) -> void:
@@ -136,8 +136,8 @@ static func facing(place: Vector3, path: PackedVector3Array) -> float:
 func _add_home(lighthouse: Transform3D, size: float) -> void:
 	var at := home_place(lighthouse, size)
 	at.origin.y = _terrain.surface_height(at.origin.x, at.origin.z)
-	_add_structure(Houses.home, at, size)
-	_add_smoke(at * (Houses.chimney_top(Houses.home_plan()) * size))
+	_add_structure(Houses.home.bind(_island.is_poor), at, size)
+	_add_smoke(at * (Houses.chimney_top(Houses.home_plan(_island.is_poor)) * size))
 	_add_light(at * (Vector3(0.86, 1.9, 3.4) * size), 7.0 * size, IslandProps.LAMP)
 	home = at * Transform3D(Basis(Vector3.UP, PI), Houses.HOME_DOORSTEP * size)
 
@@ -148,7 +148,7 @@ func _add_shipyard() -> void:
 		return
 	var place := _island.shipyard_place()
 	var at := _on_ground(Vector2(place.x, place.y), place.z)
-	_add_structure(Houses.shipyard, at, _prop_scale)
+	_add_structure(Houses.shipyard.bind(_island.is_poor), at, _prop_scale)
 	_add_light(at * (Houses.YARD_LAMP * _prop_scale), 9.0 * (1.0 if _ashore else 0.6), IslandProps.LAMP)
 	var boat := FOR_SALE.mesh
 	var berth := at * Transform3D(Basis.IDENTITY, Houses.SLIP_BOAT * _prop_scale)
@@ -273,9 +273,9 @@ func _add_village() -> void:
 		if i == _island.shop_index():
 			_add_fish_shop(at)
 			continue
-		_add_structure(Houses.hall if i == 0 else Houses.village_house.bind(i), at, _prop_scale)
+		_add_structure(Houses.hall.bind(_island.is_poor) if i == 0 else Houses.village_house.bind(i, _island.is_poor), at, _prop_scale)
 		if i % 3 == 1:
-			_add_smoke(at * (Houses.chimney_top(Houses.village_plan(i)) * _prop_scale))
+			_add_smoke(at * (Houses.chimney_top(Houses.village_plan(i, _island.is_poor)) * _prop_scale))
 
 	# Smaller things go around the square and on the beach, wherever the trails leave room.
 	var out := _island.dock_direction()
@@ -287,16 +287,16 @@ func _add_village() -> void:
 		var spot := square + out.rotated(step * TAU / 8.0) * 1.7
 		if _island.trail_distance(spot) > _island.trail_distance(well) and not _island.blocks_door(spot, 0.4):
 			well = spot
-	_add_structure(IslandProps.well, _on_ground(well, 0.0), _prop_scale)
+	_add_structure(IslandProps.well.bind(_island.is_poor), _on_ground(well, 0.0), _prop_scale)
 	var stalls := 0
 	var lamps: Array[Vector2] = []
 	for step in 24:
 		var side := out.rotated((step * 7 % 24) * TAU / 24.0)
 		var spot := square + side * 3.4
 		var facing := atan2(-side.x, -side.y)
-		if stalls < 3 and _island.trail_distance(spot) > 1.0 and spot.distance_to(well) > 1.9 \
+		if stalls < (1 if _island.is_poor else 3) and _island.trail_distance(spot) > 1.0 and spot.distance_to(well) > 1.9 \
 				and not _is_taken(spot.x * _across, spot.y * _across) and not _island.blocks_door(spot, 0.6):
-			_add_structure(IslandProps.market_stall.bind(stalls), _on_ground(spot, facing), _prop_scale)
+			_add_structure(IslandProps.market_stall.bind(stalls, _island.is_poor), _on_ground(spot, facing), _prop_scale)
 			stalls += 1
 			continue
 		spot = square + side * 4.0
@@ -316,7 +316,7 @@ func _add_village() -> void:
 
 
 func _add_fish_shop(at: Transform3D) -> void:
-	_add_structure(Houses.fish_shop, at, _prop_scale)
+	_add_structure(Houses.fish_shop.bind(_island.is_poor), at, _prop_scale)
 	_add_light(at * (Houses.SHOP_LAMP * _prop_scale), 7.5 * (1.0 if _ashore else 0.6), IslandProps.LAMP)
 	if not _ashore:
 		return

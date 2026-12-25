@@ -10,6 +10,7 @@ radius = 50.0
 peak = 21.0
 dock_angle = 65.0
 village = true
+is_poor = true
 village_radius = 14.5
 village_lanes = PackedFloat32Array(-68, 88, -22)
 landmark = 1

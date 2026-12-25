@@ -84,6 +84,8 @@ const FLOOR_EDGE := 1.7
 @export_group("Village")
 ## Houses around a square, just inland from the jetty.
 @export var village := false
+## Weathered, mended houses, and no more than one market stall.
+@export var is_poor := false
 ## The level ground for the houses.
 @export var village_radius := 11.5
 ## Directions of the side streets, in degrees from the hall.

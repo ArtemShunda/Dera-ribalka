@@ -244,13 +244,18 @@ static func cabin(ground := Callable()) -> ArrayMesh:
 
 
 ## A shed for nets and boats, next to the jetty.
-static func shed(ground := Callable()) -> ArrayMesh:
+static func shed(ground := Callable(), is_poor := false) -> ArrayMesh:
 	var made := LowPoly.new(8, ground)
 	var plan := Houses.Plan.new()
 	plan.size = Vector3(4.2, 2.5, 5.2)
 	plan.wall = GREY_WOOD
 	plan.tiles = Houses.ROOFS[1]
 	plan.paint = Houses.PAINTS[0]
+	if is_poor:
+		plan.is_worn = true
+		plan.tiles = Houses.POOR_ROOFS[0]
+		plan.paint = Houses.POOR_PAINTS[0]
+		plan.has_shutters = false
 	plan.has_chimney = false
 	plan.has_canopy = false
 	Houses.house(made, plan)
@@ -266,27 +271,29 @@ static func shed(ground := Callable()) -> ArrayMesh:
 	return made.build()
 
 
-static func well(ground := Callable()) -> ArrayMesh:
+static func well(ground := Callable(), is_poor := false) -> ArrayMesh:
 	var made := LowPoly.new(121, ground)
 	made.column(_at(0, -1.2, 0), 1.0, 0.95, 2.0, 9, STONE)
 	made.column(_at(0, 0.8, 0), 0.72, 0.72, 0.02, 9, Color(0.08, 0.2, 0.23))
 	for x: float in [-0.85, 0.85]:
 		made.column(_at(x, 0.5, 0), 0.08, 0.07, 1.9, 5, DARK_WOOD)
 	made.beam(Vector3(-0.85, 1.75, 0), Vector3(0.85, 1.75, 0), 0.09, WOOD)
-	made.roof(_at(0, 2.35, 0), Vector3(1.6, 0.7, 2.4), RED, DARK_WOOD)
+	made.roof(_at(0, 2.35, 0), Vector3(1.6, 0.7, 2.4), Houses.POOR_ROOFS[0] if is_poor else RED, DARK_WOOD)
 	made.column(_at(0.1, 1.15, 0), 0.16, 0.2, 0.3, 6, WOOD)
 	made.beam(Vector3(0.1, 1.45, 0), Vector3(0.1, 1.75, 0), 0.02, GREY_WOOD, -1.0, 4)
 	return made.build()
 
 
-static func market_stall(ground: Callable, variant: int) -> ArrayMesh:
+static func market_stall(ground: Callable, variant: int, is_poor := false) -> ArrayMesh:
 	var made := LowPoly.new(variant + 122, ground)
 	var stripe: Color = [RED, Color(0.22, 0.42, 0.44), Color(0.72, 0.52, 0.24)][variant % 3]
+	if is_poor:
+		stripe = Color(0.52, 0.47, 0.37)
 	for x: float in [-1.25, 1.25]:
 		made.column(_at(x, -1.2, 0.75), 0.06, 0.06, 3.4, 5, DARK_WOOD)
 		made.column(_at(x, -1.2, -0.75), 0.06, 0.06, 3.9, 5, DARK_WOOD)
 	for i in 6:
-		made.box(Transform3D(Basis(Vector3.RIGHT, 0.32), Vector3(-1.25 + i * 0.5, 2.45, 0.05)), Vector3(0.5, 0.07, 2.0), stripe if i % 2 == 0 else PLASTER)
+		made.box(Transform3D(Basis(Vector3.RIGHT, 0.32), Vector3(-1.25 + i * 0.5, 2.45, 0.05)), Vector3(0.5, 0.07, 2.0), stripe if i % 2 == 0 else stripe * 1.12 if is_poor else PLASTER)
 	made.box(_at(0, 0.15, 0.3), Vector3(2.5, 1.5, 0.8), WOOD)
 	made.box(_at(0, 0.93, 0.3), Vector3(2.7, 0.08, 1.0), GREY_WOOD)
 	# Trays of fish.

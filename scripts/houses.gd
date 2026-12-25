@@ -15,6 +15,12 @@ const PAINTS: Array[Color] = [Color(0.2, 0.38, 0.42), Color(0.58, 0.21, 0.15), C
 const WALLS: Array[Color] = [IslandProps.PLASTER, Color(0.46, 0.33, 0.22), Color(0.62, 0.66, 0.62), Color(0.74, 0.6, 0.44), Color(0.36, 0.48, 0.5), Color(0.62, 0.33, 0.26)]
 const ROOFS: Array[Color] = [IslandProps.SLATE, Color(0.52, 0.22, 0.16), Color(0.24, 0.36, 0.37), Color(0.45, 0.29, 0.21)]
 
+## What a poor village is built of: bare weathered wood, a little faded paint, old shingles and thatch.
+const POOR_WALLS: Array[Color] = [Color(0.45, 0.4, 0.34), Color(0.35, 0.29, 0.24), Color(0.5, 0.46, 0.39), Color(0.39, 0.4, 0.37), Color(0.4, 0.45, 0.44), Color(0.41, 0.34, 0.27)]
+const POOR_ROOFS: Array[Color] = [Color(0.34, 0.31, 0.28), Color(0.48, 0.41, 0.27), Color(0.3, 0.29, 0.29), Color(0.37, 0.29, 0.23)]
+const POOR_PAINTS: Array[Color] = [Color(0.35, 0.42, 0.41), Color(0.43, 0.29, 0.24), Color(0.36, 0.38, 0.3), Color(0.37, 0.31, 0.25)]
+const MOSS := Color(0.3, 0.35, 0.2)
+
 ## The fish shop, which can be entered: inner size of the room, and where its keeper stands.
 const SHOP := Vector3(6.8, 3.0, 6.0)
 const SHOPKEEPER := Vector3(0.0, FLOOR, -1.75)
@@ -46,9 +52,17 @@ class Plan:
 	var right_windows := true
 	## Height of a second floor, or 0.
 	var upper := 0.0
+	## Old and mended: uneven boards, missing shingles, and windows that are boarded up.
+	var is_worn := false
 
 	func eaves() -> float:
 		return FLOOR + size.y + upper
+
+	## Frames and corners. Next to pale walls they are dark, and the other way round.
+	func trim() -> Color:
+		if is_worn:
+			return Color(0.29, 0.25, 0.21)
+		return TIMBER * 1.15 if wall.get_luminance() > 0.5 else IslandProps.PLASTER * 0.95
 
 	func ridge() -> float:
 		return eaves() + size.x * 0.45
@@ -137,17 +151,38 @@ static func _walls(made: LowPoly, size: Vector3, floor_height: float, plan: Plan
 		return
 	# Boards that overlap, each one leaning out at its foot.
 	var courses := int(size.y / 0.27)
+	if plan.is_worn:
+		_old_boards(made, size, floor_height, plan)
+		courses = 0
 	for i in courses:
 		var tall := size.y / courses
 		made.box(_at(0, floor_height + (i + 0.5) * tall, 0), Vector3(size.x + 0.08, tall, size.z + 0.08), plan.wall * (0.93 if i % 2 else 1.04), 0.982)
 	for x: float in [-w, w]:
 		for z: float in [-d, d]:
-			made.box(_at(x, floor_height + size.y * 0.5, z), Vector3(0.26, size.y, 0.26), _trim_of(plan.wall))
+			made.box(_at(x, floor_height + size.y * 0.5, z), Vector3(0.26, size.y, 0.26), plan.trim())
 
 
-## Boards next to pale walls are dark, and the other way round.
-static func _trim_of(wall: Color) -> Color:
-	return TIMBER * 1.15 if wall.get_luminance() > 0.5 else IslandProps.PLASTER * 0.95
+## Boards of different age and length, a few of them loose, and some nailed over the gaps.
+static func _old_boards(made: LowPoly, size: Vector3, floor_height: float, plan: Plan) -> void:
+	var rng := _random(int(size.x * 53.0 + size.z * 71.0))
+	made.box(_at(0, floor_height + size.y * 0.5, 0), size, plan.wall * 0.7)
+	var courses := int(size.y / 0.29)
+	var tall := size.y / courses
+	for side in 4:
+		var turn := Basis(Vector3.UP, side * PI * 0.5)
+		var half := (size.x if side % 2 == 0 else size.z) * 0.5
+		var out := (size.z if side % 2 == 0 else size.x) * 0.5
+		for i in courses:
+			var x := -half
+			while x < half - 0.05:
+				var long := minf(rng.randf_range(1.1, 2.6), half - x)
+				var tilt := rng.randf_range(-0.012, 0.012) if rng.randf() < 0.8 else rng.randf_range(-0.035, 0.035)
+				made.box(Transform3D(turn * Basis(Vector3.BACK, tilt), turn * Vector3(x + long * 0.5, floor_height + (i + 0.5) * tall, out)),
+						Vector3(long - 0.03, tall * 0.95, rng.randf_range(0.06, 0.1)), plan.wall * rng.randf_range(0.78, 1.16))
+				x += long
+		for i in 2:
+			var spot := Vector3(rng.randf_range(-0.8, 0.8) * half, floor_height + rng.randf_range(0.25, 0.9) * size.y, out + 0.06)
+			made.box(Transform3D(turn * Basis(Vector3.BACK, rng.randf_range(-0.3, 0.3)), turn * spot), Vector3(rng.randf_range(0.6, 1.0), 0.2, 0.05), PALE_WOOD * rng.randf_range(0.6, 0.85))
 
 
 ## Rows of single tiles over a closed prism, with boards along the gables.
@@ -176,11 +211,24 @@ static func roof(made: LowPoly, plan: Plan) -> void:
 				var from := maxf((i - 0.5 * (row % 2)) / count, 0.0)
 				var to := 1.0 if i == count - 1 else (i + 1 - 0.5 * (row % 2)) / count
 				var z := ((from + to) * 0.5 - 0.5) * long
-				made.box(Transform3D(turn * lean, spot + Vector3(0, rng.randf_range(-0.012, 0.018), z)),
-						Vector3(slope / rows * 1.14, 0.07, (to - from) * long - 0.025), plan.tiles * rng.randf_range(0.86, 1.12))
+				var color := plan.tiles * rng.randf_range(0.86, 1.12)
+				var slip := Basis.IDENTITY
+				if plan.is_worn:
+					var luck := rng.randf()
+					if luck < 0.07:
+						continue
+					slip = Basis(Vector3.UP, rng.randf_range(-0.09, 0.09))
+					color = MOSS * rng.randf_range(0.85, 1.1) if luck > 0.93 else plan.tiles * rng.randf_range(0.72, 1.2)
+				made.box(Transform3D(turn * lean * slip, spot + Vector3(0, rng.randf_range(-0.012, 0.018), z)),
+						Vector3(slope / rows * 1.14, 0.07, (to - from) * long - 0.025), color)
+		if plan.is_worn:
+			# Planks nailed over a leak.
+			var leak := foot.lerp(ridge, 0.55) + Vector3(0, 0.17, rng.randf_range(-0.25, 0.25) * long)
+			for i in 3:
+				made.box(Transform3D(turn * Basis(Vector3.UP, rng.randf_range(-0.12, 0.12)), leak + Vector3(0, 0, (i - 1) * 0.27)), Vector3(1.3, 0.05, 0.25), PALE_WOOD * rng.randf_range(0.55, 0.8))
 		for end: float in [-1.0, 1.0]:
 			# Boards along the gable, and rafters under the eaves.
-			made.box(Transform3D(turn, foot.lerp(ridge, 0.5) + Vector3(0, -0.1, end * long * 0.5)), Vector3(slope + 0.1, 0.24, 0.07), _trim_of(plan.wall))
+			made.box(Transform3D(turn, foot.lerp(ridge, 0.5) + Vector3(0, -0.1, end * long * 0.5)), Vector3(slope + 0.1, 0.24, 0.07), plan.trim())
 		var rafters := int(size.z / 0.8)
 		for i in rafters + 1:
 			made.box(Transform3D(turn, foot.lerp(ridge, 0.1) + Vector3(0, -0.12, lerpf(-0.5, 0.5, float(i) / rafters) * size.z)), Vector3(0.62, 0.12, 0.1), TIMBER)
@@ -200,7 +248,7 @@ static func _chimney(made: LowPoly, top: Vector3) -> void:
 
 ## A door of planks in its frame, with a lantern beside it. "at" is the middle of the threshold.
 static func _door(made: LowPoly, at: Transform3D, plan: Plan) -> void:
-	var trim := _trim_of(plan.wall)
+	var trim := plan.trim()
 	for i in 4:
 		made.box(at * _at(-0.375 + i * 0.25, 1.02, 0.05), Vector3(0.24, 2.0, 0.09), plan.paint * (1.06 if i % 2 else 0.94))
 	for x: float in [-0.6, 0.6]:
@@ -231,8 +279,15 @@ static func wall_lantern(made: LowPoly, at: Transform3D) -> void:
 
 ## "at" is the middle of the window on the wall, which faces its +Z.
 static func _window(made: LowPoly, at: Transform3D, plan: Plan, flowers := false) -> void:
-	var trim := _trim_of(plan.wall)
+	var trim := plan.trim()
+	# Which one is broken depends on where it is.
+	var luck := posmod(roundi(at.origin.x * 7.0 + at.origin.z * 11.0 + plan.size.z * 10.0), 5) if plan.is_worn else 9
 	made.box(at * _at(0, 0, 0.02), Vector3(0.94, 1.06, 0.14), trim)
+	if luck == 0:
+		made.box(at * _at(0, 0, 0.05), Vector3(0.74, 0.86, 0.12), Color(0.1, 0.1, 0.11))
+		for i in 3:
+			made.box(at * Transform3D(Basis(Vector3.BACK, [0.12, -0.2, 0.07][i]), Vector3(0, -0.3 + i * 0.3, 0.14)), Vector3(1.1, 0.19, 0.05), PALE_WOOD * (0.6 + 0.08 * i))
+		return
 	made.box(at * _at(0, 0, 0.05), Vector3(0.74, 0.86, 0.12), IslandProps.LAMP, 1.0, true)
 	made.box(at * _at(0, 0, 0.08), Vector3(0.06, 0.88, 0.1), trim)
 	made.box(at * _at(0, 0.08, 0.08), Vector3(0.76, 0.06, 0.1), trim)
@@ -240,7 +295,9 @@ static func _window(made: LowPoly, at: Transform3D, plan: Plan, flowers := false
 	made.box(at * _at(0, 0.57, 0.07), Vector3(1.06, 0.1, 0.2), trim * 0.92)
 	if plan.has_shutters:
 		for side: float in [-1.0, 1.0]:
-			var leaf := at * _at(side * 0.7, 0, 0.09)
+			if luck == 1 and side > 0.0:
+				continue
+			var leaf := at * Transform3D(Basis(Vector3.BACK, 0.13 if luck == 2 and side < 0.0 else 0.0), Vector3(side * 0.7, 0, 0.09))
 			made.box(leaf, Vector3(0.4, 1.02, 0.06), plan.paint)
 			for y: float in [-0.32, 0.0, 0.32]:
 				made.box(leaf * _at(0, y, 0.035), Vector3(0.3, 0.22, 0.03), plan.paint * 1.14)
@@ -277,7 +334,7 @@ static func steps(made: LowPoly, edge: Transform3D, width: float) -> void:
 # --- The village ---
 
 
-static func village_plan(variant: int) -> Plan:
+static func village_plan(variant: int, is_poor := false) -> Plan:
 	var plan := Plan.new()
 	plan.size = Vector3(4.6 + 0.4 * (variant % 3), 2.7 + 0.2 * (variant % 2), 5.0 + 0.4 * (variant % 4))
 	plan.wall = WALLS[variant % WALLS.size()]
@@ -288,12 +345,27 @@ static func village_plan(variant: int) -> Plan:
 	plan.has_shutters = variant % 4 != 3
 	plan.upper = 2.3 if variant % 4 == 2 else 0.0
 	plan.right_windows = variant % 2 == 1
+	if is_poor:
+		plan.size = Vector3(4.2 + 0.3 * (variant % 3), 2.4 + 0.15 * (variant % 2), 4.6 + 0.35 * (variant % 4))
+		_make_poor(plan, variant)
+		plan.has_shutters = variant % 3 == 0
+		plan.has_canopy = variant % 3 == 1
 	return plan
 
 
-static func village_house(ground: Callable, variant: int) -> ArrayMesh:
+static func _make_poor(plan: Plan, variant: int) -> void:
+	plan.is_worn = true
+	plan.wall = POOR_WALLS[variant % POOR_WALLS.size()]
+	plan.tiles = POOR_ROOFS[variant % POOR_ROOFS.size()]
+	plan.paint = POOR_PAINTS[variant % POOR_PAINTS.size()]
+	plan.is_timbered = false
+	plan.has_flowers = false
+	plan.upper = 0.0
+
+
+static func village_house(ground: Callable, variant: int, is_poor := false) -> ArrayMesh:
 	var made := LowPoly.new(variant + 100, ground)
-	var plan := village_plan(variant)
+	var plan := village_plan(variant, is_poor)
 	var w := plan.size.x * 0.5
 	var d := plan.size.z * 0.5
 	house(made, plan)
@@ -317,7 +389,7 @@ static func village_house(ground: Callable, variant: int) -> ArrayMesh:
 			_crate(made, -w + 0.45, d + 0.75, 0.3)
 		2:  # A bench by the wall, and a small garden.
 			_bench(made, -w * 0.62, d + 0.45, 0.0, w * 0.75)
-			_garden(made, w + 0.85, 0.0, Vector2(1.1, plan.size.z * 0.7))
+			_garden(made, w + 0.85, 0.0, Vector2(1.1, plan.size.z * 0.7), is_poor)
 		3:  # A low side room.
 			var side := w + 0.8
 			made.box(_at(side, 0.1, -0.5), Vector3(1.7, 3.6, plan.size.z * 0.6), plan.wall * 0.95)
@@ -332,7 +404,9 @@ static func village_house(ground: Callable, variant: int) -> ArrayMesh:
 
 
 ## The village hall, with a bell tower that can be seen from the sea.
-static func hall(ground := Callable()) -> ArrayMesh:
+static func hall(ground := Callable(), is_poor := false) -> ArrayMesh:
+	if is_poor:
+		return _meeting_house(ground)
 	var made := LowPoly.new(120, ground)
 	var plan := Plan.new()
 	plan.size = Vector3(6.6, 3.6, 6.8)
@@ -374,14 +448,44 @@ static func hall(ground := Callable()) -> ArrayMesh:
 	return made.build()
 
 
+## What a poor village has for a hall: a plain wooden house with a bell under a little roof.
+static func _meeting_house(ground: Callable) -> ArrayMesh:
+	var made := LowPoly.new(120, ground)
+	var plan := Plan.new()
+	plan.size = Vector3(5.6, 3.0, 6.6)
+	_make_poor(plan, 2)
+	plan.has_chimney = false
+	plan.has_shutters = false
+	house(made, plan)
+	made.box(_at(0, -0.6, 4.0), Vector3(2.0, 1.6, 1.4), IslandProps.STONE)
+	steps(made, _at(0, 0.2, 4.7), 2.0)
+	var foot := Vector3(0, plan.ridge() - 0.3, 1.9)
+	for x: float in [-0.5, 0.5]:
+		for z: float in [-0.5, 0.5]:
+			made.box(Transform3D(Basis.IDENTITY, foot + Vector3(x, 0.75, z)), Vector3(0.13, 1.9, 0.13), TIMBER)
+	made.box(Transform3D(Basis.IDENTITY, foot + Vector3(0, 0.25, 0)), Vector3(1.2, 0.6, 1.2), plan.wall * 0.9)
+	made.beam(foot + Vector3(-0.5, 1.55, 0), foot + Vector3(0.5, 1.55, 0), 0.06, TIMBER, -1.0, 4)
+	made.column(Transform3D(Basis.IDENTITY, foot + Vector3(0, 1.02, 0)), 0.27, 0.11, 0.45, 7, Color(0.45, 0.38, 0.25))
+	made.column(Transform3D(Basis(Vector3.UP, PI * 0.25), foot + Vector3(0, 1.68, 0)), 1.12, 0.04, 0.85, 4, plan.tiles)
+	return made.build()
+
+
 ## The fish shop. Its door stands open, and there is a room behind it.
-static func fish_shop(ground := Callable()) -> ArrayMesh:
+static func fish_shop(ground := Callable(), is_poor := false) -> ArrayMesh:
 	var made := LowPoly.new(140, ground)
 	var plan := Plan.new()
 	plan.size = SHOP + Vector3(0.4, 0.0, 0.4)
 	plan.wall = Color(0.3, 0.47, 0.5)
 	plan.tiles = ROOFS[3]
-	plan.paint = IslandProps.PLASTER
+	var trim := IslandProps.PLASTER * 0.95
+	var inside := IslandProps.PLASTER
+	var door := IslandProps.RED
+	if is_poor:
+		_make_poor(plan, 0)
+		plan.wall = Color(0.37, 0.43, 0.43)
+		trim = plan.trim() * 1.25
+		inside = Color(0.53, 0.47, 0.38)
+		door = POOR_PAINTS[1]
 	var w := plan.size.x * 0.5
 	var d := plan.size.z * 0.5
 	_foundation(made, plan.size)
@@ -394,24 +498,24 @@ static func fish_shop(ground := Callable()) -> ArrayMesh:
 		var out := d if i % 2 == 0 else w
 		var holes: Array[Rect2] = front if i == 0 else side_windows if i % 2 == 1 else ([] as Array[Rect2])
 		_open_wall(made, turn * _at(0, 0, out - 0.05), half, SHOP.y, 0.1, plan.wall, holes)
-		_open_wall(made, turn * _at(0, 0, out - 0.15), half - 0.1, SHOP.y, 0.1, IslandProps.PLASTER, holes)
-		made.box(turn * _at(half, SHOP.y * 0.5, out), Vector3(0.24, SHOP.y, 0.24), IslandProps.PLASTER * 0.95)
+		_open_wall(made, turn * _at(0, 0, out - 0.15), half - 0.1, SHOP.y, 0.1, inside, holes)
+		made.box(turn * _at(half, SHOP.y * 0.5, out), Vector3(0.24, SHOP.y, 0.24), trim)
 		for hole in holes:
 			if hole.position.y > 0.0:
-				_open_window(made, turn * _at(hole.get_center().x, hole.get_center().y, out - 0.1), hole.size, IslandProps.PLASTER * 0.95)
+				_open_window(made, turn * _at(hole.get_center().x, hole.get_center().y, out - 0.1), hole.size, trim)
 	roof(made, plan)
 	_chimney(made, chimney_top(plan))
 	# Door frame, and the door itself, opened inwards against the wall.
 	for x: float in [-1.0, 1.0]:
-		made.box(_at(x * (SHOP_DOOR.x * 0.5 + 0.06), FLOOR + SHOP_DOOR.y * 0.5, d - 0.08), Vector3(0.14, SHOP_DOOR.y, 0.34), IslandProps.PLASTER * 0.95)
-	made.box(_at(0, FLOOR + SHOP_DOOR.y + 0.06, d - 0.08), Vector3(SHOP_DOOR.x + 0.3, 0.16, 0.36), IslandProps.PLASTER * 0.95)
+		made.box(_at(x * (SHOP_DOOR.x * 0.5 + 0.06), FLOOR + SHOP_DOOR.y * 0.5, d - 0.08), Vector3(0.14, SHOP_DOOR.y, 0.34), trim)
+	made.box(_at(0, FLOOR + SHOP_DOOR.y + 0.06, d - 0.08), Vector3(SHOP_DOOR.x + 0.3, 0.16, 0.36), trim)
 	for i in 5:
-		made.box(_at(-SHOP_DOOR.x * 0.5 - 0.08, FLOOR + 1.08, d - 0.4 - i * 0.25), Vector3(0.08, 2.1, 0.24), IslandProps.RED * (1.05 if i % 2 else 0.93))
+		made.box(_at(-SHOP_DOOR.x * 0.5 - 0.08, FLOOR + 1.08, d - 0.4 - i * 0.25), Vector3(0.08, 2.1, 0.24), door * (1.05 if i % 2 else 0.93))
 	made.box(_at(0, -0.6, d + 0.6), Vector3(2.4, 1.56, 1.1), IslandProps.STONE)
 	steps(made, _at(0, FLOOR - 0.02, d + 1.15), 2.4)
-	_awning(made, d)
-	_shop_sign(made, Vector3(0, 0, d))
-	_shop_room(made)
+	_awning(made, d, is_poor)
+	_shop_sign(made, Vector3(0, 0, d), PALE_WOOD * 0.9 if is_poor else Color(0.85, 0.62, 0.25))
+	_shop_room(made, is_poor)
 	# Outside: crates of ice, barrels and a rack of rods.
 	_crate(made, -w + 0.6, d + 0.6, 0.1)
 	_crate(made, -w + 0.75, d + 1.35, -0.2)
@@ -451,11 +555,14 @@ static func _open_window(made: LowPoly, at: Transform3D, size: Vector2, color: C
 
 
 ## Striped cloth over the front windows.
-static func _awning(made: LowPoly, d: float) -> void:
+static func _awning(made: LowPoly, d: float, is_poor: bool) -> void:
 	for side: float in [-1.0, 1.0]:
 		for i in 6:
 			var x := side * 2.0 + (i - 2.5) * 0.32
 			var stripe := IslandProps.RED if i % 2 == 0 else IslandProps.PLASTER
+			if is_poor:
+				# Old sailcloth, with a patch.
+				stripe = Color(0.5, 0.42, 0.3) if i == 4 and side > 0.0 else Color(0.58, 0.53, 0.43) * (0.94 if i % 2 else 1.0)
 			made.box(Transform3D(Basis(Vector3.RIGHT, 0.5), Vector3(x, 2.68, d + 0.5)), Vector3(0.32, 0.05, 1.05), stripe)
 			made.box(_at(x, 2.34, d + 0.95), Vector3(0.32, 0.2, 0.04), stripe, 1.0)
 		for end: float in [-0.95, 0.95]:
@@ -463,11 +570,10 @@ static func _awning(made: LowPoly, d: float) -> void:
 
 
 ## A wooden fish that hangs over the door.
-static func _shop_sign(made: LowPoly, at: Vector3) -> void:
+static func _shop_sign(made: LowPoly, at: Vector3, gold: Color) -> void:
 	made.box(Transform3D(Basis.IDENTITY, at + Vector3(0, 3.55, 0.55)), Vector3(0.08, 0.08, 1.2), IRON)
 	for z: float in [0.35, 0.95]:
 		made.box(Transform3D(Basis.IDENTITY, at + Vector3(0, 3.38, z)), Vector3(0.03, 0.3, 0.03), IRON)
-	var gold := Color(0.85, 0.62, 0.25)
 	var body := Transform3D(Basis(Vector3.UP, PI * 0.5), at + Vector3(0, 3.1, 0.65))
 	var outline := PackedVector2Array([Vector2(-0.62, 0.0), Vector2(-0.3, 0.24), Vector2(0.1, 0.24), Vector2(0.42, 0.06), Vector2(0.72, 0.26), Vector2(0.66, 0.0),
 			Vector2(0.72, -0.26), Vector2(0.42, -0.06), Vector2(0.1, -0.22), Vector2(-0.3, -0.2)])
@@ -483,7 +589,7 @@ static func _shop_sign(made: LowPoly, at: Vector3) -> void:
 
 
 ## The room of the fish shop: a counter from wall to wall with the catch on ice, and shelves behind it.
-static func _shop_room(made: LowPoly) -> void:
+static func _shop_room(made: LowPoly, is_poor: bool) -> void:
 	var w := SHOP.x * 0.5
 	var d := SHOP.z * 0.5
 	var planks := 16
@@ -497,10 +603,10 @@ static func _shop_room(made: LowPoly) -> void:
 	var front := -0.35
 	made.box(_at(0, FLOOR + 0.5, front - 0.4), Vector3(SHOP.x, 1.0, 0.8), IslandProps.WOOD)
 	for i in 14:
-		made.box(_at(-w + (i + 0.5) * SHOP.x / 14.0, FLOOR + 0.48, front + 0.03), Vector3(SHOP.x / 14.0 - 0.03, 0.9, 0.06), PAINTS[0] * (1.0 if i % 2 else 1.12))
+		made.box(_at(-w + (i + 0.5) * SHOP.x / 14.0, FLOOR + 0.48, front + 0.03), Vector3(SHOP.x / 14.0 - 0.03, 0.9, 0.06), (POOR_PAINTS[0] if is_poor else PAINTS[0]) * (1.0 if i % 2 else 1.12))
 	made.box(_at(0, FLOOR + 1.03, front - 0.42), Vector3(SHOP.x, 0.07, 0.98), PALE_WOOD * 0.95)
 	var catch: Array[Color] = [Color(0.5, 0.6, 0.64), Color(0.76, 0.42, 0.3), Color(0.44, 0.52, 0.4), Color(0.62, 0.6, 0.5)]
-	for tray in 4:
+	for tray: int in ([0, 2] if is_poor else [0, 1, 2, 3]):
 		var x: float = [-2.65, -1.6, 1.6, 2.65][tray]
 		var at := Transform3D(Basis(Vector3.RIGHT, 0.2), Vector3(x, FLOOR + 1.14, front - 0.33))
 		made.box(at, Vector3(0.96, 0.12, 0.7), IslandProps.DARK_WOOD)
@@ -527,7 +633,8 @@ static func _shop_room(made: LowPoly) -> void:
 				made.column(_at(x, y + 0.25, -d + 0.18), 0.07, 0.07, 0.05, 7, TIMBER)
 			else:
 				made.box(_at(x, y + 0.13, -d + 0.18), Vector3(0.24, 0.2, 0.2), color)
-			x += rng.randf_range(0.27, 0.46)
+			# Poor shops have half-empty shelves.
+			x += rng.randf_range(0.5, 1.5) if is_poor else rng.randf_range(0.27, 0.46)
 	# The largest fish ever caught here, on a board.
 	made.box(Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-w + 0.08, FLOOR + 2.45, -1.3)), Vector3(1.7, 0.6, 0.06), TIMBER)
 	IslandProps.fish(made, Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3(-w + 0.2, FLOOR + 2.45, -1.3)), 1.45, Color(0.4, 0.5, 0.48))
@@ -547,8 +654,9 @@ static func _shop_room(made: LowPoly) -> void:
 	made.column(_at(w - 0.55, FLOOR + 0.8, 0.75), 0.29, 0.29, 0.11, 8, ICE)
 	for i in 3:
 		made.box(Transform3D(Basis(Vector3.UP, 0.1 * i), Vector3(-w + 0.55, FLOOR + 0.22 + 0.4 * (i / 2), 0.6 + 0.8 * (i % 2))), Vector3(0.7, 0.4, 0.6), PALE_WOOD * (0.8 + 0.08 * i))
-	made.box(_at(0, FLOOR + 0.02, 1.4), Vector3(1.6, 0.03, 2.0), PAINTS[1] * 0.8)
-	made.box(_at(0, FLOOR + 0.026, 1.4), Vector3(1.3, 0.03, 1.7), PAINTS[4] * 0.8)
+	if not is_poor:
+		made.box(_at(0, FLOOR + 0.02, 1.4), Vector3(1.6, 0.03, 2.0), PAINTS[1] * 0.8)
+		made.box(_at(0, FLOOR + 0.026, 1.4), Vector3(1.3, 0.03, 1.7), PAINTS[4] * 0.8)
 	# The lamp that hangs from a beam.
 	made.beam(Vector3(SHOP_LAMP.x, FLOOR + SHOP.y - 0.1, SHOP_LAMP.z), SHOP_LAMP + Vector3(0, 0.2, 0), 0.015, IRON, -1.0, 4)
 	made.column(Transform3D(Basis.IDENTITY, SHOP_LAMP + Vector3(0, 0.1, 0)), 0.3, 0.06, 0.16, 8, IRON)
@@ -558,21 +666,25 @@ static func _shop_room(made: LowPoly) -> void:
 # --- Single buildings ---
 
 
-static func home_plan() -> Plan:
+static func home_plan(is_poor := false) -> Plan:
 	var plan := Plan.new()
 	plan.size = Vector3(5.2, 2.8, 5.6)
 	plan.wall = Color(0.8, 0.72, 0.58)
 	plan.tiles = Color(0.3, 0.42, 0.44)
 	plan.paint = Color(0.75, 0.48, 0.18)
 	plan.has_flowers = true
+	if is_poor:
+		_make_poor(plan, 5)
+		plan.tiles = POOR_ROOFS[2]
+		plan.paint = Color(0.5, 0.37, 0.2)
 	plan.has_canopy = false
 	return plan
 
 
 ## The player's own house, next to the lighthouse.
-static func home(ground := Callable()) -> ArrayMesh:
+static func home(ground := Callable(), is_poor := false) -> ArrayMesh:
 	var made := LowPoly.new(150, ground)
-	var plan := home_plan()
+	var plan := home_plan(is_poor)
 	house(made, plan)
 	var d := plan.size.z * 0.5
 	# A veranda along the front.
@@ -608,17 +720,17 @@ static func home(ground := Callable()) -> ArrayMesh:
 	made.box(_at(0, 0.5, 0), Vector3(0.1, 1.5, 0.1), TIMBER)
 	made.box(_at(0, 1.3, 0.05), Vector3(0.32, 0.26, 0.5), plan.paint)
 	made.box(_at(0.18, 1.42, 0.05), Vector3(0.03, 0.22, 0.08), IslandProps.RED)
-	_garden(made, -3.75, 0.6, Vector2(1.5, 4.0))
+	_garden(made, -3.75, 0.6, Vector2(1.5, 4.0), is_poor)
 	made.base = Transform3D.IDENTITY
 	return made.build()
 
 
 ## A slipway on the beach with an open workshop behind it. The sea is towards +Z.
 ## The boat on it is not part of this, see SLIP_BOAT.
-static func shipyard(ground := Callable()) -> ArrayMesh:
+static func shipyard(ground := Callable(), is_poor := false) -> ArrayMesh:
 	var made := LowPoly.new(160, ground)
 	var level := func(x: float, z: float) -> float: return ground.call(x, z) if ground.is_valid() else 0.0
-	_workshop(made)
+	_workshop(made, POOR_ROOFS[3] if is_poor else IslandProps.RED)
 	# Sleepers and rails that carry the boat down into the water.
 	var x0 := SLIP_BOAT.x
 	var rail := PackedVector3Array()
@@ -677,7 +789,7 @@ static func shipyard(ground := Callable()) -> ArrayMesh:
 	return made.build()
 
 
-static func _workshop(made: LowPoly) -> void:
+static func _workshop(made: LowPoly, tiles: Color) -> void:
 	var wide := 14.0
 	var back := -6.6
 	var front := -3.1
@@ -708,7 +820,7 @@ static func _workshop(made: LowPoly) -> void:
 	for row in 4:
 		for i in 14:
 			var spot := foot.lerp(top, (row + 0.5) / 4.0) + Vector3((i + 0.5) * (wide + 1.0) / 14.0 - (wide + 1.0) * 0.5, 0.015 * ((i + row) % 2), 0)
-			made.box(Transform3D(turn * Basis(Vector3.RIGHT, 0.04), spot), Vector3((wide + 1.0) / 14.0 - 0.02, 0.08, long / 4.0 * 1.1), IslandProps.RED * (0.88 + 0.07 * ((i * 5 + row * 3) % 4)))
+			made.box(Transform3D(turn * Basis(Vector3.RIGHT, 0.04), spot), Vector3((wide + 1.0) / 14.0 - 0.02, 0.08, long / 4.0 * 1.1), tiles * (0.88 + 0.07 * ((i * 5 + row * 3) % 4)))
 	made.box(Transform3D(turn, foot.lerp(top, 0.5) - Vector3(0, 0.07, 0)), Vector3(wide + 0.9, 0.05, long), TIMBER)
 	# A long bench with a vice, tools on the wall, oars, and paint.
 	made.box(_at(-3.4, 1.0, back + 0.5), Vector3(5.6, 0.12, 0.8), PALE_WOOD * 0.85)
@@ -822,7 +934,7 @@ static func bench(ground := Callable()) -> ArrayMesh:
 
 
 ## Rows of cabbages and flowers in dark soil behind a low fence.
-static func _garden(made: LowPoly, x: float, z: float, size: Vector2) -> void:
+static func _garden(made: LowPoly, x: float, z: float, size: Vector2, is_poor := false) -> void:
 	var rows := maxi(int(size.y / 0.55), 2)
 	for row in rows:
 		var at_z := z + ((row + 0.5) / rows - 0.5) * size.y
@@ -831,7 +943,7 @@ static func _garden(made: LowPoly, x: float, z: float, size: Vector2) -> void:
 		var count := int(size.x / 0.34)
 		for i in count:
 			var spot := _at(((i + 0.5) / count - 0.5) * size.x * 0.76, 0.2, 0)
-			if row % 3 == 2:
+			if row % 3 == 2 and not is_poor:
 				made.boulder(spot, Vector3(0.08, 0.14, 0.08), LEAVES, 0.2)
 				made.boulder(spot * _at(0, 0.15, 0), Vector3.ONE * 0.07, BLOSSOMS[(row + i) % 4], 0.1)
 			else:
@@ -839,7 +951,12 @@ static func _garden(made: LowPoly, x: float, z: float, size: Vector2) -> void:
 	var posts := maxi(int(size.y / 0.32), 4)
 	for i in posts + 1:
 		made.stand_at(x + signf(x) * (size.x * 0.5 + 0.05), z + (float(i) / posts - 0.5) * size.y, 0.0, Vector2(0.05, 0.05))
-		made.box(_at(0, 0.3, 0), Vector3(0.05, 0.85, 0.13), IslandProps.PLASTER * 0.95)
+		if is_poor:
+			# Crooked sticks, and gaps where some are missing.
+			if i % 5 != 3:
+				made.beam(Vector3(0, -0.1, 0), Vector3(0.06 * (i % 3 - 1), 0.5 + 0.09 * (i % 3), 0.05 * (i % 2)), 0.03, IslandProps.GREY_WOOD * 0.85, -1.0, 4)
+		else:
+			made.box(_at(0, 0.3, 0), Vector3(0.05, 0.85, 0.13), IslandProps.PLASTER * 0.95)
 	made.base = Transform3D.IDENTITY
 
 
