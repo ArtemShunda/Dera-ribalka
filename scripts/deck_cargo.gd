@@ -29,6 +29,9 @@ func _ready() -> void:
 	if not _boat.moored:
 		_boat.crashed.connect(func(strength: float, _point: Vector3, blow: Vector3, _is_solid: bool) -> void:
 			throw(hold.lose_in_crash(strength), blow))
+		# What floated here when the player went ashore. The level is still being put together.
+		for thing: Cargo in Voyage.adrift:
+			_boat.get_parent().add_child.call_deferred(FloatingCargo.new(thing, Voyage.adrift[thing], Vector3.ZERO))
 
 
 func _physics_process(delta: float) -> void:
@@ -56,7 +59,9 @@ func throw(gone: Array[Cargo], blow := Vector3.ZERO) -> void:
 	if gone.is_empty():
 		return
 	var counts := {}
+	var is_important := false
 	for thing in gone:
+		is_important = is_important or thing.is_important
 		counts[thing.kind] = counts.get(thing.kind, 0) + 1
 		var side := signf(thing.place.x) if thing.is_stowed and absf(thing.place.x) > 20.0 else 1.0 if randf() < 0.5 else -1.0
 		if absf(blow.x) > 0.5:
@@ -71,7 +76,7 @@ func throw(gone: Array[Cargo], blow := Vector3.ZERO) -> void:
 		var names := PackedStringArray()
 		for kind: String in counts:
 			names.append("%d %s" % [counts[kind], kind.to_lower()])
-		hud.tell("Overboard: " + ", ".join(names))
+		hud.tell("Overboard: " + ", ".join(names) + (". Something important still floats!" if is_important else ""))
 
 
 ## What the player can take from here: the things, and where they are seen.

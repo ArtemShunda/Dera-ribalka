@@ -24,6 +24,9 @@ static var light_levels := {}
 static var holds := {}
 ## What the player put down or carries on each island, by the island's title: arrays of CargoLoad.
 static var loads := {}
+## Important things that went overboard: each Cargo and where it floats at sea. They wait there while
+## the player is ashore.
+static var adrift := {}
 static var _aged_at := 0.0
 static var _berth := Transform3D.IDENTITY
 static var _is_returning := false

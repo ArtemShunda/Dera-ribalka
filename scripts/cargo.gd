@@ -26,6 +26,9 @@ const SHADES := 4
 var kind := ""
 ## 1 is just caught, 0 spoiled. For ice, how much of it is left.
 var freshness := 1.0
+## Belongs to a quest or the story. If it goes overboard it floats until the player gets it back, while
+## everything else sinks and is gone for good.
+var is_important := false
 ## False while it still lies loose on deck.
 var is_stowed := false
 var place := Vector2.ZERO

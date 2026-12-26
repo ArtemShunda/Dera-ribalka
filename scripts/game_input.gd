@@ -9,7 +9,7 @@ const MAP := &"map"
 const VIEW := &"change_view"
 const TAKE := &"take"
 const HOLD := &"hold"
-const KEYS := { INTERACT: KEY_E, JUMP: KEY_SPACE, RUN: KEY_SHIFT, MAP: KEY_M, VIEW: KEY_V, TAKE: KEY_F, HOLD: KEY_I }
+const KEYS := { INTERACT: KEY_E, JUMP: KEY_SPACE, RUN: KEY_SHIFT, MAP: KEY_M, VIEW: KEY_V, TAKE: KEY_F, HOLD: KEY_TAB }
 
 
 static func ensure() -> void:
