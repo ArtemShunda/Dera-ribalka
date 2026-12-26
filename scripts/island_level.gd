@@ -250,6 +250,20 @@ func water_height(point: Vector3) -> float:
 	return ($Ocean/Water as Sea).get_drawn_height(point)
 
 
+## The ground is a sheet without anything under it. Should a falling thing get through, it goes back to where it
+## was last above it and falls again. To be asked in every step while the thing moves.
+func keep_above_ground(body: RigidBody3D) -> void:
+	var spot := body.global_position
+	var ground := _terrain.surface_height(spot.x, spot.z)
+	if spot.y >= ground - 0.03:
+		body.set_meta(&"above_ground", body.global_transform)
+		return
+	var place: Transform3D = body.get_meta(&"above_ground", Transform3D(body.global_basis, Vector3(spot.x, ground + 0.1, spot.z)))
+	body.global_transform = place
+	body.linear_velocity = Vector3.ZERO
+	body.angular_velocity = Vector3.ZERO
+
+
 ## Whether steps sound like wood here.
 func is_on_wood(point: Vector3) -> bool:
 	return is_on_jetty(point) or cargo.deck.is_aboard(point) or _scenery.is_on_floorboards(point)

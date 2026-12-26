@@ -38,6 +38,9 @@ func _physics_process(delta: float) -> void:
 			Voyage.finds[_level.island.title] = _plan()
 		for find: Array in Voyage.finds[_level.island.title]:
 			_add(find[0], find[1])
+	for body in _bodies:
+		if not body.freeze and not body.sleeping:
+			_level.keep_above_ground(body)
 	_until_sorted -= delta
 	if _until_sorted <= 0.0:
 		_until_sorted = SORTING
@@ -177,7 +180,7 @@ func _plan() -> Array:
 			continue
 		# Not in the way, but nobody who visits the mine walks past it.
 		var trail: PackedVector3Array = sight[2]
-		for attempt in 60:
+		for attempt in 6 * (trail.size() - 2):
 			var i := trail.size() - 2 - (attempt / 6) % (trail.size() - 2)
 			if trail[i].distance_to(trail[-1]) * Island.ACROSS > 7.0 and _lay_beside(found, "Letter", trail, i, rng):
 				break

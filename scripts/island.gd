@@ -625,6 +625,10 @@ func _prepare() -> void:
 				nearest = other
 		if not _loop.is_empty():
 			nearest = _nearest_point(_loop, place)
+			if int(sight.z) == Sight.MINE:
+				# Carts must get in and out: it is dug into the foot of the mountain, on a level with the walk,
+				# and the hillside above is cut away for it.
+				_pads[-1].y = minf(_pads[-1].y, nearest.y + 0.2)
 		_paths.append(_make_path(PackedVector3Array([nearest]), _pads[-1], _pad_radius(_pads.size() - 1)))
 	for path in _paths:
 		_path_bounds.append(_bounds_of(path, TRAIL_REACH))

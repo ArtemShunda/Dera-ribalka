@@ -453,6 +453,8 @@ func _let_rest(delta: float) -> void:
 			continue
 		if not deck.is_aboard(body.global_position):
 			_lying.erase(body)
+			if not body.sleeping:
+				_level.keep_above_ground(body)
 			continue
 		var now := hull.affine_inverse() * body.global_transform
 		if body.linear_velocity.length() > 2.0:
