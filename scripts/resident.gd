@@ -44,6 +44,9 @@ class Stop:
 		seat = seat_height
 
 
+## After so many seconds they are simply where they should be at this hour.
+const LONG_ABSENCE := 120.0
+
 var stops: Array[Stop] = []
 var pace := 1.25
 var minds_rain := true
@@ -289,6 +292,19 @@ func go_home(_is_home: bool) -> void:
 
 ## What they did while the player was in a house.
 func catch_up(seconds: float) -> void:
+	if seconds > LONG_ABSENCE:
+		# Nobody knows any more what they were doing, for example after a night's sleep.
+		_free_stop()
+		trail.clear()
+		trail_marks.clear()
+		_leave_home()
+		_is_walking = false
+		_is_going_home = false
+		_speed = 0.0
+		_blocked = 0.0
+		_seated = 0.0
+		settle(_roads, _home)
+		return
 	var is_out := should_be_out()
 	if leader:
 		# After the leader, who is asked first.

@@ -85,6 +85,21 @@ static func advance(delta: float, hours: float) -> void:
 		rain = move_toward(rain, look.rain, step * (1.0 if look.rain > rain else 2.0))
 
 
+## Lets a night or so pass at once, with all the weather that comes in it. Returns how many seconds
+## of play that would have been.
+static func pass_until(new_hour: float) -> float:
+	var hours := fposmod(new_hour - hour, 24.0)
+	var hour_length := day_minutes * 60.0 / 24.0
+	var steps := ceili(hours / 0.05)
+	var usual_pace := pace
+	pace = 1.0
+	for i in steps:
+		advance(hours / steps * hour_length, hours / steps)
+	pace = usual_pace
+	hour = new_hour
+	return hours * hour_length
+
+
 ## Changes the weather at once, without waiting for the sky to turn.
 static func switch_to(new_weather: Weather) -> void:
 	_begin(new_weather)

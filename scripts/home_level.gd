@@ -8,6 +8,12 @@ extends Node3D
 
 const RAIN_VOLUME := 0.045
 const TALKING_DISTANCE := 2.7
+## The player can go to bed from this hour until sunrise, and gets up at the other one.
+const BEDTIME := 19.0
+const WAKING_HOUR := 7.0
+const EYES_TIME := 1.6
+## What the player can do at the bed.
+enum Bed { AWAY, TOO_EARLY, SLEEP }
 const NIGHT_SKY := Color(0.035, 0.06, 0.1)
 ## How strong the colours are, as in SkyWeather: the room should not be more colourful than the island.
 const COLOR_STRENGTH := 0.8
@@ -20,6 +26,11 @@ var _soft: ArrayMesh
 var _faces: Shape3D
 var _neighbour: Villager
 var _is_at_door := false
+var _at_bed := Bed.AWAY
+var _is_sleeping := false
+## The player's quilt, flat and over somebody.
+var _quilts: Array[MeshInstance3D] = []
+var _eyelids := ColorRect.new()
 var _door := MeshInstance3D.new()
 var _environment := Environment.new()
 var _sun := DirectionalLight3D.new()
@@ -83,6 +94,14 @@ func _ready() -> void:
 	_rain.volume_linear = 0.0
 	add_child(_rain)
 	home.visit_time = 0.0
+	var eyes := CanvasLayer.new()
+	# Over the prompts, under the menu.
+	eyes.layer = 7
+	_eyelids.color = Color(0.0, 0.0, 0.0, 0.0)
+	_eyelids.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_eyelids.set_anchors_preset(Control.PRESET_FULL_RECT)
+	eyes.add_child(_eyelids)
+	add_child(eyes)
 	_explorer.level = self
 	_explorer.place(Vector3(0, 0.05, _rooms.size.z * 0.5 - 0.55), 0.0)
 	_burn(INF)
@@ -131,14 +150,17 @@ func _add_tenants() -> void:
 	everybody.assign(tenants)
 	for who in tenants:
 		who.meet(everybody)
-	# Nobody else sleeps in a bed that is made.
+	# Nobody else sleeps in a bed that is made, except for the player in their own.
 	for i in range(names.size(), _rooms.beds.size()):
-		var made := LowPoly.new(311)
-		Furniture.quilt(made, _rooms.beds[i].cloth, false, _rooms.beds[i].size)
-		var quilt := MeshInstance3D.new()
-		quilt.mesh = made.build()
-		quilt.transform = _rooms.beds[i].quilt
-		add_child(quilt)
+		for is_in_use: bool in [false, true] if home.kind == "player" else [false]:
+			var made := LowPoly.new(311)
+			Furniture.quilt(made, _rooms.beds[i].cloth, is_in_use, _rooms.beds[i].size)
+			var quilt := MeshInstance3D.new()
+			quilt.mesh = made.build()
+			quilt.transform = _rooms.beds[i].quilt
+			quilt.visible = not is_in_use
+			add_child(quilt)
+			_quilts.append(quilt)
 
 
 func _add_lights() -> void:
@@ -214,6 +236,9 @@ func _process(delta: float) -> void:
 	_burn(delta)
 	_shine()
 	_swing_door(delta)
+	if home.kind == "player":
+		_quilts[0].visible = _explorer.lying() < 0.85
+		_quilts[1].visible = not _quilts[0].visible
 	_rain.volume_linear = move_toward(_rain.volume_linear, sqrt(Climate.rain) * RAIN_VOLUME, delta * 0.05)
 	if Climate.rain > 0.0 and not _rain.playing:
 		_rain.play()
@@ -238,20 +263,26 @@ func _physics_process(delta: float) -> void:
 			nearest = distance
 			neighbour = who
 	var is_at_door := absf(player.x) < 0.9 and player.z > _rooms.size.z * 0.5 - 1.3 and _explorer.view().z > 0.45
-	if _hud.is_talking() or is_at_door == _is_at_door and neighbour == _neighbour:
+	var at_bed := _look_at_bed()
+	if _hud.is_talking() or _is_sleeping or is_at_door == _is_at_door and neighbour == _neighbour and at_bed == _at_bed:
 		return
+	_at_bed = at_bed
 	_is_at_door = is_at_door
 	_neighbour = neighbour
 	if _is_at_door:
 		_hud.show_prompt(GameInput.INTERACT, "Go outside")
 	elif _neighbour:
 		_hud.show_prompt(GameInput.INTERACT, "Talk to the " + _neighbour.title)
+	elif _at_bed == Bed.SLEEP:
+		_hud.show_prompt(GameInput.INTERACT, "Sleep until morning")
+	elif _at_bed == Bed.TOO_EARLY:
+		_hud.show_note("It is too early to sleep")
 	else:
 		_hud.hide_prompt()
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not event.is_action_pressed(GameInput.INTERACT):
+	if _is_sleeping or not event.is_action_pressed(GameInput.INTERACT):
 		return
 	if _is_at_door:
 		get_viewport().set_input_as_handled()
@@ -259,6 +290,50 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif _neighbour:
 		get_viewport().set_input_as_handled()
 		_hud.talk_to(_neighbour)
+	elif _at_bed == Bed.SLEEP:
+		get_viewport().set_input_as_handled()
+		sleep()
+
+
+## Whether the player stands at their own bed and looks at it, and whether it is late enough.
+func _look_at_bed() -> Bed:
+	if home.kind != "player" or _explorer.lying() > 0.0:
+		return Bed.AWAY
+	var bed: Transform3D = _rooms.beds[0].quilt
+	var spot := bed.affine_inverse() * _explorer.global_position
+	var half := Furniture.BED * 0.5
+	var away := Vector2(maxf(absf(spot.x) - half.x, 0.0), maxf(absf(spot.z - half.y) - half.y, 0.0))
+	var way := (bed * Vector3(0, 0, half.y) - _explorer.global_position) * Vector3(1, 0, 1)
+	if away.length() > 0.9 or _explorer.view().dot(way.normalized()) < 0.5:
+		return Bed.AWAY
+	return Bed.SLEEP if Climate.hour >= BEDTIME or Climate.hour < Climate.SUNRISE else Bed.TOO_EARLY
+
+
+## The player lies down, the night passes behind closed eyes, and they get up in the morning.
+func sleep() -> void:
+	if _is_sleeping:
+		return
+	_is_sleeping = true
+	_hud.hide_prompt()
+	_explorer.lie_down(_rooms.beds[0].lie)
+	var evening := create_tween()
+	evening.tween_interval(Explorer.LYING_TIME + 0.7)
+	evening.tween_property(_eyelids, "color:a", 1.0, EYES_TIME)
+	evening.tween_interval(0.4)
+	await evening.finished
+	# The island hears of these seconds when the player goes outside, see IslandLevel.come_back.
+	home.visit_time += Climate.pass_until(WAKING_HOUR)
+	_rain.volume_linear = sqrt(Climate.rain) * RAIN_VOLUME
+	_burn(INF)
+	var morning := create_tween()
+	morning.tween_interval(0.9)
+	morning.tween_property(_eyelids, "color:a", 0.0, EYES_TIME)
+	morning.tween_interval(0.5)
+	await morning.finished
+	_explorer.get_up()
+	_is_sleeping = false
+	_at_bed = Bed.AWAY
+	_hud.announce("Morning")
 
 
 func is_walkable(_point: Vector3) -> bool:
@@ -271,7 +346,7 @@ func is_on_wood(_point: Vector3) -> bool:
 
 ## People light the lamp when it is dark and they are up, and keep the fire while they are at home.
 func _burn(delta: float) -> void:
-	var is_awake := home.kind in ["player", "hall"]
+	var is_awake := home.kind == "hall" or home.kind == "player" and not _is_sleeping
 	var is_home := home.kind == "player"
 	for who in tenants:
 		is_awake = is_awake or who.is_awake()

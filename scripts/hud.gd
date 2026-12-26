@@ -32,6 +32,12 @@ func show_prompt(action: StringName, text: String) -> void:
 	_fade(_prompt, 1.0, 0.2)
 
 
+## Something to know, without anything to press.
+func show_note(text: String) -> void:
+	_prompt.text = text
+	_fade(_prompt, 1.0, 0.2)
+
+
 func hide_prompt() -> void:
 	_fade(_prompt, 0.0, 0.2)
 

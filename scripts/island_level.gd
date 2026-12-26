@@ -134,6 +134,8 @@ func come_back(home: Home) -> void:
 	for villager in _scenery.villagers:
 		if not home.tenants.has(villager):
 			villager.catch_up(home.visit_time)
+	if _scenery.life:
+		_scenery.life.catch_up(home.visit_time)
 	for i in home.tenants.size():
 		home.tenants[i].come_from_home(home.is_present[i], home.since_left[i])
 

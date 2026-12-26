@@ -37,6 +37,13 @@ func notice(player: Vector3) -> void:
 		creature.call("notice", player)
 
 
+## After the residents have caught up with the time that the player was in a house.
+func catch_up(seconds: float) -> void:
+	for creature in _creatures:
+		if creature is Pets.Dog and seconds > Resident.LONG_ABSENCE:
+			(creature as Pets.Dog).settle()
+
+
 ## Free places near the square, at sea size: x, z and direction. They are the same at sea and
 ## ashore. The first and the last are for washing lines, the second is for hens.
 static func yards(island: Island) -> PackedVector3Array:

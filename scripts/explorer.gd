@@ -25,6 +25,9 @@ const LISTENING_FOV := 50.0
 ## They are seen right of the middle and above it, beside the portrait and over the words.
 const LISTENING_AIM := Vector2(0.15, -0.09)
 
+## Seconds to lie down in a bed, or to get up again.
+const LYING_TIME := 2.4
+
 ## Where the player walks: an IslandLevel or a HomeLevel.
 var level: Node
 var listening_to: Villager:
@@ -60,6 +63,10 @@ var _turning := 0.0
 var _landing := 0.0
 var _fall_speed := 0.0
 var _idle_time := 0.0
+var _is_in_bed := false
+## The bed as somebody's place in it, see Rooms.beds, and how far the player lies in it: 0 to 1.
+var _bed := Transform3D.IDENTITY
+var _lying := 0.0
 
 @onready var _camera: Camera3D = $Camera
 @onready var _usual_fov := _camera.fov
@@ -93,7 +100,7 @@ func place(spot: Vector3, yaw: float) -> void:
 
 func _input(event: InputEvent) -> void:
 	var locked := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
-	if event is InputEventMouseMotion and locked and listening_to == null:
+	if event is InputEventMouseMotion and locked and listening_to == null and not _is_in_bed and _lying <= 0.0:
 		turn(event.screen_relative)
 	elif event is InputEventMouseButton and event.pressed and not locked \
 			and event.button_index == MOUSE_BUTTON_LEFT:
@@ -104,6 +111,24 @@ func _input(event: InputEvent) -> void:
 ## Where the player looks, over the ground.
 func view() -> Vector3:
 	return Basis(Vector3.UP, _yaw) * Vector3.FORWARD
+
+
+func lie_down(bed: Transform3D) -> void:
+	_bed = bed
+	_is_in_bed = true
+
+
+## Back to where the player stood before, now looking into the room.
+func get_up() -> void:
+	_is_in_bed = false
+	_yaw = atan2(_bed.basis.y.x, _bed.basis.y.z)
+	_pitch = 0.0
+	_body_yaw = _yaw
+
+
+## 0 while the player is on their feet, 1 in bed.
+func lying() -> float:
+	return _lying
 
 
 ## Puts on what was chosen in the menu while this one was not there.
@@ -120,7 +145,7 @@ func turn(pixels: Vector2) -> void:
 
 func _physics_process(delta: float) -> void:
 	_until_free -= delta
-	var is_free := listening_to == null and _until_free <= 0.0
+	var is_free := listening_to == null and _until_free <= 0.0 and not _is_in_bed and _lying <= 0.0
 	var wish := Input.get_vector("turn_left", "turn_right", "move_forward", "move_back") if is_free else Vector2.ZERO
 	var speed := run_speed if Input.is_action_pressed(GameInput.RUN) else walk_speed
 	var target := Basis(Vector3.UP, _yaw) * Vector3(wish.x, 0.0, wish.y) * speed
@@ -147,6 +172,9 @@ func _process(delta: float) -> void:
 	_camera.global_position = Vector3(feet.x, _eyes_y + eye_height + _bob - _landing * 0.16, feet.z)
 	_listen(delta)
 	_camera.global_basis = Basis.from_euler(Vector3(_pitch, _yaw, 0.0))
+	_lying = move_toward(_lying, 1.0 if _is_in_bed else 0.0, delta / LYING_TIME)
+	if _lying > 0.0:
+		_lay_camera()
 	_move_body(delta, Vector3(feet.x, _eyes_y, feet.z))
 
 
@@ -160,6 +188,15 @@ func _listen(delta: float) -> void:
 	var weight := 1.0 - exp(-6.0 * delta)
 	_yaw = lerp_angle(_yaw, atan2(-way.x, -way.z) + LISTENING_AIM.x, weight)
 	_pitch = lerpf(_pitch, atan2(way.y, Vector2(way.x, way.z).length()) + LISTENING_AIM.y, weight)
+
+
+## Between standing and lying on the back, with a look over the quilt into the room.
+func _lay_camera() -> void:
+	var share := smoothstep(0.0, 1.0, _lying)
+	var eyes := _bed.origin + Vector3.UP * 0.43
+	var view := Basis.looking_at(-_bed.basis.y + Vector3.UP * 0.25)
+	_camera.global_position = _camera.global_position.lerp(eyes, share) + Vector3.UP * sin(share * PI) * 0.2
+	_camera.global_basis = Basis(_camera.global_basis.get_rotation_quaternion().slerp(view.get_rotation_quaternion(), share))
 
 
 ## Walks the body under the camera, so that looking down shows the coat and boots.
@@ -210,6 +247,13 @@ func _move_body(delta: float, feet: Vector3) -> void:
 	# The camera sits where the eyes are, a little ahead of the neck.
 	_body.global_transform = Transform3D(Basis(Vector3.UP, _body_yaw), feet)
 	_body.global_position += Basis(Vector3.UP, _yaw).z * (0.2 - pose.spine.x * 0.5)
+	if _lying > 0.0:
+		var share := smoothstep(0.0, 1.0, _lying)
+		var rest := BodyPose.new()
+		rest.hands = [Vector3(-0.27, 0.8, -0.04), Vector3(0.27, 0.8, -0.04)]
+		pose = BodyPose.mix(pose, rest, share)
+		var lie := _bed.translated_local(Vector3.DOWN * 1.6)
+		_body.global_transform = _body.global_transform.interpolate_with(lie, share)
 	_body.apply(pose, delta)
 
 

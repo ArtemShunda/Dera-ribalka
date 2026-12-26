@@ -73,6 +73,10 @@ class Dog extends Node3D:
 			var leg := Animals.Leg.new(front if i < 2 else back, Animals.DOG_FRONT_LEG if i < 2 else Animals.DOG_BACK_LEG, 1.0)
 			add_child(leg)
 			_legs.append(leg)
+		settle()
+
+	## Puts it behind its master at once.
+	func settle() -> void:
 		position = _goal()
 
 	func _goal() -> Vector3:
