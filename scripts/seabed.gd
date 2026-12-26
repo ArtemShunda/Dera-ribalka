@@ -21,6 +21,11 @@ var _cell: float
 var _depths := {}
 ## The colour of the beach or cliff that each point goes on from.
 var _shores := {}
+## Points under an island, which have no ground here.
+var _inland := {}
+## The same depths as a picture for the water shader, in metres at sea size, and the area it covers.
+var depth_picture: Image
+var depth_area := Rect2()
 var _patches := FastNoiseLite.new()
 
 
@@ -39,6 +44,7 @@ func add_shore(middle: Vector2, island: Island, across: float) -> void:
 		var angle := out.angle()
 		var off := (out.length() - island.shore_radius(angle) * across) / _size
 		if off < -4.0:
+			_inland[point] = true
 			continue
 		off = maxf(off, 0.0) * lerpf(1.0, 1.5, island.wildness(angle))
 		if _raise(point, 0.9 + 0.2 * off + 0.0015 * off * off):
@@ -64,6 +70,7 @@ func add_mound(middle: Vector2, radius: float, top: float) -> void:
 
 
 func build() -> void:
+	_draw_depths()
 	var faces := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
@@ -103,6 +110,24 @@ func build() -> void:
 	add_child(ground)
 	_scatter(_weed_mesh(), weeds)
 	_scatter(_stone_mesh(), stones)
+
+
+func _draw_depths() -> void:
+	if _depths.is_empty():
+		return
+	var area := Rect2i(_depths.keys()[0], Vector2i.ZERO)
+	for point: Vector2i in _depths:
+		area = area.expand(point)
+	# With a border of deep water, which goes on for ever outside the picture.
+	area = area.grow(2)
+	depth_picture = Image.create_empty(area.size.x, area.size.y, false, Image.FORMAT_RF)
+	depth_picture.fill(Color(DEEPEST + 3.0, 0, 0))
+	for point: Vector2i in _inland:
+		if area.has_point(point):
+			depth_picture.set_pixelv(point - area.position, Color(0, 0, 0))
+	for point: Vector2i in _depths:
+		depth_picture.set_pixelv(point - area.position, Color(_depths[point] / _size, 0, 0))
+	depth_area = Rect2((Vector2(area.position) - Vector2(0.5, 0.5)) * _cell, Vector2(area.size) * _cell)
 
 
 ## Metres of water above the ground at a point, when the sea is flat.

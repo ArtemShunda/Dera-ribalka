@@ -19,6 +19,15 @@ uniform vec3 far_color : source_color = vec3(0.45, 0.6, 0.63);
 uniform float distance_tones : hint_range(0.0, 1.0) = 0.0;
 // Where the dark water begins to turn pale, and where it is palest, in metres.
 uniform vec2 tone_distances = vec2(9.0, 190.0);
+// Bright water over ground that is close to the surface: around rocks, reefs and islands. It has a
+// lighter part and, further out, a darker step, both with a clear edge.
+uniform vec3 shelf_color : source_color = vec3(0.17, 0.42, 0.49);
+// Depths in metres at which the two parts end.
+uniform vec2 shelf_depths = vec2(4.6, 9.5);
+uniform float shallows : hint_range(0.0, 1.0) = 0.0;
+// The depth of the ground in metres, and the part of the world it covers (x, z, width, length).
+uniform sampler2D ground_map : repeat_disable, filter_linear;
+uniform vec4 ground_area = vec4(0.0, 0.0, 1.0, 1.0);
 // How gradually one depth level turns into the next.
 uniform float border_softness : hint_range(0.01, 0.5) = 0.15;
 uniform vec3 foam_color : source_color = vec3(0.86, 0.9, 0.83);
@@ -107,7 +116,7 @@ void vertex() {
 			slope += storm_waves[i].xy * storm_waves[i].w * k * cos(phase) * roughness;
 		}
 	}
-	crest = roughness * smoothstep(0.6, 1.9, height);
+	crest = roughness * smoothstep(0.35, 1.6, height);
 	relief = roughness * clamp(height * 0.3 + dot(slope, vec2(0.8, 0.6)) * 1.5, -1.0, 1.0);
 	VERTEX.y += height;
 	world_pos.y += height;
@@ -164,6 +173,14 @@ void fragment() {
 	float day = smoothstep(0.1, 0.5, daylight.g);
 	color = mix(color, toned, distance_tones * day);
 
+	// The edges of the shallows wander a little, as the ground does.
+	float ground = texture(ground_map, (uv - ground_area.xy) / ground_area.zw).r + (broad - 0.5) * 2.0
+			+ (texture(surface_noise, uv * 0.017).r - 0.5) * 2.2;
+	vec2 shelf_soft = vec2(clamp(fwidth(ground) * 1.5, 0.05, 1.5));
+	vec2 shelf = (1.0 - smoothstep(shelf_depths - shelf_soft, shelf_depths + shelf_soft, vec2(ground))) * shallows * (1.0 - 0.65 * chop - 0.2 * rain);
+	vec3 bright = shelf_color * mix(0.85, 1.1, away);
+	color = mix(color, bright, (shelf.y * 0.38 + shelf.x * 0.5) * mix(0.2, 1.0, day));
+
 	// Flat colour would hide the shape of storm waves, so they get a dark and a light side.
 	color *= 1.0 + relief * (relief < 0.0 ? 0.6 : 0.8);
 
@@ -181,14 +198,15 @@ void fragment() {
 	float large = texture(surface_noise, foam_uv * vec2(0.021, 0.043) + 0.61 + (torn - 0.5) * 0.02).r;
 	float ragged = (torn - 0.5) * 0.36;
 	// Storm waves break: broken foam on their tops.
-	float more = (group - 0.5) * 0.42 + crest * 0.34;
+	float storm = smoothstep(0.3, 0.8, chop);
+	float more = (group - 0.5) * 0.42 + crest * mix(0.34, 0.74, storm) + storm * 0.09;
 	float small_scraps = small + ragged + more - (1.02 - foam_patches);
 	float large_scraps = large + ragged * 0.8 + more * 0.5 - (1.07 - foam_patches);
 	float scraps = max(small_scraps, large_scraps);
 	float scrap_soft = max(fwidth(scraps) * 0.7, 0.006);
 	float lace = smoothstep(-scrap_soft, scrap_soft, scraps) * step(0.001, foam_patches);
 	// Far away they are too fine to draw, so they fade out.
-	lace *= (1.0 - smoothstep(70.0, 230.0, dist)) * mix(0.35, 1.0, day) * mix(1.0, 0.6, max(rain, 1.0 - smoothstep(0.45, 0.8, daylight.g)));
+	lace *= (1.0 - smoothstep(70.0, 230.0, dist)) * mix(0.35, 1.0, day) * mix(1.0, 0.6, max(rain, 1.0 - smoothstep(0.45, 0.8, daylight.g)) * (1.0 - crest * storm));
 	color = mix(color, foam_color, lace * foam_opacity);
 	float covered = max(lace * foam_opacity, dash * 0.4);
 
@@ -225,6 +243,8 @@ void fragment() {
 	float water_above = world_pos.y - (INV_VIEW_MATRIX * vec4(under.xyz, 1.0)).y;
 	float thickness = (max(water_above, 0.0) + distance(under.xyz, VERTEX) * 0.12) / (clarity * (1.0 - 0.4 * chop - 0.2 * rain));
 	float clear = pow(clamp(1.0 - thickness, 0.0, 1.0), 1.5) * 0.85 * under.w * (1.0 - covered);
+	// The bright water hides some of the ground, or one would only see sand.
+	clear *= 1.0 - (1.0 - smoothstep(10.0, 17.0, ground)) * shallows * 0.45 * day;
 	// Far away the haze would count twice.
 	clear *= 1.0 - smoothstep(70.0, 220.0, dist);
 	vec3 seen = texture(screen_texture, through).rgb * mix(vec3(0.62, 0.93, 0.95), vec3(0.12, 0.46, 0.54), clamp(thickness * 1.5, 0.0, 1.0));

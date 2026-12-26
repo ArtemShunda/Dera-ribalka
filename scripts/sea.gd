@@ -101,6 +101,7 @@ func _ready() -> void:
 	_material.set_shader_parameter("waves", PackedVector4Array(waves))
 	_material.set_shader_parameter("storm_waves", PackedVector4Array(storm_waves))
 	_material.set_shader_parameter("haven_count", 0)
+	_material.set_shader_parameter("shallows", 0.0)
 	_material.set_shader_parameter("clarity", CLARITY * (Island.DOCK if is_ashore else 1.0))
 	_material.set_shader_parameter("haven_fade", _haven_fade)
 	_material.set_shader_parameter("storm_sight", STORM_SIGHT)
@@ -157,6 +158,16 @@ func is_land(point: Vector3) -> bool:
 func get_depth(point: Vector3) -> float:
 	var open_sea := _charted_depth(point)
 	return minf(open_sea, seabed.depth_at(point)) if is_instance_valid(seabed) else open_sea
+
+
+## The water is brighter where this ground is close to the surface.
+func show_seabed(ground: Seabed) -> void:
+	seabed = ground
+	var picture := ground.depth_picture if is_instance_valid(ground) else null
+	_material.set_shader_parameter("shallows", 1.0 if picture else 0.0)
+	if picture:
+		_material.set_shader_parameter("ground_map", ImageTexture.create_from_image(picture))
+		_material.set_shader_parameter("ground_area", Vector4(ground.depth_area.position.x, ground.depth_area.position.y, ground.depth_area.size.x, ground.depth_area.size.y))
 
 
 ## What the depth map says, which only colours the open water.

@@ -196,7 +196,7 @@ func _raise_seabed() -> void:
 	var sea := get_tree().get_first_node_in_group("sea") as Sea
 	if sea == null:
 		return
-	sea.seabed = _seabed
+	sea.show_seabed(_seabed)
 	_add_fish(sea)
 	if _seen_from:
 		sea.level_seabed()
