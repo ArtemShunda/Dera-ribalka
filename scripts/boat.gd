@@ -17,6 +17,11 @@ const LAMP_REACH := Vector2(4.0, 25.0)
 ## Everything of the boat this close to a lantern's glass is the lantern itself, and lets the light out.
 const LANTERN_SIZE := 0.36
 
+## How far a full load presses the hull down, in metres, and how much of the lean on the page of the
+## hold is seen at sea.
+const LOAD_DEPTH := 0.13
+const LOAD_LEAN := 0.5
+
 ## Which boat of the fleet this is.
 @export var model: BoatModel
 @export var reverse_speed := 3.0
@@ -35,6 +40,11 @@ const LANTERN_SIZE := 0.36
 @export var size := 1.0
 
 var speed := 0.0
+## What lies on deck, and through it the hold.
+var cargo: DeckCargo
+## How the load presses the hull down and tilts it.
+var _load_depth := 0.0
+var _load_lean := 0.0
 var _turn := 0.0
 ## Where the waves put the hull, before the jolts of a crash.
 var _lift := 0.0
@@ -61,6 +71,10 @@ func _ready() -> void:
 	if takes_chosen_model and Voyage.boat != null:
 		model = Voyage.boat
 	_fit_model()
+	cargo = DeckCargo.new(self)
+	_hull.add_child(cargo)
+	_load_depth = cargo.hold.depth() * LOAD_DEPTH
+	_load_lean = cargo.hold.lean() * LOAD_LEAN
 	if moored:
 		for part: Node in [$Hull/FishingRod, $Audio, $Wake]:
 			part.process_mode = Node.PROCESS_MODE_DISABLED
@@ -243,6 +257,8 @@ func _float(delta: float) -> void:
 	_roll = lerp_angle(_roll, roll, weight)
 	_jolt_speed += (-_jolt * 45.0 - _jolt_speed * 4.5) * delta
 	_jolt = (_jolt + _jolt_speed * delta).limit_length(0.45)
-	_hull.position.y = _lift
+	_load_depth = lerpf(_load_depth, cargo.hold.depth() * LOAD_DEPTH, 1.0 - exp(-1.5 * delta))
+	_load_lean = lerpf(_load_lean, cargo.hold.lean() * LOAD_LEAN, 1.0 - exp(-1.5 * delta))
+	_hull.position.y = _lift - _load_depth * size
 	_hull.rotation.x = _pitch + _jolt.x
-	_hull.rotation.z = _roll + _jolt.y
+	_hull.rotation.z = _roll + _jolt.y - _load_lean

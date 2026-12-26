@@ -20,8 +20,39 @@ static var boat: BoatModel
 static var chart: SeaChart
 ## How far the lamp of each boat has been upgraded, by the boat's title. 0 is as bought.
 static var light_levels := {}
+## What each boat carries, by the boat's title. See hold_of().
+static var holds := {}
+## What the player put down or carries on each island, by the island's title: arrays of CargoLoad.
+static var loads := {}
+static var _aged_at := 0.0
 static var _berth := Transform3D.IDENTITY
 static var _is_returning := false
+
+
+static func hold_of(of_boat: BoatModel) -> CargoHold:
+	if not holds.has(of_boat.title):
+		holds[of_boat.title] = CargoHold.new(of_boat)
+	return holds[of_boat.title]
+
+
+static func loads_on(on_island: Island) -> Array:
+	return loads.get_or_add(on_island.title, [])
+
+
+## Lets everything spoil by the time that has passed since the last call, wherever it is.
+static func age_cargo() -> void:
+	var hours := Climate.hours_passed - _aged_at
+	if hours <= 0.0:
+		return
+	_aged_at = Climate.hours_passed
+	for hold: CargoHold in holds.values():
+		var count := hold.things.size()
+		Cargo.age(hold.things, hours)
+		if hold.things.size() != count:
+			hold.update()
+	for left: Array in loads.values():
+		for bundle: CargoLoad in left:
+			Cargo.age(bundle.things, hours, true)
 
 
 static func go_ashore(from: Node, to: Island, berth: Transform3D, at_dock := 0) -> void:

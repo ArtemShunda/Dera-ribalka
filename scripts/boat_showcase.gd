@@ -61,4 +61,4 @@ func _show(index: int) -> void:
 	var model := fleet[_shown]
 	_hud.announce(model.title)
 	_stats.text = "Speed %d kn        Turning %d° a second        Hold %d crates        Light %d m" % [
-			roundi(model.max_speed * KNOTS), roundi(rad_to_deg(model.turn_speed)), model.hold, roundi(model.light_reach[0])]
+			roundi(model.max_speed * KNOTS), roundi(rad_to_deg(model.turn_speed)), model.crates.size(), roundi(model.light_reach[0])]

@@ -5,6 +5,8 @@ extends VBoxContainer
 const ONLY_FOR_TESTING := true
 const TEXT_BUTTON := preload("res://scripts/text_button.gd")
 const LABEL_WIDTH := 104.0
+## There is no fishing yet, so things for the hold come from here, in this order.
+const CATCHES: Array[String] = ["Cod", "Herring", "Ice", "Mackerel", "Redfish", "Halibut", "Herring", "Rope", "Mackerel", "Cod"]
 ## Name shown to the player -> how many times faster than normal time passes.
 const PACES := { "Stopped": 0.0, "Normal": 1.0, "10 x faster": 10.0, "50 x faster": 50.0 }
 ## In the order of Climate.Weather, after the first one.
@@ -18,6 +20,9 @@ var _light: Label
 var _place: Label
 var _music: Label
 var _visited := 0
+var _cargo: Label
+## What the next catch is: a place in CATCHES.
+var _catch := 0
 
 
 func _ready() -> void:
@@ -53,6 +58,16 @@ func _ready() -> void:
 		if player:
 			var pieces: Array = [""] + Soundtrack.PIECES.keys()
 			player.choose(pieces[posmod(pieces.find(player.piece) + step, pieces.size())]))
+	# Forward drops something new on the deck, back takes everything off the boat.
+	_cargo = _add_choice("Cargo", func(step: int) -> void:
+		var boat := _boat()
+		if boat == null:
+			return
+		if step > 0:
+			boat.cargo.hold.add(Cargo.new(CATCHES[_catch % CATCHES.size()]))
+			_catch += 1
+		else:
+			boat.cargo.hold.remove(boat.cargo.hold.things.duplicate()))
 	visibility_changed.connect(_refresh)
 	_refresh()
 
@@ -105,6 +120,8 @@ func _refresh() -> void:
 	_pace.text = PACES.find_key(Climate.pace)
 	var boat := _boat()
 	_light.text = "%d of %d" % [boat.light_level() + 1, boat.model.light_reach.size()] if boat else "No boat"
+	var hold := boat.cargo.hold if boat else null
+	_cargo.text = "%d on deck, %d stowed" % [hold.loose().size(), hold.things.size() - hold.loose().size()] if hold else "No boat"
 	var level := get_tree().current_scene as IslandLevel
 	_place.text = level.landmarks().keys()[_visited % level.landmarks().size()] if level else "Only ashore"
 	var player := Soundtrack.current()

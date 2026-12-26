@@ -55,6 +55,9 @@ static var fixed := -1
 ## For testing: how many times faster than normal time passes.
 static var pace := 1.0
 
+## Hours of the game since it was started.
+static var hours_passed := 0.0
+
 static var _hours_left := 11.0
 static var _had_mist_chance := false
 ## Materials that ignore the lights, and what they look like in full daylight.
@@ -66,6 +69,7 @@ static func advance(delta: float, hours: float) -> void:
 	# When time flies, so do the changes in the sky.
 	delta *= maxf(pace, 1.0)
 	hour = fposmod(hour + hours, 24.0)
+	hours_passed += hours
 	_hours_left -= hours
 	var may_be_misty := weather == Weather.CLEAR and hour > MIST_HOURS.x and hour < MIST_HOURS.y
 	if fixed < 0 and may_be_misty and not _had_mist_chance and randf() < MIST_CHANCE:

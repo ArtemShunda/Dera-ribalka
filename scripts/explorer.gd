@@ -5,6 +5,8 @@ extends CharacterBody3D
 @export var walk_speed := 5.0
 @export var run_speed := 9.0
 @export var acceleration := 9.0
+## With a crate or a big fish in the arms. Nobody runs or jumps with that.
+@export var carrying_speed := 3.6
 @export var jump_speed := 5.0
 @export var gravity := 14.0
 @export var eye_height := 1.65
@@ -46,7 +48,11 @@ var listening_to: Villager:
 			# The key that ended the talk must not make the player jump.
 			_until_free = 0.2
 		listening_to = who
+## What the player has in their arms, or null. See take().
+var burden: Burden
 var _until_free := 0.0
+## How far the arms have closed around it: 0 to 1.
+var _grasp := 0.0
 ## 1 while listening.
 var _closeness := 0.0
 var _yaw := 0.0
@@ -135,6 +141,22 @@ func view() -> Vector3:
 	return Basis(Vector3.UP, _yaw) * Vector3.FORWARD
 
 
+## Picks something up. It must not be in the tree.
+func take(what: Burden) -> void:
+	burden = what
+	_grasp = 0.0
+	_body.add_child(what)
+	what.set_solid(false)
+
+
+## Lets go of it. It leaves the tree.
+func let_go() -> Burden:
+	var what := burden
+	burden = null
+	_body.remove_child(what)
+	return what
+
+
 func lie_down(bed: Transform3D) -> void:
 	_bed = bed
 	_is_in_bed = true
@@ -169,14 +191,14 @@ func _physics_process(delta: float) -> void:
 	_until_free -= delta
 	var is_free := listening_to == null and _until_free <= 0.0 and not _is_in_bed and _lying <= 0.0
 	var wish := Input.get_vector("turn_left", "turn_right", "move_forward", "move_back") if is_free else Vector2.ZERO
-	var speed := run_speed if Input.is_action_pressed(GameInput.RUN) else walk_speed
+	var speed := carrying_speed if burden else run_speed if Input.is_action_pressed(GameInput.RUN) else walk_speed
 	var target := Basis(Vector3.UP, _yaw) * Vector3(wish.x, 0.0, wish.y) * speed
 	var weight := 1.0 - exp(-(acceleration if is_on_floor() else acceleration * 0.25) * delta)
 	velocity.x = lerpf(velocity.x, target.x, weight)
 	velocity.z = lerpf(velocity.z, target.z, weight)
 	if not is_on_floor():
 		velocity.y -= gravity * delta
-	elif is_free and Input.is_action_just_pressed(GameInput.JUMP):
+	elif is_free and burden == null and Input.is_action_just_pressed(GameInput.JUMP):
 		velocity.y = jump_speed
 
 	var before := global_position
@@ -292,7 +314,7 @@ func _move_body(delta: float, feet: Vector3) -> void:
 		_body_yaw += angle
 		_turn_steps += absf(angle) * 1.5
 
-	_idle_time = _idle_time + delta if _moving <= 0.0 and _turning <= 0.0 else 0.0
+	_idle_time = _idle_time + delta if _moving <= 0.0 and _turning <= 0.0 and burden == null else 0.0
 	var pose := BodyPose.stand(_time)
 	# After a while of waiting, a gesture now and then.
 	var wait := fmod(_idle_time, 12.0)
@@ -309,6 +331,11 @@ func _move_body(delta: float, feet: Vector3) -> void:
 	pose = BodyPose.mix(pose, BodyPose.jump(clampf(velocity.y / jump_speed, -1.0, 1.0)), smoothstep(0.0, 1.0, _in_air))
 	pose.hips.y -= _landing * 0.26
 	pose.spine.x -= _landing * 0.3
+	if burden:
+		_grasp = move_toward(_grasp, 1.0, delta * 5.0)
+		var holding := BodyPose.mix(pose, pose, 0.0)
+		burden.hold_in(holding)
+		pose = BodyPose.mix(pose, holding, _grasp)
 	# In first person, the camera sits where the eyes are, a little ahead of the neck.
 	var distance := _reach.length()
 	_body.hide_head(distance < 0.55)

@@ -1,11 +1,15 @@
 class_name Hud
 extends CanvasLayer
 ## Plain white text over the game: what the player can do here, and the names of places.
-## It also brings along the map, see SeaMap, and the window in which people talk, see DialogueWindow.
+## It also brings along the map, see SeaMap, the hold of the boat, see HoldPage,
+## and the window in which people talk, see DialogueWindow.
 
 var _title_fade: Tween
 
 var _dialogue := DialogueWindow.new()
+## What just happened, above the prompt.
+var _news := Label.new()
+var _news_fade: Tween
 
 @onready var _prompt: Label = $Prompt
 @onready var _title: Label = $Title
@@ -20,6 +24,18 @@ func _ready() -> void:
 	# Speech has a window of its own now.
 	$Speech.hide()
 	add_child(SeaMap.new())
+	add_child(HoldPage.new())
+	_news.theme = _prompt.theme
+	_news.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_news.offset_top = -160.0
+	_news.offset_bottom = -115.0
+	_news.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	for shadow: String in ["shadow_offset_x", "shadow_offset_y"]:
+		_news.add_theme_constant_override(shadow, 2)
+	_news.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.45))
+	_news.add_theme_font_size_override("font_size", 28)
+	_news.modulate.a = 0.0
+	add_child(_news)
 	# After the map, so that it hears of a key first.
 	add_child(_dialogue)
 	_dialogue.closed.connect(func() -> void:
@@ -30,6 +46,26 @@ func _ready() -> void:
 func show_prompt(action: StringName, text: String) -> void:
 	_prompt.text = "%s  –  %s" % [GameInput.key_name(action), text]
 	_fade(_prompt, 1.0, 0.2)
+
+
+## Several things to do here: pairs of an action and what it does.
+func show_prompts(choices: Array) -> void:
+	var words := PackedStringArray()
+	for choice: Array in choices:
+		words.append("%s  –  %s" % [GameInput.key_name(choice[0]), choice[1]])
+	_prompt.text = "          ".join(words)
+	_fade(_prompt, 1.0, 0.2)
+
+
+## Tells what just happened, for a few seconds.
+func tell(text: String) -> void:
+	_news.text = text
+	if _news_fade:
+		_news_fade.kill()
+	_news_fade = create_tween()
+	_news_fade.tween_property(_news, "modulate:a", 1.0, 0.2)
+	_news_fade.tween_interval(3.5)
+	_news_fade.tween_property(_news, "modulate:a", 0.0, 0.8)
 
 
 ## Something to know, without anything to press.

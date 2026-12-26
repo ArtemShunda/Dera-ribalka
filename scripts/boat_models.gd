@@ -1,6 +1,6 @@
 class_name BoatModels
 ## Draws every boat of the fleet. The results are saved to assets/boat by tools/bake_boats.gd,
-## so run that after changing anything here.
+## so run that after changing anything here. The cargo is not part of them, see DeckCargo.
 
 const B := preload("res://scripts/boat_builder.gd")
 const TEAL := Color(0.17, 0.38, 0.41)
@@ -31,11 +31,6 @@ static func cutter() -> ArrayMesh:
 	made.column(_at(-0.42, 2.1, 0.12), 0.06, 0.06, 0.45, 6, B.IRON)
 	made.column(_at(-0.42, 2.55, 0.12), 0.085, 0.085, 0.07, 6, B.IRON)
 	# Working deck.
-	made.crate(Transform3D(Basis(Vector3.UP, 0.12), Vector3(-0.52, 0.5, 1.62)), Vector3(0.6, 0.36, 0.5))
-	made.crate(Transform3D(Basis(Vector3.UP, -0.2), Vector3(-0.5, 0.88, 1.62)), Vector3(0.46, 0.26, 0.4), true)
-	made.net_heap(Vector3(0.36, 0.5, 1.95), Vector3(0.36, 0.24, 0.3))
-	made.bucket(Vector3(-0.72, 0.5, 1.08))
-	made.rope_coil(0.0, 0.5, 1.25)
 	made.rope_coil(0.0, 1.0, -1.9, 0.15)
 	made.anchor(Transform3D(Basis.from_euler(Vector3(-PI * 0.5, 0, 0)), Vector3(0, 1.17, -2.05)), 0.8)
 	made.handrail(-1.5, -2.8, 0.32, 5, B.IRON, true)
@@ -72,9 +67,6 @@ static func skiff() -> ArrayMesh:
 	made.box(_at(0.36, 0.56, 0.85), Vector3(0.44, 0.05, 0.26), MOSS * 1.25)
 	made.beam(Vector3(0.28, 0.62, 0.85), Vector3(0.44, 0.62, 0.85), 0.018, B.BRASS, -1.0, 4)
 	made.bucket(Vector3(-0.42, 0.34, 0.88), B.RED)
-	made.rope_coil(0.0, 0.34, -1.12, 0.14)
-	made.crate(Transform3D(Basis(Vector3.UP, 0.2), Vector3(-0.12, 0.555, 1.36)), Vector3(0.5, 0.2, 0.32), true)
-	made.buoy(Vector3(0.36, 0.34, -1.05), B.RED, 0.9)
 	return made.build()
 
 
@@ -116,7 +108,6 @@ static func crabber() -> ArrayMesh:
 	for i in 3:
 		for level in 3 - i:
 			made.crab_pot(Transform3D(Basis(Vector3.UP, 0.05 * (level - i)), Vector3(-0.7, 0.46 + level * 0.345, 2.45 - i * 0.5)))
-	made.crab_pot(Transform3D(Basis(Vector3.UP, PI * 0.5 + 0.15), Vector3(0.65, 0.46, 2.4)))
 	for i in 4:
 		made.buoy(Vector3(-1.05 + 0.02 * i, 0.98, 1.3 - i * 0.24), [B.FLOAT, B.RED, MUSTARD, B.FLOAT][i], 0.85)
 	# The hauler: a crooked arm with a wheel over the side.
@@ -124,9 +115,6 @@ static func crabber() -> ArrayMesh:
 	made.beam(Vector3(1.02, 1.36, 1.3), Vector3(1.48, 1.78, 1.3), 0.05, B.IRON)
 	made.ring(Transform3D(Basis(Vector3.UP, 0.0), Vector3(1.5, 1.62, 1.3)), 0.12, 0.035, [B.BRASS])
 	made.beam(Vector3(1.6, 1.6, 1.3), Vector3(1.6, 0.1, 1.3), 0.012, B.ROPE, -1.0, 4)
-	made.barrel(Vector3(0.2, 0.46, 2.55), 1.0, NAVY)
-	made.crate(_at(0.45, 0.46, 1.65), Vector3(0.62, 0.3, 0.46), true)
-	made.rope_coil(-0.05, 0.46, 1.5, 0.2)
 	made.handrail(-1.5, -3.05, 0.36, 6, B.CREAM, true)
 	made.rope_coil(0.0, 1.17, -2.2, 0.16)
 	made.fenders([2.2, 0.4])
@@ -183,10 +171,6 @@ static func smack() -> ArrayMesh:
 	made.beam(Vector3(0, 1.08, 3.1), Vector3(0.12, 1.06, 2.0), 0.035, B.PALE_WOOD, 0.025)
 	made.box(_at(0, 0.66, 2.62), Vector3(1.3, 0.05, 0.4), B.PALE_WOOD)
 	made.ship_lamp(Vector3(-0.38, 0.99, 0.12), 0.18)
-	made.barrel(Vector3(-0.66, 0.46, 0.85), 0.9)
-	made.crate(Transform3D(Basis(Vector3.UP, 0.1), Vector3(0.6, 0.46, 0.85)), Vector3(0.5, 0.28, 0.42), true)
-	made.net_heap(Vector3(-0.55, 0.46, 1.7), Vector3(0.32, 0.2, 0.34))
-	made.rope_coil(0.2, 0.46, 1.4)
 	made.anchor(Transform3D(Basis.from_euler(Vector3(-PI * 0.5, 0, 0)), Vector3(0.0, 1.13, -2.1)), 0.9)
 	return made.build()
 
@@ -221,8 +205,6 @@ static func tug() -> ArrayMesh:
 	# Towing gear at the stern, and a rope bow fender.
 	made.column(_at(0, 0.5, 2.05), 0.13, 0.13, 0.5, 7, B.IRON)
 	made.beam(Vector3(-0.32, 0.86, 2.05), Vector3(0.32, 0.86, 2.05), 0.06, B.IRON)
-	made.rope_coil(-0.6, 0.5, 2.0, 0.2)
-	made.barrel(Vector3(0.72, 0.5, 1.95), 0.9, B.RED)
 	for i in 4:
 		made.boulder(_at(0, 1.42 - i * 0.24, -3.02 + i * 0.05), Vector3(0.24 - i * 0.025, 0.17, 0.17), B.ROPE * (0.9 if i % 2 else 0.78), 0.1)
 	made.fenders([1.75, 0.95, 0.15, -0.65, -1.4], 0.21)
@@ -272,15 +254,10 @@ static func trawler() -> ArrayMesh:
 	made.column(Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3(0.66, 1.08, 2.75)), 0.3, 0.3, 1.32, 9, B.NET)
 	for i in 5:
 		made.boulder(_at(-0.5 + i * 0.25, 1.36, 2.75 + 0.07 * (i % 2)), Vector3.ONE * 0.075, B.FLOAT, 0.05)
-	# Hold with its hatch, winch, and the catch.
+	# Hold with its hatch, and the winch.
 	made.box(_at(0, 0.68, 1.45), Vector3(1.05, 0.26, 0.95), B.WOOD)
 	for i in 4:
 		made.box(_at(-0.39 + i * 0.26, 0.83, 1.45), Vector3(0.23, 0.05, 1.0), B.PALE_WOOD * (0.92 if i % 2 else 1.04))
-	made.crate(Transform3D(Basis(Vector3.UP, 0.1), Vector3(0.95, 0.55, 1.2)), Vector3(0.55, 0.32, 0.45), true)
-	made.crate(Transform3D(Basis(Vector3.UP, -0.08), Vector3(0.96, 0.55, 1.75)), Vector3(0.55, 0.32, 0.45))
-	made.barrel(Vector3(-0.98, 0.55, 1.75), 1.05, MUSTARD)
-	made.barrel(Vector3(-1.0, 0.55, 1.22), 1.05)
-	made.rope_coil(-0.55, 0.55, 2.15, 0.2)
 	made.box(_at(0, 1.5, -2.35), Vector3(0.55, 0.22, 0.34), B.IRON)
 	made.column(Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3(0.42, 1.66, -2.35)), 0.13, 0.13, 0.84, 7, B.IRON * 1.3)
 	for s: float in [-1.0, 1.0]:

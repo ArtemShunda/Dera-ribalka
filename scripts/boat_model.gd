@@ -13,8 +13,20 @@ enum Helm { CABIN, SEAT }
 @export var acceleration := 3.0
 ## Radians per second with the rudder hard over.
 @export var turn_speed := 1.1
-## How many crates fit on board. Nothing uses it until there is an inventory.
-@export var hold := 16
+
+@export_group("Cargo")
+## Half the width and the depth of the hold on its page in the journal, in pixels. See CargoHold.
+@export var hold_size := Vector2(215, 202)
+## How high a wall stands in the middle of the hold. 0 for none.
+@export var hold_wall := 0.0
+@export var hold_color := Color(0.66, 0.2, 0.13)
+## An open boat has a canvas instead of a hatch.
+@export var has_canvas := false
+## Where crates stand on deck: x, height, z and turn. Those on top of others come after them.
+@export var crates := PackedVector4Array()
+## Where the first big fish lies, with its turn, and where the catch is dropped.
+@export var big_place := Vector4(0, 0.6, 1.6, 0)
+@export var loose_place := Vector3(0, 0.5, 1.2)
 
 @export_group("Light")
 ## How many metres the lamp reaches at night: first as the boat is bought, then after each upgrade.
