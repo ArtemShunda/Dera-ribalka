@@ -167,6 +167,13 @@ func is_walkable(point: Vector3) -> bool:
 	return ground > -wading_depth
 
 
+## How high the sea or the lake stands at a point, as it is drawn.
+func water_height(point: Vector3) -> float:
+	if island.has_lake() and island.lake_depth(Vector2(point.x, point.z) / Island.ACROSS) > 0.0:
+		return island.lake_place().y * Island.UP
+	return ($Ocean/Water as Sea).get_drawn_height(point)
+
+
 ## Whether steps sound like wood here.
 func is_on_wood(point: Vector3) -> bool:
 	return is_on_jetty(point) or _scenery.is_on_floorboards(point)

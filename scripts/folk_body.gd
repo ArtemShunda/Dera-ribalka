@@ -127,10 +127,10 @@ func wear(new_look: PlayerLook) -> void:
 
 
 ## Seen through its own eyes: the head only casts a shadow.
-func hide_head() -> void:
-	_head.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+func hide_head(is_hidden := true) -> void:
+	_head.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if is_hidden else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	for eye in _eyes:
-		eye.hide()
+		eye.visible = not is_hidden
 
 
 func put_on(parts: Dictionary) -> void:

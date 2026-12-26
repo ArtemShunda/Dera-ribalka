@@ -1,6 +1,6 @@
 class_name Explorer
 extends CharacterBody3D
-## The player on foot, in first person.
+## The player on foot, seen through their own eyes or over the right shoulder.
 
 @export var walk_speed := 5.0
 @export var run_speed := 9.0
@@ -27,6 +27,16 @@ const LISTENING_AIM := Vector2(0.15, -0.09)
 
 ## Seconds to lie down in a bed, or to get up again.
 const LYING_TIME := 2.4
+
+## Where the view from outside is, seen from the eyes: to the right, and back.
+const SHOULDER := Vector2(0.75, 2.4)
+## Seconds to change between the views.
+const CHANGING_TIME := 0.35
+## The view keeps this far from walls and the ground, and above water.
+const VIEW_ROOM := 0.2
+
+## Whether the player is seen from outside. Kept from one level to the next.
+static var from_outside := false
 
 ## Where the player walks: an IslandLevel or a HomeLevel.
 var level: Node
@@ -63,6 +73,10 @@ var _turning := 0.0
 var _landing := 0.0
 var _fall_speed := 0.0
 var _idle_time := 0.0
+## 0 in the player's eyes, 1 over the shoulder, and how far out that is now, to the right and back.
+var _outside := 0.0
+var _reach := Vector2.ZERO
+var _view_shape := SphereShape3D.new()
 var _is_in_bed := false
 ## The bed as somebody's place in it, see Rooms.beds, and how far the player lies in it: 0 to 1.
 var _bed := Transform3D.IDENTITY
@@ -81,6 +95,8 @@ func _ready() -> void:
 	add_child(_body)
 	_body.hide_head()
 	_body.add_to_group("my_body")
+	_view_shape.radius = VIEW_ROOM
+	_outside = 1.0 if from_outside else 0.0
 	SoundGroups.assign(_soft_step, SoundGroups.STEPS)
 	SoundGroups.assign(_wood_step, SoundGroups.STEPS)
 	if capture_on_start:
@@ -105,6 +121,12 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton and event.pressed and not locked \
 			and event.button_index == MOUSE_BUTTON_LEFT:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		get_viewport().set_input_as_handled()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed(GameInput.VIEW) and not event.is_echo() and not _is_in_bed:
+		from_outside = not from_outside
 		get_viewport().set_input_as_handled()
 
 
@@ -169,9 +191,13 @@ func _process(delta: float) -> void:
 	# Small ledges are smoothed out, falls are not.
 	_eyes_y = lerpf(_eyes_y, feet.y, 1.0 - exp(-22.0 * delta))
 	_eyes_y = clampf(_eyes_y, feet.y - 0.4, feet.y + 0.4)
-	_camera.global_position = Vector3(feet.x, _eyes_y + eye_height + _bob - _landing * 0.16, feet.z)
-	_listen(delta)
+	var eyes := Vector3(feet.x, _eyes_y + eye_height, feet.z)
+	# People are looked at from where the view was, which is not in the eyes when it is outside.
+	_listen(delta, eyes if _outside <= 0.0 else _camera.global_position)
+	# Seen from outside, the view does not nod with every step.
+	_camera.global_position = eyes + Vector3.UP * (_bob - _landing * 0.16) * (1.0 - _outside)
 	_camera.global_basis = Basis.from_euler(Vector3(_pitch, _yaw, 0.0))
+	_step_back(delta)
 	_lying = move_toward(_lying, 1.0 if _is_in_bed else 0.0, delta / LYING_TIME)
 	if _lying > 0.0:
 		_lay_camera()
@@ -179,15 +205,52 @@ func _process(delta: float) -> void:
 
 
 ## Turns to whoever is talking, and looks a little closer.
-func _listen(delta: float) -> void:
+func _listen(delta: float, from: Vector3) -> void:
 	_closeness = move_toward(_closeness, 1.0 if listening_to else 0.0, delta * 2.2)
 	_camera.fov = lerpf(_usual_fov, LISTENING_FOV, smoothstep(0.0, 1.0, _closeness))
 	if listening_to == null:
 		return
-	var way := listening_to.face() - _camera.global_position
+	var way := listening_to.face() - from
 	var weight := 1.0 - exp(-6.0 * delta)
 	_yaw = lerp_angle(_yaw, atan2(-way.x, -way.z) + LISTENING_AIM.x, weight)
 	_pitch = lerpf(_pitch, atan2(way.y, Vector2(way.x, way.z).length()) + LISTENING_AIM.y, weight)
+
+
+## Moves the view from the eyes to its place behind the right shoulder, as far as there is room.
+func _step_back(delta: float) -> void:
+	# In bed, and on the way there and back, one looks through one's own eyes.
+	var is_wanted := from_outside and not _is_in_bed and _lying <= 0.0
+	_outside = move_toward(_outside, 1.0 if is_wanted else 0.0, delta / CHANGING_TIME)
+	if _outside <= 0.0:
+		_reach = Vector2.ZERO
+		return
+	var wish := SHOULDER * smoothstep(0.0, 1.0, _outside)
+	var eyes := _camera.global_position
+	var axes := _camera.global_basis
+	# Closer at once when something is in the way, but gently out again.
+	var weight := 1.0 - exp(-9.0 * delta)
+	var room := wish.x * _free_share(eyes, axes.x * wish.x)
+	_reach.x = minf(room, lerpf(_reach.x, room, weight))
+	var shoulder := eyes + axes.x * _reach.x
+	room = wish.y * _free_share(shoulder, axes.z * wish.y)
+	_reach.y = minf(room, lerpf(_reach.y, room, weight))
+	var place := shoulder + axes.z * _reach.y
+	if level:
+		place.y = maxf(place.y, float(level.call("water_height", place)) + VIEW_ROOM)
+	_camera.global_position = place
+
+
+## How much of a way the view can go before it touches something. It stops a little earlier, as a way
+## that begins in touch with a wall would lead through it.
+func _free_share(from: Vector3, way: Vector3) -> float:
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = _view_shape
+	query.transform.origin = from
+	query.motion = way
+	query.collision_mask = collision_mask
+	query.exclude = [get_rid()]
+	var share := get_world_3d().direct_space_state.cast_motion(query)[0]
+	return 1.0 if share >= 1.0 else maxf(share - 0.04 / maxf(way.length(), 0.04), 0.0)
 
 
 ## Between standing and lying on the back, with a look over the quilt into the room.
@@ -199,7 +262,8 @@ func _lay_camera() -> void:
 	_camera.global_basis = Basis(_camera.global_basis.get_rotation_quaternion().slerp(view.get_rotation_quaternion(), share))
 
 
-## Walks the body under the camera, so that looking down shows the coat and boots.
+## Walks the body under the camera, so that looking down shows the coat and boots. The head only
+## shows when the view is far enough outside of it.
 func _move_body(delta: float, feet: Vector3) -> void:
 	_time += delta
 	var speed := Vector2(velocity.x, velocity.z).length()
@@ -241,12 +305,16 @@ func _move_body(delta: float, feet: Vector3) -> void:
 	var away := angle_difference(_body_yaw, _yaw)
 	pose.spine.y += away * 0.75
 	pose.head.y += away * 0.25
+	pose.head.x += _pitch * 0.35 * _outside
 	pose = BodyPose.mix(pose, BodyPose.jump(clampf(velocity.y / jump_speed, -1.0, 1.0)), smoothstep(0.0, 1.0, _in_air))
 	pose.hips.y -= _landing * 0.26
 	pose.spine.x -= _landing * 0.3
-	# The camera sits where the eyes are, a little ahead of the neck.
+	# In first person, the camera sits where the eyes are, a little ahead of the neck.
+	var distance := _reach.length()
+	_body.hide_head(distance < 0.55)
+	var within := 1.0 - smoothstep(0.2, 0.7, distance)
 	_body.global_transform = Transform3D(Basis(Vector3.UP, _body_yaw), feet)
-	_body.global_position += Basis(Vector3.UP, _yaw).z * (0.2 - pose.spine.x * 0.5)
+	_body.global_position += Basis(Vector3.UP, _yaw).z * (0.2 - pose.spine.x * 0.5) * within
 	if _lying > 0.0:
 		var share := smoothstep(0.0, 1.0, _lying)
 		var rest := BodyPose.new()

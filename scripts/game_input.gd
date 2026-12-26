@@ -6,7 +6,8 @@ const INTERACT := &"interact"
 const JUMP := &"jump"
 const RUN := &"run"
 const MAP := &"map"
-const KEYS := { INTERACT: KEY_E, JUMP: KEY_SPACE, RUN: KEY_SHIFT, MAP: KEY_M }
+const VIEW := &"change_view"
+const KEYS := { INTERACT: KEY_E, JUMP: KEY_SPACE, RUN: KEY_SHIFT, MAP: KEY_M, VIEW: KEY_V }
 
 
 static func ensure() -> void:

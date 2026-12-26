@@ -340,6 +340,11 @@ func is_walkable(_point: Vector3) -> bool:
 	return true
 
 
+## There is no water to keep the view out of.
+func water_height(_point: Vector3) -> float:
+	return -INF
+
+
 func is_on_wood(_point: Vector3) -> bool:
 	return true
 
