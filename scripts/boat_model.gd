@@ -20,8 +20,8 @@ enum Helm { CABIN, SEAT }
 ## How high a wall stands in the middle of the hold. 0 for none.
 @export var hold_wall := 0.0
 @export var hold_color := Color(0.66, 0.2, 0.13)
-## An open boat has a canvas instead of a hatch.
-@export var has_canvas := false
+## An open boat has no hatch: its hold cannot be shut.
+@export var is_open := false
 ## Where the crates stand at a jetty, for carrying things ashore: x, height, z and turn.
 @export var crate_place := Vector4(-0.6, 0.5, 1.6, 0)
 ## What the catch is seen in on deck, only for show: where it stands (x, height, z and turn), and how large it is.

@@ -505,7 +505,7 @@ func _use_button(event: InputEventMouseButton) -> void:
 			_let_go()
 		elif not Rect2(Vector2.ZERO, PAGE).has_point(_mouse):
 			_is_looking = true
-		elif HATCH.has_point(_mouse):
+		elif HATCH.has_point(_mouse) and not hold.model.is_open:
 			_toggle_cover()
 		else:
 			_grab(_item_at(_mouse))
@@ -546,7 +546,7 @@ func _grab(item: Item) -> void:
 	if item == null:
 		return
 	if hold.is_covered:
-		_say("Open the %s first." % _cover_name())
+		_say("Open the hatch first.")
 		return
 	var burden := _burden_on(item) if item.slot < 0 and item.collision_layer != 0 else null
 	if burden:
@@ -602,10 +602,6 @@ func _let_go() -> void:
 	_fill_tray()
 
 
-func _cover_name() -> String:
-	return "canvas" if hold.model.has_canvas else "hatch"
-
-
 func _toggle_cover() -> void:
 	if hold.is_covered:
 		hold.is_covered = false
@@ -615,7 +611,7 @@ func _toggle_cover() -> void:
 				continue
 			for point in item.transform * item.outline:
 				if point.y < -1.0:
-					_say("The %s does not close: %s sticks out." % [_cover_name(), item.cargo.kind.to_lower()])
+					_say("The hatch does not close: %s sticks out." % item.cargo.kind.to_lower())
 					return
 		hold.is_covered = true
 		_say("Nothing can fall out now." if hold.loose().is_empty() else "What still lies on deck is not safe.")
@@ -725,9 +721,8 @@ func _draw_cover(on: Node2D) -> void:
 		return
 	var pen := MapPen.new(on, 9)
 	var half := hold.inside()[-1].x + 6.0
-	var is_canvas := hold.model.has_canvas
 	var top := PackedVector2Array([Vector2(-half, 0), Vector2(-half * 0.95, -14), Vector2(half * 0.95, -14), Vector2(half, 0)])
-	pen.area(top, Color(0.56, 0.52, 0.38) if is_canvas else Color(0.6, 0.43, 0.27))
+	pen.area(top, Color(0.6, 0.43, 0.27))
 	pen.line(top, 2.2, INK, 0.7, true)
 	for i in range(1, 8):
 		var x := lerpf(-half, half, i / 8.0)
@@ -802,8 +797,8 @@ func _draw_words(on: Node2D) -> void:
 		_write_right(on, "Drag to move,  wheel to turn", 473, 26, Color(INK, 0.75))
 	if _note_time > 0.0:
 		_write(on, _note, Vector2(50, 426), 30, RED if "!" in _note else INK)
-	var hatch := ("Open the " if hold.is_covered else "Close the ") + _cover_name()
-	_write(on, hatch, HATCH.position + Vector2(2, 32), 34, RED if HATCH.has_point(_mouse) else INK)
+	if not hold.model.is_open:
+		_write(on, ("Open" if hold.is_covered else "Close") + " the hatch", HATCH.position + Vector2(2, 32), 34, RED if HATCH.has_point(_mouse) else INK)
 	_write_right(on, "%s  –  Close" % GameInput.key_name(GameInput.HOLD), HATCH.position.y + 32, 30)
 
 

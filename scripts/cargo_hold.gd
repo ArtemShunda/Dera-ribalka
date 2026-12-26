@@ -13,8 +13,10 @@ const WALL := 18.0
 
 var model: BoatModel
 var things: Array[Cargo] = []
-## The hatch is closed (on the skiff, the canvas is tied down).
-var is_covered := false
+## The hatch is closed. The hold of an open boat (the skiff) cannot be shut.
+var is_covered := false:
+	set(value):
+		is_covered = value and not model.is_open
 ## How hard the boat was hit since the player last looked. The load shows it when the page opens.
 var shaken := 0.0
 
