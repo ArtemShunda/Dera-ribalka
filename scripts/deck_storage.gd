@@ -1,56 +1,146 @@
 class_name DeckStorage
 ## What the catch is seen in on deck: every boat has something of its own, from two crates on the skiff to
-## the big chest on the trawler. It is only for show. How much there is room for is up to the hold.
-## Local x runs along it, y begins at its foot, and an open lid leans to -Z.
+## the big chests on the trawler. All but the skiff have a second one, long enough for big fish. They are only
+## for show. How much there is room for is up to the hold.
+## Local x runs along a container, y begins at its foot, and an open lid leans to -Z.
 
 ## See BoatModel.storage.
 enum Kind { CRATES, BOX, TUBS, BIN, CHEST }
 
 const WALL := 0.03
+const CHUTE_WALL := 0.4
 ## Things do not lie on the very bottom, or nobody would see the first ones.
 const FALSE_BOTTOM := 0.42
-## So many are drawn. Then it looks full.
+## Big fish need the depth.
+const FALSE_BOTTOM_FOR_BIG := 0.16
+## So many are drawn in each. Then it looks full.
 const MOST := 36
+## How much of the room is really filled when things lie across each other.
+const PACKING := 0.55
+## What a big fish takes, lying flat: length, height and width.
+const BIG_ROOM := Vector3(0.82, 0.13, 0.215)
+
+var kind := Kind.BOX
+## Where it stands on the hull: x, height, z and turn.
+var place := Vector4.ZERO
+var size := Vector3.ONE
+var is_for_big := false
+var color := Color.WHITE
+## The insides, seen from above.
+var wells: Array[Rect2] = []
 
 
-## The container with these things in it. Big fish lie across the top.
-static func filled(model: BoatModel, things: Array[Cargo], big: Array[Cargo], is_closed: bool) -> Node3D:
+func _init(of_kind: Kind, at: Vector4, how_large: Vector3, for_big: bool, paint: Color) -> void:
+	kind = of_kind
+	place = at
+	size = how_large
+	is_for_big = for_big
+	color = paint
+	var count := { Kind.CRATES: 2, Kind.TUBS: 3 }.get(kind, 2 if size.x > 1.0 and not is_for_big else 1) as int
+	for i in count:
+		var part := Rect2(-size.x * 0.5 + size.x * i / count, -size.z * 0.5, size.x / count, size.z)
+		wells.append(part.grow(-WALL - (0.03 if kind == Kind.TUBS else 0.0)))
+
+
+## All containers of a boat. The one for big fish comes last.
+static func of(model: BoatModel) -> Array[DeckStorage]:
+	var found: Array[DeckStorage] = [DeckStorage.new(model.storage, model.storage_place, model.storage_size, false, model.hold_color)]
+	if model.big_storage_size != Vector3.ZERO:
+		found.append(DeckStorage.new(model.big_storage, model.big_storage_place, model.big_storage_size, true, model.hold_color))
+	return found
+
+
+## Which container something goes into. "filled" says how much room is taken in each, see room_for().
+static func choose(containers: Array[DeckStorage], filled: Array[float], thing: Cargo) -> int:
+	var last := containers.size() - 1
+	if last == 0 or thing.is_big():
+		return last
+	if filled[0] + room_for(thing) <= containers[0].room():
+		return 0
+	# When both are full, the heaps grow together.
+	return 0 if filled[0] / containers[0].room() < filled[last] / containers[last].room() else last
+
+
+## The room that something takes, in cubic metres.
+static func room_for(thing: Cargo) -> float:
+	if thing.is_big():
+		return BIG_ROOM.x * BIG_ROOM.y * BIG_ROOM.z * PACKING
+	var long: Vector2 = thing.look().get("model", Vector2(0.18, 0.14))
+	return long.x * 0.8 * long.y * long.y * 0.55 if thing.is_fish() else 0.003
+
+
+func room() -> float:
+	var sum := 0.0
+	for well in wells:
+		sum += well.get_area()
+	return sum * size.y * (1.0 - _false_bottom()) * PACKING
+
+
+## Where its foot stands, as seen from the hull.
+func stand() -> Transform3D:
+	return Transform3D(Basis(Vector3.UP, place.w), Vector3(place.x, place.y, place.z))
+
+
+## Whether a point, as seen from the hull, is in it or on its heap.
+func holds(point: Vector3) -> bool:
+	var spot := stand().affine_inverse() * point
+	return absf(spot.x) < size.x * 0.5 and absf(spot.z) < size.z * 0.5 and spot.y > 0.0 and spot.y < size.y + 0.2
+
+
+## The container with these things in it.
+func filled_with(things: Array[Cargo], is_closed: bool) -> Node3D:
 	var node := Node3D.new()
 	var shown := MeshInstance3D.new()
-	shown.mesh = _container(model, is_closed)
+	shown.mesh = _container(is_closed)
 	node.add_child(shown)
-	var size := model.storage_size
-	if not is_closed:
-		for i in mini(things.size(), MOST):
-			var thing := CargoModels.lying(things[i])
-			var wells := _wells(model.storage, size)
-			thing.transform = _lay(things[i], i / wells.size(), wells[i % wells.size()], size.y)
-			node.add_child(thing)
+	if is_closed:
+		return node
+	var big := things.filter(func(thing: Cargo) -> bool: return thing.is_big())
+	var small := things.filter(func(thing: Cargo) -> bool: return not thing.is_big())
 	for i in big.size():
 		var fish := CargoModels.lying(big[i])
-		fish.position = Vector3(0, size.y + 0.07 + i * 0.12, 0)
-		fish.rotation.y = PI / 2 + 0.12 - 0.3 * (i % 2)
+		fish.transform = _lay_big(i)
 		node.add_child(fish)
+	# On top of the big ones, if there are any.
+	var from := ceilf(big.size() / 2.0) * BIG_ROOM.y if is_for_big else 0.0
+	for i in mini(small.size(), MOST):
+		var thing := CargoModels.lying(small[i])
+		thing.transform = _lay(small[i], i / wells.size(), wells[i % wells.size()])
+		thing.position.y += from
+		node.add_child(thing)
 	return node
 
 
 ## Where a body begins that is to fall into the container, as the so-manyth, from this height above its foot.
 ## See CargoAshore.
-static func place_of(model: BoatModel, thing: Cargo, index: int, height: float) -> Transform3D:
-	var size := model.storage_size
+func place_of(thing: Cargo, index: int, height: float) -> Transform3D:
 	var flat := Basis(Vector3.BACK, PI / 2) if thing.is_fish() else Basis.IDENTITY
 	if thing.is_big():
-		return Transform3D(Basis(Vector3.UP, PI / 2) * flat, Vector3(0, height + index * 0.25, 0))
-	var wells := _wells(model.storage, size)
-	var at := _lay(thing, index / wells.size(), wells[index % wells.size()], size.y)
+		var lying := _lay_big(index)
+		return Transform3D(lying.basis * flat, Vector3(lying.origin.x, height + index * 0.25, lying.origin.z))
+	var at := _lay(thing, index / wells.size(), _chute_well(wells[index % wells.size()]))
 	# None may begin inside another.
-	at.origin.y = height + index / wells.size() * 0.1
-	if model.storage == Kind.TUBS:
+	at.origin.y = height + index / wells.size() * 0.15
+	if kind == Kind.TUBS:
 		# Tubs are round: near a corner it would begin in the staves.
 		var middle := wells[index % wells.size()].get_center()
 		at.origin.x = middle.x
 		at.origin.z = middle.y
 	return Transform3D(at.basis * flat, at.origin)
+
+
+## Two big fish beside each other in every layer, head to tail. Without a container of their own they lie
+## across the top.
+func _lay_big(index: int) -> Transform3D:
+	var turn := PI / 2 + (PI if index % 4 in [1, 2] else 0.0)
+	if is_for_big:
+		var side := (1.0 if index % 2 else -1.0) * (size.z * 0.5 - WALL - BIG_ROOM.z * 0.5)
+		return Transform3D(Basis(Vector3.UP, turn), Vector3(0, size.y * _false_bottom() + BIG_ROOM.y * (0.5 + index / 2), side))
+	return Transform3D(Basis(Vector3.UP, turn + 0.12 - 0.3 * (index % 2)), Vector3(0, size.y + 0.07 + index * 0.12, 0))
+
+
+func _false_bottom() -> float:
+	return FALSE_BOTTOM_FOR_BIG if is_for_big else FALSE_BOTTOM
 
 
 ## Where the crates stand that the player can take ashore, as seen from the hull. On the skiff they are the
@@ -69,51 +159,64 @@ static func crates(model: BoatModel) -> Array[Transform3D]:
 
 
 ## The height above its foot at which things lie on the bottom of the empty container.
-static func bottom(model: BoatModel) -> float:
-	return model.storage_size.y * FALSE_BOTTOM + 0.06
+func bottom() -> float:
+	return size.y * _false_bottom() + 0.06
 
 
 ## Tall walls on top of the container's own, between which things fall into it and nowhere else: pairs of
 ## a place and a size, like walls().
-static func chute(model: BoatModel, height: float) -> Array:
-	var size := model.storage_size
-	var wells := _wells(model.storage, size)
-	if model.storage == Kind.CRATES:
-		# The crates are a little smaller than their share of the place.
-		for i in wells.size():
-			var inside := Vector2(CargoModels.CRATE.x, CargoModels.CRATE.z) - Vector2.ONE * 0.075
-			wells[i] = Rect2(wells[i].get_center() - inside * 0.5, inside)
+func chute(height: float) -> Array:
 	var found := []
 	for well in wells:
-		found.append_array(_sides(model, well, height))
-		if model.storage == Kind.CRATES:
+		var inside := _chute_well(well)
+		if kind == Kind.CRATES:
 			# Nothing is squeezed through their thin bottoms.
 			var floor_top := CrateBody.BOARD / Island.DOCK + 0.005
-			found.append([_at(well.get_center().x, floor_top - 0.15, well.get_center().y), Vector3(well.size.x, 0.3, well.size.y)])
+			found.append([_at(inside.get_center().x, floor_top - 0.15, inside.get_center().y), Vector3(inside.size.x, 0.3, inside.size.y)])
+		if kind == Kind.TUBS:
+			found.append_array(_sides(inside, height))
+			continue
+		# Thick towards the outside, or a crowd of things would press some through.
+		var middle := inside.get_center()
+		for s: float in [-1.0, 1.0]:
+			found.append([_at(middle.x, height * 0.5, middle.y + s * (inside.size.y + CHUTE_WALL) * 0.5), Vector3(size.x + CHUTE_WALL, height, CHUTE_WALL)])
+			var is_outer := s * middle.x > 0.01 or wells.size() == 1
+			var thick := CHUTE_WALL if is_outer else WALL
+			found.append([_at(middle.x + s * (inside.size.x + thick) * 0.5, height * 0.5, middle.y), Vector3(thick, height, inside.size.y)])
 	return found
 
 
+## Where things may fall into one well.
+func _chute_well(well: Rect2) -> Rect2:
+	if kind == Kind.CRATES:
+		# The crates are a little smaller than their share of the place.
+		var inside := Vector2(CargoModels.CRATE.x, CargoModels.CRATE.z) - Vector2.ONE * 0.075
+		return Rect2(well.get_center() - inside * 0.5, inside)
+	# Snouts and tails are longer than the bodies that fall, and must not end up in the boards.
+	return well.grow_individual(-0.07, 0, -0.07, 0) if is_for_big else well
+
+
 ## The container as boxes to bump into: pairs of a place and a size.
-static func walls(model: BoatModel) -> Array:
-	if model.storage == Kind.CRATES:
+func walls() -> Array:
+	if kind == Kind.CRATES:
 		return []
-	var size := model.storage_size
 	var found := []
-	for well in _wells(model.storage, size):
+	var low := size.y * _false_bottom()
+	for well in wells:
 		var middle := well.get_center()
-		found.append([_at(middle.x, size.y * FALSE_BOTTOM * 0.5, middle.y), Vector3(well.size.x, size.y * FALSE_BOTTOM, well.size.y)])
-		found.append_array(_sides(model, well, size.y))
-	if model.storage == Kind.CHEST:
+		found.append([_at(middle.x, low * 0.5, middle.y), Vector3(well.size.x, low, well.size.y)])
+		found.append_array(_sides(well, size.y))
+	if kind == Kind.CHEST:
 		found.append([_open_lid(size), Vector3(size.x, 0.05, size.z)])
 	return found
 
 
 ## The walls around one well, up to this height.
-static func _sides(model: BoatModel, well: Rect2, height: float) -> Array:
+func _sides(well: Rect2, height: float) -> Array:
 	var middle := well.get_center()
 	var found := []
-	if model.storage == Kind.TUBS:
-		var radius := minf(model.storage_size.x / 6.0, model.storage_size.z * 0.5) - 0.01
+	if kind == Kind.TUBS:
+		var radius := minf(size.x / 6.0, size.z * 0.5) - 0.01
 		for i in 10:
 			var around := Basis(Vector3.UP, TAU * i / 10.0)
 			found.append([Transform3D(around, Vector3(middle.x, height * 0.5, middle.y) + around * Vector3(0, 0, radius * 0.95)), Vector3(radius * 0.7, height, 0.05)])
@@ -131,7 +234,7 @@ static func _open_lid(size: Vector3) -> Transform3D:
 
 
 ## One more thing on the heap in a well.
-static func _lay(thing: Cargo, index: int, well: Rect2, height: float) -> Transform3D:
+func _lay(thing: Cargo, index: int, well: Rect2) -> Transform3D:
 	var long: Vector2 = thing.look().get("model", Vector2(0.18, 0.14))
 	# Fish lie along the longer side.
 	var is_along := well.size.x >= well.size.y
@@ -142,31 +245,20 @@ static func _lay(thing: Cargo, index: int, well: Rect2, height: float) -> Transf
 	var turn := (fmod(index * 0.618, 1.0) - 0.5) * 0.5 * clampf(free.y / 0.15, 0.2, 1.0) + (PI if index % 3 == 1 else 0.0)
 	if not is_along:
 		at = Vector2(at.y, at.x)
-	var level := minf(float(index) / layer_size * 0.055, height * 0.62)
-	return Transform3D(Basis(Vector3.UP, turn + (PI / 2 if is_along else 0.0)), Vector3(well.get_center().x + at.x, height * FALSE_BOTTOM + 0.04 + level, well.get_center().y + at.y))
+	var level := minf(float(index) / layer_size * 0.055, size.y * 0.62)
+	return Transform3D(Basis(Vector3.UP, turn + (PI / 2 if is_along else 0.0)), Vector3(well.get_center().x + at.x, size.y * _false_bottom() + 0.04 + level, well.get_center().y + at.y))
 
 
-## The insides, seen from above.
-static func _wells(kind: Kind, size: Vector3) -> Array[Rect2]:
-	var count := { Kind.CRATES: 2, Kind.TUBS: 3 }.get(kind, 2 if size.x > 1.0 else 1) as int
-	var wells: Array[Rect2] = []
-	for i in count:
-		var part := Rect2(-size.x * 0.5 + size.x * i / count, -size.z * 0.5, size.x / count, size.z)
-		wells.append(part.grow(-WALL - (0.03 if kind == Kind.TUBS else 0.0)))
-	return wells
-
-
-static func _container(model: BoatModel, is_closed: bool) -> Mesh:
+func _container(is_closed: bool) -> Mesh:
 	var made := BoatBuilder.new(7)
 	made.shade_variation = 0.05
-	var size := model.storage_size
 	var wood := BoatBuilder.PALE_WOOD * 0.85
-	match model.storage:
+	match kind:
 		Kind.CRATES:
 			for side: float in [-1.0, 1.0]:
 				_slats(made, side * size.x * 0.25, Vector3(size.x * 0.5 - 0.06, size.y, size.z), wood)
 		Kind.BOX:
-			_walls(made, size, BoatBuilder.WOOD, 2)
+			_walls(made, BoatBuilder.WOOD, 2)
 			for x: float in [-1.0, 1.0]:
 				for z: float in [-1.0, 1.0]:
 					made.box(_at(x * size.x * 0.5, size.y * 0.52, z * size.z * 0.5), Vector3(0.06, size.y * 1.08, 0.06), BoatBuilder.DARK_WOOD)
@@ -178,8 +270,8 @@ static func _container(model: BoatModel, is_closed: bool) -> Mesh:
 			for i in 3:
 				_tub(made, size.x * ((i + 0.5) / 3.0 - 0.5), minf(size.x / 6.0, size.z * 0.5) - 0.01, size.y)
 		Kind.BIN:
-			var paint := model.hold_color.darkened(0.25)
-			_walls(made, size, paint, 1)
+			var paint := color.darkened(0.25)
+			_walls(made, paint, 1)
 			for z: float in [-1.0, 1.0]:
 				made.box(_at(0, size.y, z * size.z * 0.5), Vector3(size.x + 0.05, 0.035, 0.05), paint * 1.2)
 				for x: float in [-0.3, 0.0, 0.3]:
@@ -187,26 +279,26 @@ static func _container(model: BoatModel, is_closed: bool) -> Mesh:
 			for x: float in [-1.0, 1.0]:
 				made.box(_at(x * size.x * 0.5, size.y, 0), Vector3(0.05, 0.035, size.z), paint * 1.2)
 		Kind.CHEST:
-			_walls(made, size, BoatBuilder.WOOD * 0.85, 3)
+			_walls(made, BoatBuilder.WOOD * 0.85, 3)
 			_chest_iron(made, size)
 	if is_closed:
-		_lid(made, Transform3D(Basis.IDENTITY, Vector3(0, size.y + 0.02, 0)), size, model.storage == Kind.CHEST)
-	elif model.storage == Kind.CHEST:
+		_lid(made, Transform3D(Basis.IDENTITY, Vector3(0, size.y + 0.02, 0)), size, kind == Kind.CHEST)
+	elif kind == Kind.CHEST:
 		_lid(made, _open_lid(size), size, true)
 	return made.build()
 
 
 ## Boards all around and a bottom at the height of the things in it.
-static func _walls(made: LowPoly, size: Vector3, color: Color, boards: int) -> void:
-	made.box(_at(0, size.y * FALSE_BOTTOM * 0.5, 0), Vector3(size.x - WALL, size.y * FALSE_BOTTOM, size.z - WALL), BoatBuilder.DARK_WOOD * 0.6)
+func _walls(made: LowPoly, paint: Color, boards: int) -> void:
+	made.box(_at(0, size.y * _false_bottom() * 0.5, 0), Vector3(size.x - WALL, size.y * _false_bottom(), size.z - WALL), BoatBuilder.DARK_WOOD * 0.6)
 	var high := size.y / boards
 	for i in boards:
-		var shade := color * (1.0 if i % 2 else 0.9)
+		var shade := paint * (1.0 if i % 2 else 0.9)
 		for s: float in [-1.0, 1.0]:
 			made.box(_at(0, high * (i + 0.5), s * (size.z - WALL) * 0.5), Vector3(size.x, high - 0.008, WALL), shade)
 			made.box(_at(s * (size.x - WALL) * 0.5, high * (i + 0.5), 0), Vector3(WALL, high - 0.008, size.z - WALL * 2.0), shade * 0.94)
-	if size.x > 1.0:
-		made.box(_at(0, size.y * 0.48, 0), Vector3(WALL, size.y * 0.96, size.z - WALL * 2.0), color * 0.9)
+	if wells.size() > 1:
+		made.box(_at(0, size.y * 0.48, 0), Vector3(WALL, size.y * 0.96, size.z - WALL * 2.0), paint * 0.9)
 
 
 static func _slats(made: LowPoly, x: float, size: Vector3, color: Color) -> void:

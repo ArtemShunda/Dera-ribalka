@@ -1,6 +1,6 @@
 class_name DeckCargo
 extends Node3D
-## Shows what a boat carries, in the container on its deck (DeckStorage). Throws things overboard when the
+## Shows what a boat carries, in the containers on its deck (DeckStorage). Throws things overboard when the
 ## boat is hit or a storm shakes it. A child of the hull, so it is as large as the boat.
 
 ## How far the hull must tilt, in radians, before loose things begin to slide.
@@ -104,14 +104,21 @@ func _refresh() -> void:
 	_parts.clear()
 	if _is_empty and _boat.model.storage == DeckStorage.Kind.CRATES:
 		return
-	var place := _boat.model.storage_place
-	var small: Array[Cargo] = []
-	var big: Array[Cargo] = []
-	for thing in hold.things:
-		if not _is_empty:
-			(big if thing.is_big() else small).append(thing)
-	_add(DeckStorage.filled(_boat.model, small, big, not _is_empty and hold.is_covered and hold.loose().is_empty()),
-			Transform3D(Basis(Vector3.UP, place.w), Vector3(place.x, place.y, place.z)))
+	var containers := DeckStorage.of(_boat.model)
+	var shares: Array[Array] = []
+	var filled: Array[float] = []
+	for container in containers:
+		shares.append([] as Array[Cargo])
+		filled.append(0.0)
+	if not _is_empty:
+		# Big ones first, as they have to lie in theirs.
+		for thing in hold.things.filter(func(one: Cargo) -> bool: return one.is_big()) + hold.things.filter(func(one: Cargo) -> bool: return not one.is_big()):
+			var chosen := DeckStorage.choose(containers, filled, thing)
+			filled[chosen] += DeckStorage.room_for(thing)
+			shares[chosen].append(thing)
+	var is_closed := not _is_empty and hold.is_covered and hold.loose().is_empty()
+	for i in containers.size():
+		_add(containers[i].filled_with(shares[i], is_closed), containers[i].stand())
 
 
 func _add(part: Node3D, place: Transform3D) -> Node3D:

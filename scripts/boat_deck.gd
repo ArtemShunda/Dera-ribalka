@@ -15,6 +15,8 @@ const STEPS_LAYER := 8
 const STEP_RUN := 0.3
 
 var boat: Boat
+## What the catch lies in.
+var storages: Array[DeckStorage] = []
 ## Everything below is measured as at sea.
 var _model: BoatModel
 var _size := 1.0
@@ -36,6 +38,7 @@ var _slope := CollisionShape3D.new()
 func _init(of_boat: Boat) -> void:
 	boat = of_boat
 	_model = boat.model
+	storages = DeckStorage.of(_model)
 	_size = boat.size
 	_jetty = _model.jetty_distance()
 
@@ -60,10 +63,9 @@ func _ready() -> void:
 	# Under the thin planks of the deck, so that nothing falls through.
 	var deck := _planks[2].y
 	_box(Transform3D(Basis.IDENTITY, Vector3(0, deck - 0.16, _model.hull_middle + _model.hull_size.z * 0.12)), Vector3(_model.hull_size.x * 0.78, 0.3, _model.hull_size.z * 0.62))
-	var place := _model.storage_place
-	var stand := Transform3D(Basis(Vector3.UP, place.w), Vector3(place.x, place.y, place.z))
-	for wall: Array in DeckStorage.walls(_model):
-		_box(stand * (wall[0] as Transform3D), wall[1])
+	for container in storages:
+		for wall: Array in container.walls():
+			_box(container.stand() * (wall[0] as Transform3D), wall[1])
 	_lay_planks()
 	_lay_steps()
 
@@ -103,14 +105,12 @@ func is_walkable(point: Vector3) -> bool:
 	return hit.collider == self or hit.collider == _gangplank or hit.collider is CrateBody and is_aboard(point)
 
 
-## Whether a point is in the container with the catch.
+## Whether a point is in one of the containers with the catch.
 func is_in_storage(point: Vector3) -> bool:
 	if _model.storage == DeckStorage.Kind.CRATES:
 		return false
-	var place := _model.storage_place
-	var spot := Transform3D(Basis(Vector3.UP, place.w), Vector3(place.x, place.y, place.z)).affine_inverse() * local(point)
-	var half := _model.storage_size * 0.5
-	return absf(spot.x) < half.x and absf(spot.z) < half.z and spot.y > 0.0 and spot.y < half.y * 2.0 + 0.2
+	var spot := local(point)
+	return storages.any(func(container: DeckStorage) -> bool: return container.holds(spot))
 
 
 func _add(shape: Shape3D, at: Transform3D) -> void:

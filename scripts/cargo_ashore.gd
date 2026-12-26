@@ -23,7 +23,8 @@ const NEAR := 1.1
 const LONGEST_SETTLING := 2.0
 ## Nobody sees it then, so things count as resting sooner.
 const QUICK_REST := 0.2
-## Physics layer of the unseen walls that lead things into the container meanwhile.
+## Physics layer of the unseen walls that lead things into the first container meanwhile. The second one has the
+## next layer, as they stand so close that the walls of one reach over the other.
 const CHUTE_LAYER := 16
 
 var deck: BoatDeck
@@ -39,7 +40,8 @@ var _lying := {}
 var _rest_after := REST_AFTER
 var _until_sorted := 0.0
 var _is_sorting := false
-## Before the island is seen: 1 while small things fall into the container, 2 while big ones are laid on top.
+## Before the island is seen: 1 while everything falls into the containers, 2 while the rest is laid on top
+## (big fish without a container of their own, or small ones over the big).
 var _arrival := 0
 
 
@@ -74,15 +76,16 @@ func settle() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_rest_after = QUICK_REST
 	PhysicsServer3D.set_active(true)
-	var chute := _add_chute()
+	var chutes := _add_chutes()
 	await _come_to_rest()
-	chute.free()
-	for body in _things:
-		body.collision_mask &= ~CHUTE_LAYER
 	_arrival = 2
-	if _hold.things.any(func(thing: Cargo) -> bool: return thing.is_big()):
+	if _hold.things.size() > _things.size():
 		_follow_hold()
 		await _come_to_rest()
+	for i in chutes.size():
+		chutes[i].free()
+		for body in _things:
+			body.collision_mask &= ~(CHUTE_LAYER << i)
 	_arrival = 0
 	PhysicsServer3D.set_active(not get_tree().paused)
 	process_mode = Node.PROCESS_MODE_INHERIT
@@ -102,28 +105,30 @@ func _come_to_rest() -> void:
 			body.freeze = true
 
 
-func _add_chute() -> StaticBody3D:
-	var chute := StaticBody3D.new()
-	chute.collision_layer = CHUTE_LAYER
-	chute.collision_mask = 0
-	chute.physics_material_override = PhysicsMaterial.new()
-	chute.physics_material_override.friction = 0.0
-	for wall: Array in DeckStorage.chute(_boat.model, DeckStorage.bottom(_boat.model) + _things.size() * 0.1 + 1.0):
-		var shape := BoxShape3D.new()
-		shape.size = (wall[1] as Vector3) * _boat.size
-		var collider := CollisionShape3D.new()
-		collider.shape = shape
-		collider.transform = Transform3D((wall[0] as Transform3D).basis, (wall[0] as Transform3D).origin * _boat.size)
-		chute.add_child(collider)
-	add_child(chute)
-	chute.global_transform = _container()
-	return chute
+func _add_chutes() -> Array[StaticBody3D]:
+	var chutes: Array[StaticBody3D] = []
+	for container in deck.storages:
+		var chute := StaticBody3D.new()
+		chute.collision_layer = CHUTE_LAYER << chutes.size()
+		chute.collision_mask = 0
+		chute.physics_material_override = PhysicsMaterial.new()
+		chute.physics_material_override.friction = 0.0
+		for wall: Array in container.chute(_hold.things.size() * 0.25 + 1.5):
+			var shape := BoxShape3D.new()
+			shape.size = (wall[1] as Vector3) * _boat.size
+			var collider := CollisionShape3D.new()
+			collider.shape = shape
+			collider.transform = _enlarged(container.stand() * (wall[0] as Transform3D))
+			chute.add_child(collider)
+		add_child(chute)
+		chute.global_transform = deck.global_transform
+		chutes.append(chute)
+	return chutes
 
 
-## The foot of the container.
-func _container() -> Transform3D:
-	var place := _boat.model.storage_place
-	return deck.global_transform * Transform3D(Basis(Vector3.UP, place.w), Vector3(place.x, place.y, place.z) * _boat.size)
+## A place on the hull, as large as the boat is ashore.
+func _enlarged(at: Transform3D) -> Transform3D:
+	return Transform3D(at.basis, at.origin * _boat.size)
 
 
 func _physics_process(delta: float) -> void:
@@ -427,24 +432,46 @@ func _follow_hold() -> void:
 			_wake(spot)
 		else:
 			known[body.thing] = true
-	var stand := _container()
-	var fresh := _hold.things.filter(func(thing: Cargo) -> bool: return not known.has(thing) and not (_arrival == 1 and thing.is_big()))
-	# On arrival from the bottom up, later from just above what lies there already.
-	var height := DeckStorage.bottom(_boat.model)
-	if _arrival != 1:
-		height = _boat.model.storage_size.y + 0.1
-		for body in _things:
-			if deck.is_in_storage(body.global_position) or _crates.any(func(crate: CrateBody) -> bool: return crate.holds(body.global_position)):
-				height = maxf(height, (stand.affine_inverse() * body.global_position).y / _boat.size + 0.2)
-	# Big ones on top.
-	fresh.sort_custom(func(a: Cargo, b: Cargo) -> bool: return b.is_big() and not a.is_big())
-	for i in fresh.size():
-		var at := DeckStorage.place_of(_boat.model, fresh[i], i, height)
-		var body := _add_thing(fresh[i], stand * Transform3D(at.basis, at.origin * _boat.size))
-		if _arrival == 1:
-			body.collision_mask |= CHUTE_LAYER
+	var stores := deck.storages
+	# How much lies in each container already, and how high: on arrival things begin at the bottom, later
+	# just above what is there.
+	var filled: Array[float] = []
+	var heights: Array[float] = []
+	var counts: Array[int] = []
+	for store in stores:
+		filled.append(0.0)
+		heights.append(store.bottom() if _arrival == 1 else store.size.y + 0.1)
+		counts.append(0)
+	for body in _things:
+		var spot := deck.local(body.global_position)
+		for i in stores.size():
+			if stores[i].holds(spot):
+				filled[i] += DeckStorage.room_for(body.thing)
+				if _arrival != 1:
+					heights[i] = maxf(heights[i], spot.y - stores[i].place.y + 0.2)
+	# In a container of their own big ones lie at the bottom, otherwise on top.
+	var have_own := stores[-1].is_for_big
+	var fresh := _hold.things.filter(func(thing: Cargo) -> bool: return not known.has(thing))
+	for thing: Cargo in fresh.filter(func(one: Cargo) -> bool: return one.is_big() == have_own) + fresh.filter(func(one: Cargo) -> bool: return one.is_big() != have_own):
+		var i := DeckStorage.choose(stores, filled, thing)
+		if _arrival == 1 and thing.is_big() != stores[i].is_for_big and (not stores[i].is_for_big or _has_big()):
+			# It is laid on top afterwards.
+			filled[i] += DeckStorage.room_for(thing)
+			continue
+		filled[i] += DeckStorage.room_for(thing)
+		var at := stores[i].place_of(thing, counts[i], heights[i])
+		counts[i] += 1
+		var body := _add_thing(thing, deck.global_transform * _enlarged(stores[i].stand() * at))
+		if _arrival and (stores[i].is_for_big or not thing.is_big()):
+			body.collision_mask |= CHUTE_LAYER << i
 	if fresh and _arrival == 0:
-		_wake(stand.origin)
+		for i in stores.size():
+			if counts[i]:
+				_wake(deck.global_transform * (stores[i].stand().origin * _boat.size))
+
+
+func _has_big() -> bool:
+	return _hold.things.any(func(thing: Cargo) -> bool: return thing.is_big())
 
 
 ## Finds out where everything is by now.

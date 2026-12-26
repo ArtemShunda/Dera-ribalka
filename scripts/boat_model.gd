@@ -28,6 +28,10 @@ enum Helm { CABIN, SEAT }
 @export var storage := DeckStorage.Kind.BOX
 @export var storage_place := Vector4(0.6, 0.5, 1.7, 1.571)
 @export var storage_size := Vector3(0.9, 0.3, 0.42)
+## A second, longer one for big fish, and for whatever the first has no room for. No size means that there is none.
+@export var big_storage := DeckStorage.Kind.BOX
+@export var big_storage_place := Vector4.ZERO
+@export var big_storage_size := Vector3.ZERO
 ## Where the gangplank comes on board at a jetty: how far astern.
 @export var boarding := 1.2
 ## Benches across the boat that the player walks over as if there were steps: z of the middle, height, half the

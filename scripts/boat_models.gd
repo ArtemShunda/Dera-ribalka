@@ -107,10 +107,10 @@ static func crabber() -> ArrayMesh:
 	made.add_moving("rod", Vector3(0.5, 2.2, -0.7), aerial)
 	made.beam(Vector3(0, 2.2, -0.6), Vector3(0, 2.7, -0.6), 0.035, B.IRON)
 	made.box(_at(0, 2.74, -0.6), Vector3(0.66, 0.1, 0.12), B.CREAM)
-	# Stacks of pots. Their buoys hang on a rack beside them.
-	for i in 3:
+	# Stacks of pots along the stern, out of the way of the bins. Their buoys hang on a rack beside them.
+	for i in 2:
 		for level in 3 - i:
-			made.crab_pot(Transform3D(Basis(Vector3.UP, 0.05 * (level - i)), Vector3(-0.7, 0.46 + level * 0.345, 2.45 - i * 0.5)))
+			made.crab_pot(Transform3D(Basis(Vector3.UP, 0.05 * (level - i)), Vector3(-0.68 + i * 0.68, 0.46 + level * 0.345, 2.62)))
 	made.buoy_rack(0.78, 1.72, 0.78, [B.FLOAT, B.RED, MUSTARD, B.FLOAT])
 	# The hauler: a crooked arm with a wheel over the side.
 	made.column(_at(1.02, 0.46, 1.3), 0.09, 0.07, 0.95, 6, B.IRON)
@@ -216,35 +216,39 @@ static func tug() -> ArrayMesh:
 			[-1.3, 1.25, 1.12, 1.02, -0.6], [-2.4, 0.72, 1.42, 0.5, -0.4], [-2.95, 0.05, 1.6, 0.04, 0.0]],
 			0.5, NAVY, B.RED, KEEL, -1.45)
 	# Engine house with the bridge on top of it.
-	made.box(_at(0, 0.85, 0.45), Vector3(1.55, 0.7, 2.5), B.CREAM)
-	made.box(_at(0, 1.23, 0.45), Vector3(1.7, 0.07, 2.65), B.DARK_WOOD)
+	made.box(_at(0, 0.85, 0.1), Vector3(1.55, 0.7, 2.2), B.CREAM)
+	made.box(_at(0, 1.23, 0.1), Vector3(1.7, 0.07, 2.35), B.DARK_WOOD)
 	for s: float in [-1.0, 1.0]:
-		for z: float in [-0.2, 0.45, 1.1]:
+		for z: float in [-0.5, 0.1, 0.7]:
 			made.porthole(Transform3D(Basis(Vector3.UP, s * PI * 0.5), Vector3(s * 0.78, 0.9, z)), 0.12)
-	made.deckhouse(_at(0, 1.26, -0.35), Vector3(1.4, 1.25, 1.15), VARNISH, B.CREAM, B.CREAM, 3, 1)
-	made.ship_lamp(Vector3(0, 2.66, -0.72), 0.22)
-	made.side_lights(0.75, 2.28, -0.72)
+	made.deckhouse(_at(0, 1.26, -0.55), Vector3(1.4, 1.25, 1.15), VARNISH, B.CREAM, B.CREAM, 3, 1)
+	made.ship_lamp(Vector3(0, 2.66, -0.92), 0.22)
+	made.side_lights(0.75, 2.28, -0.92)
 	# Funnel, bands and whistle.
-	made.column(_at(0, 1.26, 1.12), 0.36, 0.31, 0.75, 9, B.RED)
-	made.column(_at(0, 2.01, 1.12), 0.315, 0.3, 0.28, 9, B.CREAM)
-	made.column(_at(0, 2.29, 1.12), 0.3, 0.28, 0.42, 9, B.RED)
-	made.column(_at(0, 2.71, 1.12), 0.34, 0.34, 0.14, 9, B.IRON)
-	made.beam(Vector3(0, 1.3, 0.74), Vector3(0, 2.62, 0.78), 0.035, B.BRASS)
-	made.column(_at(0, 2.6, 0.78), 0.05, 0.06, 0.16, 6, B.BRASS)
+	made.column(_at(0, 1.26, 0.87), 0.36, 0.31, 0.75, 9, B.RED)
+	made.column(_at(0, 2.01, 0.87), 0.315, 0.3, 0.28, 9, B.CREAM)
+	made.column(_at(0, 2.29, 0.87), 0.3, 0.28, 0.42, 9, B.RED)
+	made.column(_at(0, 2.71, 0.87), 0.34, 0.34, 0.14, 9, B.IRON)
+	made.beam(Vector3(0, 1.3, 0.49), Vector3(0, 2.62, 0.53), 0.035, B.BRASS)
+	made.column(_at(0, 2.6, 0.53), 0.05, 0.06, 0.16, 6, B.BRASS)
 	for s: float in [-1.0, 1.0]:
-		made.beam(Vector3(s * 0.62, 1.26, 1.4), Vector3(s * 0.62, 1.55, 1.4), 0.08, B.CREAM, 0.07, 6)
-		made.beam(Vector3(s * 0.62, 1.55, 1.42), Vector3(s * 0.62, 1.66, 1.24), 0.08, B.CREAM, 0.12, 6)
-	made.beam(Vector3(0, 2.6, -0.1), Vector3(0, 3.7, -0.02), 0.04, B.DARK_WOOD, 0.025)
-	made.flag(Vector3(0, 3.66, 0.0), MUSTARD)
-	# Towing gear at the stern, and a rope bow fender.
-	made.column(_at(0, 0.5, 2.05), 0.13, 0.13, 0.5, 7, B.IRON)
-	made.beam(Vector3(-0.32, 0.86, 2.05), Vector3(0.32, 0.86, 2.05), 0.06, B.IRON)
+		made.beam(Vector3(s * 0.62, 1.26, 1.05), Vector3(s * 0.62, 1.55, 1.05), 0.08, B.CREAM, 0.07, 6)
+		made.beam(Vector3(s * 0.62, 1.55, 1.07), Vector3(s * 0.62, 1.66, 0.89), 0.08, B.CREAM, 0.12, 6)
+	made.beam(Vector3(0, 2.6, -0.3), Vector3(0, 3.7, -0.22), 0.04, B.DARK_WOOD, 0.025)
+	made.flag(Vector3(0, 3.66, -0.2), MUSTARD)
+	# A towing hook on the back of the engine house, which keeps the deck free. The bollard is at the bow.
+	made.box(_at(0, 1.06, 1.22), Vector3(0.3, 0.18, 0.05), B.IRON)
+	made.beam(Vector3(0, 1.08, 1.22), Vector3(0, 1.05, 1.4), 0.035, B.IRON * 1.2, -1.0, 6)
+	made.beam(Vector3(0, 1.05, 1.39), Vector3(0, 1.14, 1.45), 0.035, B.IRON * 1.2, 0.02, 6)
+	made.column(_at(0, 1.08, -1.68), 0.09, 0.09, 0.36, 7, B.IRON)
+	made.beam(Vector3(-0.22, 1.34, -1.68), Vector3(0.22, 1.34, -1.68), 0.045, B.IRON)
+	# A rope bow fender.
 	for i in 4:
 		made.boulder(_at(0, 1.42 - i * 0.24, -3.02 + i * 0.05), Vector3(0.24 - i * 0.025, 0.17, 0.17), B.ROPE * (0.9 if i % 2 else 0.78), 0.1)
-	made.fenders([1.75, 0.95, 0.15, -0.65, -1.4], 0.25)
+	made.fenders([2.25, 1.2, 0.45, -0.35, -1.1], 0.25)
 	made.handrail(-1.5, -2.7, 0.34, 5, B.CREAM)
-	made.life_ring(Transform3D(Basis.IDENTITY, Vector3(0.5, 1.65, 0.27)))
-	made.rope_coil(0.0, 1.22, -2.0, 0.18)
+	made.life_ring(Transform3D(Basis.IDENTITY, Vector3(0.5, 1.65, 0.07)))
+	made.rope_coil(0.0, 1.22, -2.12, 0.18)
 	return made.build()
 
 
