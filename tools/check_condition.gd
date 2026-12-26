@@ -1,7 +1,7 @@
 extends SceneTree
 ## Goes through hunger, wounds and a damaged boat, and says what does not work. Takes pictures if it has a window.
 ## The parts do not need each other: run them at the same time.
-## Run with: --fixed-fps 60 --script tools/check_condition.gd -- <folder> <rules|falls|body|collapse|house|sink|food|home|settings|boat> [boat]
+## Run with: --fixed-fps 60 --script tools/check_condition.gd -- <folder> <rules|falls|body|collapse|house|sink|food|home|settings|boat|bilge> [boat]
 
 var PATH := "user://check_condition_%d.cfg" % OS.get_process_id()
 
@@ -334,6 +334,37 @@ func _check_boat() -> void:
 	_check(page._items.size() >= 7 and floating.size() >= 3, "fish float in the hold (%d)" % floating.size())
 	_check(page._items.all(func(one: HoldPage.Item) -> bool: return one.slot >= 0 or Geometry2D.is_point_in_polygon(one.position, page.hold.outside())), "nothing floats out of it")
 	page.close()
+
+
+## The water and the wounds in the open skiff at the jetty, from where the player stands and from close by.
+func _check_bilge() -> void:
+	await _go_ashore()
+	var boat := _level.get_node("Boat") as Boat
+	for kind: String in ["Ice", "Redfish", "Herring", "Mackerel"]:
+		boat.cargo.hold.add(Cargo.new(kind))
+	var camera := Camera3D.new()
+	camera.fov = 70.0
+	camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	_level.add_child(camera)
+	camera.make_current()
+	_hud.hide()
+	for spot: Vector3 in [Vector3(1, 0.5, -0.12), Vector3(-1, 0.5, -0.05), Vector3(0.5, 0.5, -0.4)]:
+		boat.damage.hit(0.62, Vector3(spot.x * 0.85, spot.y, spot.z * 3.9), Vector3(-signf(spot.x), 0, 0))
+	for share: float in [0.12, 0.4, 0.72, 1.0]:
+		boat.damage.amount = boat.model.toughness * share
+		boat.damage.changed.emit()
+		await _wait(60)
+		for view: Array in [["top", Vector3(-0.35, 2.35, 1.9), Vector3(0, 0.3, 0.1)], ["side", Vector3(-2.2, 1.5, -1.2), Vector3(0, 0.4, -0.3)], ["low", Vector3(0.1, 1.15, 1.7), Vector3(-0.1, 0.3, -0.6)]]:
+			if view[0] != "top" and share != 0.72:
+				continue
+			var place := (boat.get_node("Hull") as Node3D).global_transform
+			camera.look_at_from_position(place * (view[1] as Vector3), place * (view[2] as Vector3))
+			await _picture("bilge_%s_%d" % [view[0], share * 100.0])
+	Climate.hour = 23.5
+	await _wait(90)
+	var hull := (boat.get_node("Hull") as Node3D).global_transform
+	camera.look_at_from_position(hull * Vector3(-0.35, 2.35, 1.9), hull * Vector3(0, 0.3, 0.1))
+	await _picture("bilge_night")
 
 
 # ---------------------------------------------------------------- eating
