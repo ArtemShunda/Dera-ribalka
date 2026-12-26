@@ -4,6 +4,7 @@ extends AnimatableBody3D
 ## gangplank across. It moves with the hull. Its own scale stays 1, as physics bodies need that.
 
 const PLANK_WIDTH := 0.55
+const PLANK_THICKNESS := 0.04
 ## What begins higher above the deck than this (booms, sails, roofs) does not stop the player's head.
 const HEADROOM := 1.0
 
@@ -11,14 +12,24 @@ var boat: Boat
 ## Everything below is measured as at sea.
 var _model: BoatModel
 var _size := 1.0
+## Where the jetty's edge is, seen from the middle of the boat.
+var _jetty := 1.6
 ## Where the gangplank touches the jetty, the rail and the deck.
 var _planks := PackedVector3Array()
+## The outer part of the gangplank. One end lies on the jetty, the other one goes up and down with the rail.
+var _gangplank := AnimatableBody3D.new()
+var _gangplank_shape := BoxShape3D.new()
+var _gangplank_collider := CollisionShape3D.new()
+var _gangplank_model := MeshInstance3D.new()
+## An unseen slope up to its end, as the player cannot climb steps.
+var _slope := CollisionShape3D.new()
 
 
 func _init(of_boat: Boat) -> void:
 	boat = of_boat
 	_model = boat.model
 	_size = boat.size
+	_jetty = _model.jetty_distance()
 
 
 func _ready() -> void:
@@ -50,6 +61,7 @@ func _ready() -> void:
 
 func _physics_process(_delta: float) -> void:
 	_follow()
+	_lean_gangplank()
 
 
 func _follow() -> void:
@@ -74,7 +86,7 @@ func is_aboard(point: Vector3) -> bool:
 ## Where the player may walk: also on the gangplank.
 func is_walkable(point: Vector3) -> bool:
 	var spot := local(point)
-	return is_aboard(point) or spot.y > 0.2 and absf(spot.z - _model.boarding) < PLANK_WIDTH * 0.62 and spot.x > 0.0 and spot.x < _planks[0].x + 0.2
+	return is_aboard(point) or spot.y > 0.2 and absf(spot.z - _model.boarding) < PLANK_WIDTH * 0.62 and spot.x > 0.0 and spot.x < _planks[0].x + 0.3
 
 
 ## Whether a point is in the container with the catch.
@@ -117,8 +129,7 @@ func _find_way(faces: PackedVector3Array) -> void:
 			deck = height
 			break
 		x -= 0.03
-	# The jetty's edge, see IslandScenery.berth.
-	var jetty := Vector3(1.6 + 0.25, Island.DECK_HEIGHT + 0.03, rail.z)
+	var jetty := Vector3(_jetty + 0.25, Island.DECK_HEIGHT + 0.03, rail.z)
 	_planks = [jetty, rail + Vector3(-0.03, 0.03, 0), Vector3(x - 0.6, deck + 0.01, rail.z)]
 
 
@@ -132,24 +143,73 @@ func _height_at(faces: PackedVector3Array, x: float) -> float:
 
 
 func _lay_planks() -> void:
+	# From the rail down to the deck. This part belongs to the hull.
+	var along := _planks[1] - _planks[2]
+	var long := along.length() + 0.04
+	var at := _lying_along(_planks[2], _planks[1])
+	at.origin = (_planks[1] + _planks[2]) * 0.5
+	_box(at * Transform3D(Basis.IDENTITY, Vector3(0, -0.03, 0)), Vector3(long, 0.06, PLANK_WIDTH))
+	var shown := MeshInstance3D.new()
+	shown.mesh = _board(long)
+	shown.transform = Transform3D(at.basis * _size, at.origin * _size)
+	add_child(shown)
+
+	_gangplank.top_level = true
+	_gangplank.sync_to_physics = true
+	_gangplank.collision_layer = 1
+	_gangplank.collision_mask = 0
+	_gangplank.physics_material_override = physics_material_override
+	_gangplank_collider.shape = _gangplank_shape
+	_gangplank_model.mesh = _board(1.0)
+	_slope.shape = BoxShape3D.new()
+	(_slope.shape as BoxShape3D).size = Vector3(0.4, 0.04, PLANK_WIDTH) * _size
+	for part: Node in [_gangplank_collider, _gangplank_model, _slope]:
+		_gangplank.add_child(part)
+	add_child(_gangplank)
+	_lean_gangplank()
+
+
+## Lays the gangplank from the jetty to where the rail is now.
+func _lean_gangplank() -> void:
+	# The boat itself keeps its place, only its hull rocks.
+	var berth := boat.global_transform.orthonormalized()
+	var rail := berth.affine_inverse() * place() * (_planks[1] * _size) / _size
+	var top := Island.DECK_HEIGHT + 0.02
+	# With the rail below the jetty the board leans on the jetty's edge, and reaches less far over it.
+	var over := lerpf(0.1, 0.3, smoothstep(-0.15, 0.1, rail.y - top))
+	var end := Vector3(_jetty + over, top + PLANK_THICKNESS, _model.boarding)
+	var drop := (end.y - rail.y) / (end.x - rail.x)
+	if drop > 0.0:
+		# So high that it just clears the edge.
+		var run := _jetty - 0.04 - rail.x
+		end.y = rail.y + (top + PLANK_THICKNESS * 1.1 - rail.y) * (end.x - rail.x) / run
+	var at := _lying_along(rail, end)
+	at.origin = (rail + end) * 0.5
+	var long := rail.distance_to(end) + 0.03
+	_gangplank.global_transform = berth * Transform3D(at.basis, at.origin * _size)
+	_gangplank_shape.size = Vector3(long, PLANK_THICKNESS, PLANK_WIDTH) * _size
+	_gangplank_collider.position.y = -PLANK_THICKNESS * 0.5 * _size
+	_gangplank_model.scale = Vector3(long, 1.0, 1.0) * _size
+	var foot := Vector3(end.x + 0.32, top - 0.02, end.z)
+	var slope := _lying_along(end, foot)
+	slope.origin = ((end + foot) * 0.5 - slope.basis.y * 0.02) * _size
+	_slope.transform = Transform3D(at.basis, at.origin * _size).affine_inverse() * slope
+
+
+## A turn with its x from one point to the other, and its y up.
+func _lying_along(from: Vector3, to: Vector3) -> Transform3D:
+	var along := (to - from).normalized()
+	var across := along.cross(Vector3.UP).normalized()
+	return Transform3D(Basis(along, across.cross(along), across), Vector3.ZERO)
+
+
+## Three planks with battens across, so long, with the top at the height of its middle.
+func _board(long: float) -> ArrayMesh:
 	var made := LowPoly.new(4)
 	made.shade_variation = 0.05
-	for i in 2:
-		var from := _planks[i]
-		var to := _planks[i + 1]
-		var middle := (from + to) * 0.5
-		var along := (to - from).normalized()
-		var up := along.cross(Vector3.BACK)
-		if up.y < 0.0:
-			up = -up
-		var at := Transform3D(Basis(along, up, along.cross(up)), middle)
-		var long := from.distance_to(to) + 0.04
-		_box(at * Transform3D(Basis.IDENTITY, Vector3(0, -0.03, 0)), Vector3(long, 0.06, PLANK_WIDTH))
-		for k in 3:
-			made.box(at * Transform3D(Basis.IDENTITY, Vector3(0, -0.02, (k - 1) * PLANK_WIDTH / 3.0)), Vector3(long, 0.04, PLANK_WIDTH / 3.0 - 0.012), BoatBuilder.PALE_WOOD * (0.8 if k % 2 else 0.7))
-		for k in maxi(roundi(long / 0.28), 1):
-			made.box(at * Transform3D(Basis.IDENTITY, Vector3((k + 0.5) * 0.28 - long * 0.5, 0.008, 0)), Vector3(0.035, 0.016, PLANK_WIDTH), BoatBuilder.DARK_WOOD)
-	var shown := MeshInstance3D.new()
-	shown.mesh = made.build()
-	shown.scale = Vector3.ONE * _size
-	add_child(shown)
+	for k in 3:
+		made.box(Transform3D(Basis.IDENTITY, Vector3(0, -PLANK_THICKNESS * 0.5, (k - 1) * PLANK_WIDTH / 3.0)), Vector3(long, PLANK_THICKNESS, PLANK_WIDTH / 3.0 - 0.012), BoatBuilder.PALE_WOOD * (0.8 if k % 2 else 0.7))
+	var battens := maxi(roundi(long / 0.28), 1)
+	for k in battens:
+		made.box(Transform3D(Basis.IDENTITY, Vector3(((k + 0.5) / battens - 0.5) * long, 0.008, 0)), Vector3(0.035, 0.016, PLANK_WIDTH), BoatBuilder.DARK_WOOD)
+	return made.build()

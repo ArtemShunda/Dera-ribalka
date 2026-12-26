@@ -71,3 +71,8 @@ enum Helm { CABIN, SEAT }
 ## Roughly how many cod can lie in the hold, to compare boats.
 func room_for_cod() -> int:
 	return floori(hold_size.x * hold_size.y * 1.6 / 9200.0)
+
+
+## From the middle of the boat to the jetty's edge, so that there is room for a gangplank which is not too steep.
+func jetty_distance() -> float:
+	return maxf(1.6, hull_size.x * 0.5 + 0.7)

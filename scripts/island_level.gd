@@ -70,7 +70,9 @@ func _ready() -> void:
 		_jetties.append([IslandScenery.lake_pier(island, true).affine_inverse(), IslandScenery.lake_pier_length(true), IslandScenery.PIER_WIDTH])
 	_jetty = IslandScenery.jetty_transform(island, true, dock)
 	_jetty_length = IslandScenery.jetty_length(island, true, dock)
-	_boat.global_transform = IslandScenery.berth(island, true, dock)
+	var berth := IslandScenery.berth(island, true, dock)
+	# Broad boats lie a little further off.
+	_boat.global_transform = berth.translated_local(Vector3(1.6 - _boat.model.jetty_distance(), 0, 0) * _boat.size)
 	_boat.reset_physics_interpolation()
 
 	($Ocean/Water as Sea).add_haven(Vector3.ZERO, _calm_radius())

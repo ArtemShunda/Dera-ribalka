@@ -61,6 +61,9 @@ func set_up(mesh: Mesh, lock: Vector3, tied_up: bool) -> void:
 	SoundGroups.assign(_sound, SoundGroups.BOAT)
 	add_child(_sound)
 	_pose()
+	if tied_up:
+		# Both lie on the side away from the jetty, or one would be in the way of the gangplank.
+		_oars[1].transform = _oars[0].transform.translated(Vector3(0.085, 0.01, 0.1))
 
 
 ## Rows on. Backwards when the throttle is negative.
