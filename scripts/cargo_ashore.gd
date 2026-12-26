@@ -19,6 +19,10 @@ const STILL := 0.03
 const REST_AFTER := 0.8
 ## What rests this close to something that changes wakes up.
 const NEAR := 1.1
+## Seconds behind the loading page in which the catch may come to rest.
+const LONGEST_SETTLING := 2.0
+## Nobody sees it then, so things count as resting sooner.
+const QUICK_REST := 0.2
 
 var deck: BoatDeck
 var _level: IslandLevel
@@ -30,6 +34,7 @@ var _things: Array[LooseThing] = []
 var _crates: Array[CrateBody] = []
 ## For everything on deck: where it lies as seen from the hull, and for how long.
 var _lying := {}
+var _rest_after := REST_AFTER
 var _until_sorted := 0.0
 var _is_sorting := false
 
@@ -55,6 +60,27 @@ func _ready() -> void:
 			_add_crate(bundle.place)
 		for thing in bundle.things:
 			_add_thing(thing, bundle.place * (bundle.spots.get(thing, Transform3D.IDENTITY) as Transform3D))
+
+
+## Lets everything fall into place and come to rest while the loading page still hides it. The game is
+## paused meanwhile, which also stops the physics, so only the bodies here go on.
+func settle() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_rest_after = QUICK_REST
+	PhysicsServer3D.set_active(true)
+	for i in roundi(LONGEST_SETTLING * Engine.physics_ticks_per_second):
+		await get_tree().physics_frame
+		if (_things + _crates).all(func(body: RigidBody3D) -> bool: return body.freeze or not deck.is_aboard(body.global_position) and body.sleeping):
+			break
+	# Whatever still trembles stays as it is.
+	var hull := deck.place()
+	for body: RigidBody3D in _things + _crates:
+		if not body.freeze and deck.is_aboard(body.global_position):
+			_lying[body] = [hull.affine_inverse() * body.global_transform, REST_AFTER]
+			body.freeze = true
+	PhysicsServer3D.set_active(not get_tree().paused)
+	process_mode = Node.PROCESS_MODE_INHERIT
+	_rest_after = REST_AFTER
 
 
 func _physics_process(delta: float) -> void:
@@ -326,7 +352,7 @@ func _let_rest(delta: float) -> void:
 			_lying[body] = [now, 0.0]
 			continue
 		_lying[body][1] += delta
-		if _lying[body][1] > REST_AFTER:
+		if _lying[body][1] > _rest_after:
 			_lying[body][0] = now
 			body.freeze = true
 			body.continuous_cd = false

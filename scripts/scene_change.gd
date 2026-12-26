@@ -71,6 +71,8 @@ func _run(scene_path: String, from_black: bool) -> void:
 		# Let the new level draw once behind the cover, so its loading hitch stays hidden.
 		await tree.process_frame
 		await tree.process_frame
+		if level is IslandLevel:
+			await (level as IslandLevel).cargo.settle()
 	else:
 		push_error("Could not load %s" % scene_path)
 	_page.progress = 1.0
