@@ -21,7 +21,9 @@ var _is_afloat := false
 var _sea: Sea
 
 
-func _init(what: Cargo, from: Vector3, speed: Vector3) -> void:
+## "size" is that of the boat it fell from: everything is larger ashore.
+func _init(what: Cargo, from: Vector3, speed: Vector3, size := 1.0) -> void:
+	scale = Vector3.ONE * size
 	thing = what
 	position = from
 	_speed = speed

@@ -68,9 +68,13 @@ func throw(gone: Array[Cargo], blow := Vector3.ZERO) -> void:
 			# What is loose goes on while the boat is thrown aside.
 			side = -signf(blow.x)
 		thing.is_stowed = false
+		# Not onto the jetty.
+		var level := get_tree().current_scene as IslandLevel
+		if level and level.is_on_jetty(global_transform * Vector3(side * 2.2, 1.0, _boat.model.loose_place.z)):
+			side = -side
 		var from := global_transform * Vector3(side * 0.4, _boat.model.loose_place.y + 0.4, _boat.model.loose_place.z + randf_range(-0.4, 0.4))
 		var speed := _boat.global_basis * Vector3(side * randf_range(3.0, 4.6), randf_range(2.8, 3.8), randf_range(-0.6, 0.8)) + _boat.velocity * 0.6
-		_boat.get_parent().add_child(FloatingCargo.new(thing, from, speed))
+		_boat.get_parent().add_child(FloatingCargo.new(thing, from, speed, _boat.size))
 	var hud := get_tree().get_first_node_in_group("hud") as Hud
 	if hud:
 		var names := PackedStringArray()

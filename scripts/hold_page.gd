@@ -25,6 +25,8 @@ class Item extends RigidBody2D:
 	var view := Easel.new()
 	## Its place on the tray, or -1 when it is in the boat.
 	var slot := -1
+	## The player let go of it over the water, to be rid of it.
+	var is_thrown := false
 	var outline := PackedVector2Array()
 	## Where it was in the last two physics steps. It is drawn between them.
 	var before := Transform2D.IDENTITY
@@ -165,8 +167,13 @@ func open(boat: Boat) -> void:
 
 func close() -> void:
 	_let_go()
+	for item: Item in _items.duplicate():
+		if item.slot < 0 and item.is_thrown:
+			_throw_away(item)
 	for item in _items:
-		if item.slot < 0:
+		if item.slot < 0 and _is_over_water(item):
+			item.cargo.is_stowed = false
+		elif item.slot < 0:
 			item.cargo.is_stowed = true
 			item.cargo.place = item.position
 			item.cargo.turn = item.rotation
@@ -384,18 +391,33 @@ func _move_item(item: Item, down: Vector2) -> void:
 	var spot := _ship * item.position
 	var is_outside := not Geometry2D.is_point_in_polygon(item.position, hold.outside())
 	if spot.y > WATER + _wave(spot.x) + 12.0 and is_outside:
-		if _roughness() > 0.15:
+		if item.is_thrown:
+			_say("%s thrown overboard." % item.cargo.kind)
+			_throw_away(item)
+			_fill_tray()
+		elif _roughness() > 0.15:
 			_say("%s went overboard!" % item.cargo.kind)
-			var gone: Array[Cargo] = [item.cargo]
-			hold.remove(gone)
-			_boat.cargo.throw(gone, Vector3(-signf(item.position.x), 0, 0))
-			_remove(item)
+			_throw_away(item)
 			_fill_tray()
 		else:
 			_say("That would have gone into the water.")
 			_back_to_tray(item)
 	elif item.position.length() > 1200.0:
 		_back_to_tray(item)
+
+
+## Over the side it goes, for good unless it is important.
+func _throw_away(item: Item) -> void:
+	var gone: Array[Cargo] = [item.cargo]
+	hold.remove(gone)
+	_boat.cargo.throw(gone, Vector3(-signf(item.position.x), 0, 0))
+	_remove(item)
+
+
+## Whether it would fall past the boat from where it is.
+func _is_over_water(item: Item) -> bool:
+	var edge := hold.model.hold_size.x + CargoHold.WALL
+	return absf(item.position.x) > edge or item.position.y > 0.0 and not Geometry2D.is_point_in_polygon(item.position, hold.outside())
 
 
 func _make_solid(item: Item) -> void:
@@ -443,6 +465,7 @@ func _grab(item: Item) -> void:
 		item.slot = -1
 		item.collision_layer = 0
 		item.collision_mask = 0
+	item.is_thrown = false
 	_held = item
 	_held_turn = item.rotation
 
@@ -455,7 +478,16 @@ func _let_go() -> void:
 	_make_solid(item)
 	# On the way over the side, or still inside of it: only what is in or above the hold falls in.
 	var is_above := absf(item.position.x) < hold.model.hold_size.x and item.position.y < hold.model.hold_size.y * 0.5
-	if TRAY.has_point(_mouse) or not is_above and not Geometry2D.is_point_in_polygon(item.position, hold.inside()):
+	if SEA.has_point(_mouse) and _is_over_water(item):
+		if item.cargo.is_important:
+			_say("This is too important to throw away.")
+			_back_to_tray(item)
+		else:
+			item.is_thrown = true
+			item.linear_velocity = item.linear_velocity.limit_length(250.0)
+			if item.view.get_parent() != _window:
+				item.view.reparent(_window, false)
+	elif TRAY.has_point(_mouse) or not is_above and not Geometry2D.is_point_in_polygon(item.position, hold.inside()):
 		_back_to_tray(item)
 	else:
 		item.linear_velocity = item.linear_velocity.limit_length(250.0)
@@ -653,7 +685,8 @@ func _draw_words(on: Node2D) -> void:
 		_write(on, words, Vector2(800, 480), 22)
 		if _hovered.cargo.is_big():
 			_write(on, "Too big for a crate", Vector2(800, 508), 22)
-	_write(on, "Drag to stow.  Wheel or right button: turn.", Vector2(800, 580), 18)
+	_write(on, "Drag to stow.  Wheel or right button: turn.", Vector2(800, 556), 18)
+	_write(on, "Drop it into the water to be rid of it.", Vector2(800, 580), 18)
 	if _note_time > 0.0:
 		_write(on, _note, Vector2(80, 570), 24, RED if "!" in _note else INK)
 	var hatch := ("Open the " if hold.is_covered else "Close the ") + _cover_name()
