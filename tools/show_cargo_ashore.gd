@@ -22,9 +22,9 @@ func _show(title: String, folder: String, small: int, big: int) -> void:
 	Voyage.boat = load("res://boats/%s.tres" % title)
 	var hold := Voyage.hold_of(Voyage.boat)
 	hold.things.clear()
-	for i in small:
-		hold.add(Cargo.new(SMALL[i % SMALL.size()]))
-	for i in big:
+	for n in small:
+		hold.add(Cargo.new(SMALL[n % SMALL.size()]))
+	for n in big:
 		hold.add(Cargo.new("Halibut"))
 	Climate.hour = 11.0
 	var level: IslandLevel = (load("res://scenes/island_level.tscn") as PackedScene).instantiate()
@@ -66,7 +66,8 @@ func _show(title: String, folder: String, small: int, big: int) -> void:
 	var middle := model.storage_place.z
 	var from: Array[Vector3] = [Vector3(1.7, 3.0, model.stern + 0.9), Vector3(0.01, 4.4, middle + 0.2), Vector3(0.5, 1.45, model.boarding + 0.1)]
 	var to: Array[Vector3] = [Vector3(0, 0.6, middle - 0.1), Vector3(0, 0.5, middle), Vector3(model.storage_place.x, model.storage_place.y + 0.2, middle)]
-	for i in 3:
+	var i := 0
+	while i < 3:
 		var hull := level.cargo.deck.place()
 		camera.look_at_from_position(hull * (from[i] * boat.size), hull * (to[i] * boat.size))
 		for f in 3:
@@ -78,5 +79,13 @@ func _show(title: String, folder: String, small: int, big: int) -> void:
 		shot = shot.get_region(Rect2i((shot.get_width() - wide) / 2, 0, wide, shot.get_height()))
 		shot.resize(CELL.x, CELL.y)
 		sheet.blit_rect(shot, Rect2i(Vector2i.ZERO, CELL), Vector2i(i * CELL.x, 0))
+		if i == 2 and level.cargo.deck.hatch and not boat.cargo.is_hatch_open:
+			# Once more with the hatch open.
+			sheet.save_png("%s/ashore_%s_%dx%d_shut.png" % [folder, title, small, big])
+			level.cargo._use_hatch()
+			for f in 60:
+				await process_frame
+			i = -1
+		i += 1
 	sheet.save_png("%s/ashore_%s_%dx%d.png" % [folder, title, small, big])
 	level.free()

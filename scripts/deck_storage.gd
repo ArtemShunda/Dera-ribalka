@@ -5,7 +5,8 @@ class_name DeckStorage
 ## Local x runs along a container, y begins at its foot, and an open lid leans to -Z.
 
 ## See BoatModel.storage.
-enum Kind { CRATES, BOX, TUBS, BIN, CHEST }
+## A hatch is sunk into the deck: its foot is under the boards, and two leaves fold away to bow and stern.
+enum Kind { CRATES, BOX, TUBS, BIN, CHEST, HATCH }
 
 const WALL := 0.03
 const CHUTE_WALL := 0.4
@@ -13,6 +14,9 @@ const CHUTE_WALL := 0.4
 const FALSE_BOTTOM := 0.42
 ## Big fish need the depth.
 const FALSE_BOTTOM_FOR_BIG := 0.16
+## One looks straight down into a hatch.
+const FALSE_BOTTOM_OF_HATCH := 0.12
+const LEAF := 0.03
 ## So many are drawn in each. Then it looks full.
 const MOST := 36
 ## How much of the room is really filled when things lie across each other.
@@ -93,7 +97,8 @@ func filled_with(things: Array[Cargo], is_closed: bool) -> Node3D:
 	var shown := MeshInstance3D.new()
 	shown.mesh = _container(is_closed)
 	node.add_child(shown)
-	if is_closed:
+	# The leaves of a hatch take a while to shut.
+	if is_closed and kind != Kind.HATCH:
 		return node
 	var big := things.filter(func(thing: Cargo) -> bool: return thing.is_big())
 	var small := things.filter(func(thing: Cargo) -> bool: return not thing.is_big())
@@ -140,6 +145,8 @@ func _lay_big(index: int) -> Transform3D:
 
 
 func _false_bottom() -> float:
+	if kind == Kind.HATCH:
+		return FALSE_BOTTOM_OF_HATCH
 	return FALSE_BOTTOM_FOR_BIG if is_for_big else FALSE_BOTTOM
 
 
@@ -204,7 +211,9 @@ func walls() -> Array:
 	var low := size.y * _false_bottom()
 	for well in wells:
 		var middle := well.get_center()
-		found.append([_at(middle.x, low * 0.5, middle.y), Vector3(well.size.x, low, well.size.y)])
+		# There is nothing under a hatch that would hold what breaks through.
+		var thick := 0.3 if kind == Kind.HATCH else low
+		found.append([_at(middle.x, low - thick * 0.5, middle.y), Vector3(well.size.x, thick, well.size.y)])
 		found.append_array(_sides(well, size.y))
 	if kind == Kind.CHEST:
 		found.append([_open_lid(size), Vector3(size.x, 0.05, size.z)])
@@ -281,11 +290,42 @@ func _container(is_closed: bool) -> Mesh:
 		Kind.CHEST:
 			_walls(made, BoatBuilder.WOOD * 0.85, 3)
 			_chest_iron(made, size)
-	if is_closed:
+		Kind.HATCH:
+			_walls(made, BoatBuilder.WOOD * 0.8, 2)
+			for s: float in [-1.0, 1.0]:
+				made.box(_at(0, size.y - 0.01, s * (size.z * 0.5 + 0.015)), Vector3(size.x + 0.1, 0.04, 0.05), BoatBuilder.DARK_WOOD * 1.2)
+				made.box(_at(s * (size.x * 0.5 + 0.015), size.y - 0.01, 0), Vector3(0.05, 0.04, size.z), BoatBuilder.DARK_WOOD * 1.2)
+	if is_closed and kind != Kind.HATCH:
 		_lid(made, Transform3D(Basis.IDENTITY, Vector3(0, size.y + 0.02, 0)), size, kind == Kind.CHEST)
 	elif kind == Kind.CHEST:
 		_lid(made, _open_lid(size), size, true)
 	return made.build()
+
+
+## One of the two leaves of a hatch. Its hinge is at the origin, and it reaches to +Z.
+func leaf() -> Mesh:
+	var made := BoatBuilder.new(9)
+	made.shade_variation = 0.05
+	var deep := size.z * 0.5
+	for i in 4:
+		made.box(_at(size.x * (i - 1.5) / 4.0, 0, deep * 0.5), Vector3(size.x / 4.0 - 0.008, LEAF, deep - 0.008), BoatBuilder.PALE_WOOD * (0.78 if i % 2 else 0.86))
+	for along: float in [0.2, 0.75]:
+		made.box(_at(0, 0, deep * along), Vector3(size.x - 0.03, LEAF + 0.01, 0.04), BoatBuilder.IRON)
+	made.ring(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, LEAF * 0.5 + 0.008, deep * 0.87)), 0.035, 0.008, [BoatBuilder.IRON * 1.4], 8)
+	return made.build()
+
+
+## Where the leaf at the bow (-1) or the stern (1) is: "open" goes from 0 to 1, when it lies flat on the deck.
+func leaf_place(side: float, open: float) -> Transform3D:
+	var turn := Basis(Vector3.RIGHT, -PI * open)
+	return Transform3D(Basis(Vector3.UP, PI) * turn if side > 0.0 else turn, Vector3(0, size.y + 0.008, side * size.z * 0.5))
+
+
+## Whether a point, as seen from the hull, is on the leaves or in the hold under them.
+func is_at_hatch(point: Vector3, is_open: bool) -> bool:
+	var spot := stand().affine_inverse() * point
+	var reach := size.z * (1.0 if is_open else 0.5) + 0.03
+	return absf(spot.x) < size.x * 0.5 + 0.03 and absf(spot.z) < reach and spot.y < size.y + 0.1 and spot.y > (0.0 if is_open else size.y - 0.06)
 
 
 ## Boards all around and a bottom at the height of the things in it.

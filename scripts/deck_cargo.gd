@@ -9,12 +9,21 @@ const SLIDING := 0.17
 const PATIENCE := 5.0
 ## Only waves this steep (Climate.chop) shake things loose. A sharp turn in fair weather does not.
 const ROUGH := 0.3
+## Seconds to open a hatch.
+const HATCH_TIME := 0.55
 
 var hold: CargoHold
 var _boat: Boat
 var _shown := ""
 ## At an island the catch is made of bodies, see CargoAshore.
 var _is_empty := false
+## Ashore the player opens and shuts the hatch in the deck, if there is one. At sea it goes with the hold.
+var is_hatch_open := false
+## The two leaves of the hatch and how far they are open.
+var _leaves: Array[Node3D] = []
+var _hatch: DeckStorage
+var _open := -1.0
+var _is_shut := false
 var _parts: Array[Node3D] = []
 var _sliding := 0.0
 var _since_aging := 0.0
@@ -34,6 +43,34 @@ func _ready() -> void:
 		# What floated here when the player went ashore. The level is still being put together.
 		for thing: Cargo in Voyage.adrift:
 			_boat.get_parent().add_child.call_deferred(FloatingCargo.new(thing, Voyage.adrift[thing], Vector3.ZERO))
+
+
+func _process(delta: float) -> void:
+	var wanted := _wanted_open()
+	if _hatch and _open != wanted:
+		_open = move_toward(_open, wanted, delta / HATCH_TIME)
+		_turn_leaves()
+
+
+## The container that is sunk into the deck, or null.
+func hatch() -> DeckStorage:
+	return _hatch
+
+
+func _wanted_open() -> float:
+	return float(is_hatch_open if _is_empty else not _is_shut)
+
+
+func _turn_leaves() -> void:
+	for i in _leaves.size():
+		_leaves[i].transform = _hatch.stand() * _hatch.leaf_place(i * 2 - 1, smoothstep(0.0, 1.0, _open))
+
+
+## Opens or shuts the hatch without anybody seeing it move.
+func set_hatch_at_once(is_open: bool) -> void:
+	is_hatch_open = is_open
+	_open = float(is_open)
+	_turn_leaves()
 
 
 func _physics_process(delta: float) -> void:
@@ -102,6 +139,7 @@ func _refresh() -> void:
 	for part in _parts:
 		part.queue_free()
 	_parts.clear()
+	_leaves.clear()
 	if _is_empty and _boat.model.storage == DeckStorage.Kind.CRATES:
 		return
 	var containers := DeckStorage.of(_boat.model)
@@ -117,8 +155,18 @@ func _refresh() -> void:
 			filled[chosen] += DeckStorage.room_for(thing)
 			shares[chosen].append(thing)
 	var is_closed := not _is_empty and hold.is_covered and hold.loose().is_empty()
+	_is_shut = is_closed
 	for i in containers.size():
 		_add(containers[i].filled_with(shares[i], is_closed), containers[i].stand())
+		if containers[i].kind == DeckStorage.Kind.HATCH:
+			_hatch = containers[i]
+			for side in 2:
+				var leaf := MeshInstance3D.new()
+				leaf.mesh = _hatch.leaf()
+				_leaves.append(_add(leaf, Transform3D.IDENTITY))
+			if _open < 0.0:
+				_open = _wanted_open()
+			_turn_leaves()
 
 
 func _add(part: Node3D, place: Transform3D) -> Node3D:

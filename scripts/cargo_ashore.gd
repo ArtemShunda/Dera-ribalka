@@ -35,6 +35,7 @@ var _hud: Hud
 var _hold: CargoHold
 var _things: Array[LooseThing] = []
 var _crates: Array[CrateBody] = []
+var _creak := AudioStreamPlayer3D.new()
 ## For everything on deck: where it lies as seen from the hull, and for how long.
 var _lying := {}
 var _rest_after := REST_AFTER
@@ -55,8 +56,13 @@ func _init(level: IslandLevel, boat: Boat, explorer: Explorer, hud: Hud) -> void
 func _ready() -> void:
 	deck = BoatDeck.new(_boat)
 	_boat.add_child(deck)
+	_creak.stream = preload("res://assets/audio/step_wood.ogg")
+	_creak.pitch_scale = 0.6
+	SoundGroups.assign(_creak, SoundGroups.STEPS)
+	add_child(_creak)
 	_boat.cargo.show_only_container()
 	_hold = _boat.cargo.hold
+	_swing_hatch(true, true)
 	# Then settle() follows.
 	_arrival = 1 if SceneChange.busy else 0
 	_hold.changed.connect(_follow_hold)
@@ -87,6 +93,8 @@ func settle() -> void:
 		for body in _things:
 			body.collision_mask &= ~(CHUTE_LAYER << i)
 	_arrival = 0
+	if not _is_overfull():
+		_swing_hatch(false, true)
 	PhysicsServer3D.set_active(not get_tree().paused)
 	process_mode = Node.PROCESS_MODE_INHERIT
 	_rest_after = REST_AFTER
@@ -144,6 +152,8 @@ func _physics_process(delta: float) -> void:
 ## What F does now, in words, or "".
 func choice() -> String:
 	var aim := _aim()
+	if _is_for_hatch(aim):
+		return ("Close" if _boat.cargo.is_hatch_open else "Open") + " the hatch"
 	if _explorer.burden == null:
 		return "Pick up " + _title(aim.what) if aim.what else ""
 	var bundle := _explorer.burden.bundle
@@ -158,12 +168,57 @@ func choice() -> String:
 
 func use_hands() -> void:
 	var aim := _aim()
-	if _explorer.burden:
+	if _is_for_hatch(aim):
+		_use_hatch()
+	elif _explorer.burden:
 		_put_down(aim)
 	elif aim.what is LooseThing:
 		_pick_up_thing(aim.what)
 	elif aim.what is CrateBody:
 		_pick_up_crate(aim.what)
+
+
+## Whether F opens or shuts the hatch now. Whoever carries fish opens it first, a crate can stand on it.
+func _is_for_hatch(aim: Dictionary) -> bool:
+	if deck.hatch == null or aim.what or not deck.hatch.is_at_hatch(deck.local(aim.spot), _boat.cargo.is_hatch_open):
+		return false
+	return _explorer.burden == null or not _boat.cargo.is_hatch_open and not _explorer.burden.bundle.is_crate
+
+
+func _use_hatch() -> void:
+	var is_open := _boat.cargo.is_hatch_open
+	if not is_open and _crates.any(func(crate: CrateBody) -> bool: return deck.hatch.is_at_hatch(deck.local(crate.global_position), false)):
+		_hud.tell("A crate stands on the hatch")
+	elif is_open and _is_overfull():
+		_hud.tell("It is too full to close")
+	else:
+		_swing_hatch(not is_open)
+
+
+func _swing_hatch(is_open: bool, at_once := false) -> void:
+	if deck.hatch == null:
+		return
+	deck.set_hatch(is_open)
+	if at_once:
+		_boat.cargo.set_hatch_at_once(is_open)
+		return
+	_boat.cargo.is_hatch_open = is_open
+	# Whoever stands in it is lifted onto it.
+	if not is_open and deck.hatch.is_at_hatch(deck.local(_explorer.global_position), true):
+		_explorer.global_position.y += BoatDeck.HOLLOW * _boat.size + 0.08
+	_wake(deck.global_transform * (deck.hatch.stand().origin * _boat.size), NEAR * 1.5)
+	_creak.global_position = deck.global_transform * (deck.hatch.stand().origin * _boat.size)
+	_creak.play()
+
+
+## Whether something in the hatch, or a crate, sticks out so far that it does not shut.
+func _is_overfull() -> bool:
+	if deck.hatch == null:
+		return false
+	return (_things + _crates).any(func(body: RigidBody3D) -> bool:
+		var spot := deck.local(body.global_position)
+		var top := deck.hatch.place.y + deck.hatch.size.y
+		return deck.hatch.holds(spot) and spot.y > top - (CargoModels.CRATE.y if body is CrateBody else 0.05))
 
 
 ## Throws what the player holds to where they look. Things fly out of a crate.
@@ -210,6 +265,8 @@ func _aim() -> Dictionary:
 	var end := from.distance_to(spot)
 	var nearest := AIM_ROOM
 	for body in _things:
+		if deck.hatch and not _boat.cargo.is_hatch_open and deck.hatch.holds(deck.local(body.global_position)) and not _is_above_hatch(body):
+			continue
 		var along := (body.global_position - from).dot(way)
 		if along < 0.3 or along > end + 0.1:
 			continue
@@ -220,6 +277,10 @@ func _aim() -> Dictionary:
 	if result.what == null and hit and hit.collider is CrateBody:
 		result.what = _upper(hit.collider)
 	return result
+
+
+func _is_above_hatch(body: Node3D) -> bool:
+	return deck.local(body.global_position).y > deck.hatch.place.y + deck.hatch.size.y
 
 
 ## The crate on top of this one, or itself.
@@ -459,6 +520,8 @@ func _follow_hold() -> void:
 			filled[i] += DeckStorage.room_for(thing)
 			continue
 		filled[i] += DeckStorage.room_for(thing)
+		if _arrival == 0 and stores[i] == deck.hatch and not _boat.cargo.is_hatch_open:
+			_swing_hatch(true)
 		var at := stores[i].place_of(thing, counts[i], heights[i])
 		counts[i] += 1
 		var body := _add_thing(thing, deck.global_transform * _enlarged(stores[i].stand() * at))

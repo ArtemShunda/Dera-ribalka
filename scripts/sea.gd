@@ -129,6 +129,10 @@ func _process(_delta: float) -> void:
 	if boat:
 		_material.set_shader_parameter("boat_position", boat.get_global_transform_interpolated().origin)
 		_material.set_shader_parameter("boat_size", boat.reach())
+		var hatch := boat.cargo.hatch() if boat.cargo else null
+		_material.set_shader_parameter("hatch_reach", Vector2(hatch.size.x, hatch.size.z) * 0.5 if hatch else Vector2.ZERO)
+		if hatch:
+			_material.set_shader_parameter("to_hatch", Projection((boat.cargo.get_global_transform_interpolated() * hatch.stand()).affine_inverse()))
 	_show_floating_things()
 
 

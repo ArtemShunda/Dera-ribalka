@@ -71,6 +71,8 @@ func _check(title: String, weather: Climate.Weather) -> void:
 			Input.action_press(GameInput.JUMP)
 		elif f % 47 == 3:
 			Input.action_release(GameInput.JUMP)
+		if deck.hatch and f % 170 == 169:
+			level.cargo._use_hatch()
 		var before := player.global_position
 		await physics_frame
 		if player.global_position.distance_to(before) > 0.5:

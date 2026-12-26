@@ -25,6 +25,8 @@ const SMOOTHNESS := 2
 var _frames: Array[PackedFloat32Array] = []
 ## Parts that are not in the mesh, because they hang, flap or turn. Saved with it for BoatRigging.
 var moving: Array[Dictionary] = []
+## An opening in the deck, seen from above. Set it before hull().
+var deck_opening := Rect2()
 
 
 func build() -> ArrayMesh:
@@ -70,9 +72,9 @@ func hull(frames: Array, deck: float, side: Color, stripe: Color, keel: Color, f
 			var b_edge := maxf(_width(b, b_deck) - 0.08, 0.0)
 			quad(a_in, b_in, _spot(b, s * b_edge, b_deck), _spot(a, s * a_edge, a_deck), side * 0.86, Vector3(-s, 0, 0))
 			for p in 4:
-				quad(_spot(a, s * a_edge * p / 4.0, a_deck), _spot(b, s * b_edge * p / 4.0, b_deck),
-						_spot(b, s * b_edge * (p + 1) / 4.0, b_deck), _spot(a, s * a_edge * (p + 1) / 4.0, a_deck),
-						PALE_WOOD * (0.88 if p % 2 else 1.0), Vector3.UP)
+				_deck_board([_spot(a, s * a_edge * p / 4.0, a_deck), _spot(b, s * b_edge * p / 4.0, b_deck),
+						_spot(b, s * b_edge * (p + 1) / 4.0, b_deck), _spot(a, s * a_edge * (p + 1) / 4.0, a_deck)],
+						PALE_WOOD * (0.88 if p % 2 else 1.0))
 			# The step up to the raised deck.
 			if raised and (_frames[i - 1][0] + a[0]) * 0.5 >= fore_z:
 				var low_edge := maxf(_width(a, deck) - 0.08, 0.0)
@@ -83,6 +85,24 @@ func hull(frames: Array, deck: float, side: Color, stripe: Color, keel: Color, f
 	var knee := _frames[-3]
 	beam(Vector3(0, knee[4], knee[0] - 0.02), Vector3(0, bow[4] - 0.03, bow[0] - 0.01), 0.07, DARK_WOOD)
 	beam(Vector3(0, bow[4] - 0.05, bow[0]), Vector3(0, bow[2] + 0.14, bow[0] - 0.05), 0.075, DARK_WOOD, 0.065)
+
+
+## A piece of the deck, without what lies over the opening.
+func _deck_board(corners: PackedVector3Array, color: Color) -> void:
+	var flat := PackedVector2Array()
+	for corner in corners:
+		flat.append(Vector2(corner.x, corner.z))
+	var hole := PackedVector2Array([deck_opening.position, Vector2(deck_opening.end.x, deck_opening.position.y), deck_opening.end, Vector2(deck_opening.position.x, deck_opening.end.y)])
+	if not deck_opening.has_area() or Geometry2D.intersect_polygons(flat, hole).is_empty():
+		quad(corners[0], corners[1], corners[2], corners[3], color, Vector3.UP)
+		return
+	for piece in Geometry2D.clip_polygons(flat, hole):
+		var order := Geometry2D.triangulate_polygon(piece)
+		for i in range(0, order.size(), 3):
+			var spots := PackedVector3Array()
+			for k in 3:
+				spots.append(Vector3(piece[order[i + k]].x, corners[0].y, piece[order[i + k]].y))
+			triangle(spots[0], spots[1], spots[2], color, Vector3.UP)
 
 
 ## The rail at a distance along the boat: half width, height, z.

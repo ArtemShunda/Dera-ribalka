@@ -212,7 +212,7 @@ static func _smack_sails(made: BoatBuilder, mast: Vector3) -> void:
 ## A stout harbour tug with a tall funnel.
 static func tug() -> ArrayMesh:
 	var made := _start(5)
-	made.hull([[2.7, 0.8, 0.98, 0.6, -0.4], [2.1, 1.22, 0.86, 1.05, -0.55], [0.4, 1.42, 0.86, 1.28, -0.65],
+	made.hull([[3.3, 0.86, 0.98, 0.66, -0.4], [2.6, 1.26, 0.88, 1.08, -0.55], [0.4, 1.42, 0.86, 1.28, -0.65],
 			[-1.3, 1.25, 1.12, 1.02, -0.6], [-2.4, 0.72, 1.42, 0.5, -0.4], [-2.95, 0.05, 1.6, 0.04, 0.0]],
 			0.5, NAVY, B.RED, KEEL, -1.45)
 	# Engine house with the bridge on top of it.
@@ -245,7 +245,7 @@ static func tug() -> ArrayMesh:
 	# A rope bow fender.
 	for i in 4:
 		made.boulder(_at(0, 1.42 - i * 0.24, -3.02 + i * 0.05), Vector3(0.24 - i * 0.025, 0.17, 0.17), B.ROPE * (0.9 if i % 2 else 0.78), 0.1)
-	made.fenders([2.25, 1.2, 0.45, -0.35, -1.1], 0.25)
+	made.fenders([2.7, 1.3, 0.45, -0.35, -1.1], 0.25)
 	made.handrail(-1.5, -2.7, 0.34, 5, B.CREAM)
 	made.life_ring(Transform3D(Basis.IDENTITY, Vector3(0.5, 1.65, 0.07)))
 	made.rope_coil(0.0, 1.22, -2.12, 0.18)
@@ -255,6 +255,8 @@ static func tug() -> ArrayMesh:
 ## The big one: bridge at the front, gantry and net drum at the stern.
 static func trawler() -> ArrayMesh:
 	var made := _start(6)
+	# Goes with the hatch in boats/trawler.tres.
+	made.deck_opening = Rect2(-0.5, 1.05, 1.0, 0.8)
 	made.hull([[3.9, 1.22, 0.95, 1.08, -0.5], [2.4, 1.44, 0.92, 1.3, -0.65], [0.4, 1.46, 0.98, 1.3, -0.7],
 			[-1.6, 1.3, 1.25, 1.02, -0.65], [-3.1, 0.72, 1.68, 0.4, -0.45], [-4.0, 0.03, 1.98, 0.02, 0.1]],
 			0.55, TEAL, B.CREAM, KEEL, -1.7)
@@ -295,10 +297,7 @@ static func trawler() -> ArrayMesh:
 	made.column(Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3(0.66, 1.08, 2.75)), 0.3, 0.3, 1.32, 9, B.NET)
 	for i in 5:
 		made.boulder(_at(-0.5 + i * 0.25, 1.36, 2.75 + 0.07 * (i % 2)), Vector3.ONE * 0.075, B.FLOAT, 0.05)
-	# Hold with its hatch, and the winch.
-	made.box(_at(0, 0.68, 1.45), Vector3(1.05, 0.26, 0.95), B.WOOD)
-	for i in 4:
-		made.box(_at(-0.39 + i * 0.26, 0.83, 1.45), Vector3(0.23, 0.05, 1.0), B.PALE_WOOD * (0.92 if i % 2 else 1.04))
+	# The winch.
 	made.box(_at(0, 1.5, -2.35), Vector3(0.55, 0.22, 0.34), B.IRON)
 	made.column(Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3(0.42, 1.66, -2.35)), 0.13, 0.13, 0.84, 7, B.IRON * 1.3)
 	for s: float in [-1.0, 1.0]:

@@ -13,10 +13,17 @@ const FOOTING := 1.8
 const STEPS_LAYER := 8
 ## How far a slope reaches out from a bench.
 const STEP_RUN := 0.3
+## How deep the player sinks into an open hatch, and how far in from its rim.
+const HOLLOW := 0.13
+const HOLLOW_RUN := 0.28
 
 var boat: Boat
 ## What the catch lies in.
 var storages: Array[DeckStorage] = []
+## The one that is sunk into the deck, or null.
+var hatch: DeckStorage
+var _lid := CollisionShape3D.new()
+var _hollow := CollisionShape3D.new()
 ## Everything below is measured as at sea.
 var _model: BoatModel
 var _size := 1.0
@@ -39,6 +46,9 @@ func _init(of_boat: Boat) -> void:
 	boat = of_boat
 	_model = boat.model
 	storages = DeckStorage.of(_model)
+	for storage in storages:
+		if storage.kind == DeckStorage.Kind.HATCH:
+			hatch = storage
 	_size = boat.size
 	_jetty = _model.jetty_distance()
 
@@ -62,12 +72,64 @@ func _ready() -> void:
 	_add(shape, Transform3D.IDENTITY)
 	# Under the thin planks of the deck, so that nothing falls through.
 	var deck := _planks[2].y
-	_box(Transform3D(Basis.IDENTITY, Vector3(0, deck - 0.16, _model.hull_middle + _model.hull_size.z * 0.12)), Vector3(_model.hull_size.x * 0.78, 0.3, _model.hull_size.z * 0.62))
+	var middle := Vector2(0, _model.hull_middle + _model.hull_size.z * 0.12)
+	var under := Rect2(middle, Vector2.ZERO).grow_individual(_model.hull_size.x * 0.39, _model.hull_size.z * 0.31, _model.hull_size.x * 0.39, _model.hull_size.z * 0.31)
+	for part in _around_hatch(under):
+		_box(Transform3D(Basis.IDENTITY, Vector3(part.get_center().x, deck - 0.16, part.get_center().y)), Vector3(part.size.x, 0.3, part.size.y))
 	for container in storages:
 		for wall: Array in container.walls():
 			_box(container.stand() * (wall[0] as Transform3D), wall[1])
 	_lay_planks()
 	_lay_steps()
+	if hatch:
+		_lay_hatch()
+
+
+## The ground under the deck, without the opening of the hatch.
+func _around_hatch(whole: Rect2) -> Array[Rect2]:
+	if hatch == null:
+		return [whole]
+	var hole := Rect2(hatch.place.x - hatch.size.x * 0.5, hatch.place.z - hatch.size.z * 0.5, hatch.size.x, hatch.size.z)
+	return [
+		Rect2(whole.position, Vector2(whole.size.x, hole.position.y - whole.position.y)),
+		Rect2(whole.position.x, hole.end.y, whole.size.x, whole.end.y - hole.end.y),
+		Rect2(whole.position.x, hole.position.y, hole.position.x - whole.position.x, hole.size.y),
+		Rect2(hole.end.x, hole.position.y, whole.end.x - hole.end.x, hole.size.y),
+	]
+
+
+## Shut, the hatch is a floor for everything. Open, only the player feels a shallow hollow in it, so that they
+## step down a little among the fish and always get out again.
+func _lay_hatch() -> void:
+	var size := hatch.size * _size
+	var lid := BoxShape3D.new()
+	lid.size = Vector3(size.x, 0.08, size.z)
+	_lid.shape = lid
+	var stand := hatch.stand()
+	stand.origin *= _size
+	_lid.transform = stand * Transform3D(Basis.IDENTITY, Vector3(0, (hatch.size.y + 0.008 + DeckStorage.LEAF * 0.5) * _size - 0.04, 0))
+	add_child(_lid)
+	var rim: Array[Vector3] = []
+	var low: Array[Vector3] = []
+	for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		rim.append(Vector3(corner.x * size.x * 0.5, size.y + 0.01, corner.y * size.z * 0.5))
+		low.append(Vector3(corner.x * (size.x * 0.5 - HOLLOW_RUN * _size), size.y - HOLLOW * _size, corner.y * (size.z * 0.5 - HOLLOW_RUN * _size)))
+	var faces := PackedVector3Array([low[0], low[1], low[2], low[0], low[2], low[3]])
+	for i in 4:
+		var k := (i + 1) % 4
+		faces.append_array([rim[i], rim[k], low[k], rim[i], low[k], low[i]])
+	var hollow := ConcavePolygonShape3D.new()
+	hollow.backface_collision = true
+	hollow.set_faces(faces)
+	_hollow.shape = hollow
+	_hollow.transform = stand
+	_steps.add_child(_hollow)
+	set_hatch(true)
+
+
+func set_hatch(is_open: bool) -> void:
+	_lid.disabled = is_open
+	_hollow.disabled = not is_open
 
 
 func _physics_process(_delta: float) -> void:

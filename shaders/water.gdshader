@@ -79,6 +79,10 @@ uniform float depth_map_size = 1.0;
 // No shore foam around the boat, which would look like an outline.
 uniform vec3 boat_position = vec3(0.0, -1000.0, 0.0);
 uniform float boat_size = 1.0;
+// The hold under an open hatch reaches down to the waves, but no water gets in. Leads from the world into it.
+uniform mat4 to_hatch = mat4(1.0);
+// Half its width and length. 0 for a boat without one.
+uniform vec2 hatch_reach = vec2(0.0);
 // The same for the nearest floating things: x, z and size.
 uniform vec3 floating_things[16];
 uniform int floating_count = 0;
@@ -148,6 +152,12 @@ vec4 spot_behind(vec2 screen, mat4 inverse_projection) {
 }
 
 void fragment() {
+	if (hatch_reach.x > 0.0) {
+		vec3 in_hatch = abs((to_hatch * vec4(world_pos, 1.0)).xyz);
+		if (in_hatch.x < hatch_reach.x && in_hatch.z < hatch_reach.y && in_hatch.y < 1.0) {
+			discard;
+		}
+	}
 	vec2 uv = world_pos.xz;
 	float dist = length(VERTEX);
 	float near = 1.0 - smoothstep(40.0, 160.0, dist);
