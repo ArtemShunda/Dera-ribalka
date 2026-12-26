@@ -30,6 +30,9 @@ enum Helm { CABIN, SEAT }
 @export var storage_size := Vector3(0.9, 0.3, 0.42)
 ## Where the gangplank comes on board at a jetty: how far astern.
 @export var boarding := 1.2
+## Benches across the boat that the player walks over as if there were steps: z of the middle, height, half the
+## width and half the depth of each.
+@export var benches: Array[Vector4] = []
 
 @export_group("Light")
 ## How many metres the lamp reaches at night: first as the boat is bought, then after each upgrade.

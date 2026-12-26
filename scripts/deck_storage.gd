@@ -47,8 +47,25 @@ static func place_of(model: BoatModel, thing: Cargo, index: int) -> Transform3D:
 	return Transform3D(at.basis * flat, at.origin)
 
 
+## Where the crates stand that the player can take ashore, as seen from the hull. On the skiff they are the
+## container itself, elsewhere two empty ones are stacked beside it.
+static func crates(model: BoatModel) -> Array[Transform3D]:
+	var found: Array[Transform3D] = []
+	if model.storage == Kind.CRATES:
+		var place := model.storage_place
+		for side: float in [-1.0, 1.0]:
+			found.append(Transform3D(Basis(Vector3.UP, place.w), Vector3(place.x, place.y + 0.01, place.z)) * _at(side * model.storage_size.x * 0.25, 0, 0))
+	else:
+		var place := model.crate_place
+		for i in 2:
+			found.append(Transform3D(Basis(Vector3.UP, place.w), Vector3(place.x, place.y + 0.02 + i * (CargoModels.CRATE.y + 0.02), place.z)))
+	return found
+
+
 ## The container as boxes to bump into: pairs of a place and a size.
 static func walls(model: BoatModel) -> Array:
+	if model.storage == Kind.CRATES:
+		return []
 	var size := model.storage_size
 	var found := []
 	for well in _wells(model.storage, size):

@@ -336,6 +336,10 @@ func sleep() -> void:
 	_hud.announce("Morning")
 
 
+func is_ashore(_point: Vector3) -> bool:
+	return true
+
+
 func is_walkable(_point: Vector3) -> bool:
 	return true
 

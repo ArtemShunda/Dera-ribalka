@@ -85,7 +85,7 @@ func throw(gone: Array[Cargo], blow := Vector3.ZERO) -> void:
 		hud.tell("Overboard: " + ", ".join(names) + (". Something important still floats!" if is_important else ""))
 
 
-## The catch is shown by somebody else from now on.
+## The catch is shown by somebody else from now on, and so are crates that can be taken ashore.
 func show_only_container() -> void:
 	_is_empty = true
 	_shown = ""
@@ -102,6 +102,8 @@ func _refresh() -> void:
 	for part in _parts:
 		part.queue_free()
 	_parts.clear()
+	if _is_empty and _boat.model.storage == DeckStorage.Kind.CRATES:
+		return
 	var place := _boat.model.storage_place
 	var small: Array[Cargo] = []
 	var big: Array[Cargo] = []

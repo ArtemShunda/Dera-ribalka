@@ -24,6 +24,8 @@ extends CharacterBody3D
 
 ## While somebody talks to the player, the player stands still and looks at them.
 const LISTENING_FOV := 50.0
+## Seconds after which a player who hangs between boat and jetty is put back on firm ground.
+const HELP_AFTER := 0.5
 ## They are seen right of the middle and above it, beside the portrait and over the words.
 const LISTENING_AIM := Vector2(0.15, -0.09)
 
@@ -50,6 +52,11 @@ var listening_to: Villager:
 		listening_to = who
 ## What the player has in their arms, or null. See take().
 var burden: Burden
+## The last place where the player stood safely, and for how long they have been somewhere impossible.
+var _firm := Vector3.INF
+## The same, but not on the boat, which moves.
+var _shore := Vector3.INF
+var _hanging := 0.0
 var _until_free := 0.0
 ## How far the arms have closed around it: 0 to 1.
 var _grasp := 0.0
@@ -95,6 +102,7 @@ var _lying := 0.0
 
 
 func _ready() -> void:
+	collision_mask |= BoatDeck.STEPS_LAYER
 	GameInput.ensure()
 	_body.top_level = true
 	_body.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -112,6 +120,8 @@ func _ready() -> void:
 ## Moves the player somewhere, looking in a direction (radians).
 func place(spot: Vector3, yaw: float) -> void:
 	global_position = spot
+	_firm = spot
+	_hanging = 0.0
 	reset_physics_interpolation()
 	velocity = Vector3.ZERO
 	_yaw = yaw
@@ -384,7 +394,25 @@ func _find_way(delta: float, speed: float) -> void:
 
 ## Stops at deep water, sliding along its edge.
 func _stay_ashore(before: Vector3) -> void:
-	if level == null or level.call("is_walkable", global_position):
+	if level == null:
+		return
+	if level.call("is_walkable", global_position):
+		_hanging = 0.0
+		if is_on_floor():
+			_firm = global_position
+			if level.call("is_ashore", global_position):
+				_shore = global_position
+		return
+	if not level.call("is_walkable", before):
+		# The boat moved away under the feet. Let the player get back, or help them.
+		_hanging += get_physics_process_delta_time()
+		if _hanging > HELP_AFTER and _firm != Vector3.INF:
+			var is_there: bool = level.call("is_walkable", _firm)
+			global_position = (_firm if is_there or _shore == Vector3.INF else _shore) + Vector3.UP * 0.4
+			velocity = Vector3.ZERO
+			_eyes_y = global_position.y
+			_hanging = 0.0
+			reset_physics_interpolation()
 		return
 	var now := global_position
 	for spot: Vector3 in [Vector3(now.x, now.y, before.z), Vector3(before.x, now.y, now.z)]:

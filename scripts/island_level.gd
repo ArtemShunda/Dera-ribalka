@@ -203,7 +203,12 @@ func _calm_radius() -> float:
 
 ## Whether the player may be at a point: on land, in shallow water or on the jetty.
 func is_walkable(point: Vector3) -> bool:
-	if is_on_jetty(point) or cargo and cargo.deck.is_walkable(point):
+	return is_ashore(point) or cargo and cargo.deck.is_walkable(point)
+
+
+## The same without the boat.
+func is_ashore(point: Vector3) -> bool:
+	if is_on_jetty(point):
 		return true
 	var ground := _terrain.sample(point.x, point.z).x
 	if island.has_lake() and island.lake_depth(Vector2(point.x, point.z) / Island.ACROSS) > 0.0:

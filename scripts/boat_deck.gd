@@ -7,6 +7,12 @@ const PLANK_WIDTH := 0.55
 const PLANK_THICKNESS := 0.04
 ## What begins higher above the deck than this (booms, sails, roofs) does not stop the player's head.
 const HEADROOM := 1.0
+## How far below the feet there must be something to stand on. More than the player jumps.
+const FOOTING := 1.8
+## Physics layer of slopes that only the player feels.
+const STEPS_LAYER := 8
+## How far a slope reaches out from a bench.
+const STEP_RUN := 0.3
 
 var boat: Boat
 ## Everything below is measured as at sea.
@@ -21,6 +27,8 @@ var _gangplank := AnimatableBody3D.new()
 var _gangplank_shape := BoxShape3D.new()
 var _gangplank_collider := CollisionShape3D.new()
 var _gangplank_model := MeshInstance3D.new()
+## Unseen slopes over the benches.
+var _steps := AnimatableBody3D.new()
 ## An unseen slope up to its end, as the player cannot climb steps.
 var _slope := CollisionShape3D.new()
 
@@ -57,6 +65,7 @@ func _ready() -> void:
 	for wall: Array in DeckStorage.walls(_model):
 		_box(stand * (wall[0] as Transform3D), wall[1])
 	_lay_planks()
+	_lay_steps()
 
 
 func _physics_process(_delta: float) -> void:
@@ -66,6 +75,8 @@ func _physics_process(_delta: float) -> void:
 
 func _follow() -> void:
 	global_transform = place()
+	if _steps.is_inside_tree():
+		_steps.global_transform = place()
 
 
 ## Where the hull is just now, without its scale.
@@ -83,14 +94,19 @@ func is_aboard(point: Vector3) -> bool:
 	return absf(spot.x) < _model.hull_size.x * 0.5 and absf(spot.z - _model.hull_middle) < _model.hull_size.z * 0.5 and spot.y > 0.1
 
 
-## Where the player may walk: also on the gangplank.
+## Whether the boat or its gangplank is under a point, not far down. Between them and the jetty is water.
 func is_walkable(point: Vector3) -> bool:
-	var spot := local(point)
-	return is_aboard(point) or spot.y > 0.2 and absf(spot.z - _model.boarding) < PLANK_WIDTH * 0.62 and spot.x > 0.0 and spot.x < _planks[0].x + 0.3
+	var ray := PhysicsRayQueryParameters3D.create(point + Vector3.UP * 0.5, point + Vector3.DOWN * FOOTING, 1)
+	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+	if hit.is_empty():
+		return false
+	return hit.collider == self or hit.collider == _gangplank or hit.collider is CrateBody and is_aboard(point)
 
 
 ## Whether a point is in the container with the catch.
 func is_in_storage(point: Vector3) -> bool:
+	if _model.storage == DeckStorage.Kind.CRATES:
+		return false
 	var place := _model.storage_place
 	var spot := Transform3D(Basis(Vector3.UP, place.w), Vector3(place.x, place.y, place.z)).affine_inverse() * local(point)
 	var half := _model.storage_size * 0.5
@@ -140,6 +156,27 @@ func _height_at(faces: PackedVector3Array, x: float) -> float:
 		if hit != null:
 			highest = maxf(highest, hit.y)
 	return highest
+
+
+func _lay_steps() -> void:
+	_steps.top_level = true
+	_steps.sync_to_physics = true
+	_steps.collision_layer = STEPS_LAYER
+	_steps.collision_mask = 0
+	_steps.physics_material_override = physics_material_override
+	for bench in _model.benches:
+		var points := PackedVector3Array()
+		for x: float in [-bench.z, bench.z]:
+			for s: float in [-1.0, 1.0]:
+				points.append(Vector3(x, bench.y + 0.004, bench.x + s * bench.w) * _size)
+				points.append(Vector3(x, _planks[2].y - 0.01, bench.x + s * (bench.w + STEP_RUN)) * _size)
+		var shape := ConvexPolygonShape3D.new()
+		shape.points = points
+		var collider := CollisionShape3D.new()
+		collider.shape = shape
+		_steps.add_child(collider)
+	add_child(_steps)
+	_steps.global_transform = place()
 
 
 func _lay_planks() -> void:

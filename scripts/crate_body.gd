@@ -42,3 +42,10 @@ func _board(at: Vector3, size: Vector3) -> void:
 func holds(point: Vector3) -> bool:
 	var spot := global_transform.affine_inverse() * point
 	return absf(spot.x) < SIZE.x * 0.52 and absf(spot.z) < SIZE.z * 0.52 and spot.y > -0.05 and spot.y < SIZE.y + 0.22
+
+
+## Whether a point on its boards is on the outside or the rim, not on the inside.
+func is_outside(point: Vector3, normal: Vector3) -> bool:
+	var spot := global_transform.affine_inverse() * point
+	var way := global_basis.inverse() * normal
+	return spot.y > SIZE.y - 0.03 or spot.x * way.x + spot.z * way.z > 0.05

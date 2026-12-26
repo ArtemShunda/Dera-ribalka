@@ -11,8 +11,6 @@ const AIM_ROOM := 0.13
 ## Metres a second, for something small, and for a crate or a big fish.
 const THROW := 9.5
 const HEAVY_THROW := 5.5
-## So many crates stand on the boat when it comes to a jetty.
-const CRATES := 2
 ## Seconds between two looks at where everything is.
 const SORTING := 0.2
 ## What moved less than this on deck (metres) for so long (seconds) rests: it rides along with the boat
@@ -50,10 +48,8 @@ func _ready() -> void:
 	_hold = _boat.cargo.hold
 	_hold.changed.connect(_follow_hold)
 	_follow_hold()
-	var place := _boat.model.crate_place
-	for i in CRATES:
-		var spot := Transform3D(Basis(Vector3.UP, place.w), Vector3(place.x, place.y + 0.02 + i * (CargoModels.CRATE.y + 0.02), place.z) * _boat.size)
-		_add_crate(deck.global_transform * spot)
+	for spot in DeckStorage.crates(_boat.model):
+		_add_crate(deck.global_transform * Transform3D(spot.basis, spot.origin * _boat.size))
 	for bundle: CargoLoad in Voyage.loads_on(_level.island):
 		if bundle.is_crate:
 			_add_crate(bundle.place)
@@ -132,6 +128,9 @@ func _aim() -> Dictionary:
 	var result := { "what": null, "spot": spot, "normal": hit.normal if hit else Vector3.ZERO }
 	if hit and hit.collider is LooseThing:
 		result.what = hit.collider
+		return result
+	if hit and hit.collider is CrateBody and (hit.collider as CrateBody).is_outside(hit.position, hit.normal):
+		result.what = _upper(hit.collider)
 		return result
 	# Something small that is almost under the dot.
 	var end := from.distance_to(spot)
