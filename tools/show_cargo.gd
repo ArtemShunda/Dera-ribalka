@@ -22,10 +22,6 @@ func _initialize() -> void:
 		boat.moored = true
 		boat.takes_chosen_model = false
 		var hold := Voyage.hold_of(boat.model)
-		for i in 5:
-			var thing := Cargo.new("Herring")
-			hold.add(thing)
-			hold.pack(thing)
 		for i in 14:
 			hold.add(Cargo.new(["Cod", "Herring", "Redfish", "Mackerel", "Ice"][i % 5]))
 			hold.things[-1].is_stowed = is_closed

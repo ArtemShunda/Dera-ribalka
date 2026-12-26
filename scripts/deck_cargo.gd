@@ -1,7 +1,6 @@
 class_name DeckCargo
 extends Node3D
-## Shows what a boat carries, in the container on its deck (DeckStorage), and the crate at a jetty.
-## Throws things overboard when the
+## Shows what a boat carries, in the container on its deck (DeckStorage). Throws things overboard when the
 ## boat is hit or a storm shakes it. A child of the hull, so it is as large as the boat.
 
 ## How far the hull must tilt, in radians, before loose things begin to slide.
@@ -14,6 +13,8 @@ const ROUGH := 0.3
 var hold: CargoHold
 var _boat: Boat
 var _shown := ""
+## At an island the catch is made of bodies, see CargoAshore.
+var _is_empty := false
 var _parts: Array[Node3D] = []
 var _sliding := 0.0
 var _since_aging := 0.0
@@ -25,8 +26,6 @@ func _init(boat: Boat) -> void:
 
 
 func _ready() -> void:
-	if not _boat.moored:
-		hold.unpack()
 	hold.changed.connect(_refresh)
 	_refresh()
 	if not _boat.moored:
@@ -71,7 +70,6 @@ func throw(gone: Array[Cargo], blow := Vector3.ZERO) -> void:
 			# What is loose goes on while the boat is thrown aside.
 			side = -signf(blow.x)
 		thing.is_stowed = false
-		thing.crate = null
 		# Not onto the jetty.
 		var level := get_tree().current_scene as IslandLevel
 		if level and level.is_on_jetty(global_transform * Vector3(side * 2.2, 1.0, _boat.model.storage_place.z)):
@@ -87,39 +85,30 @@ func throw(gone: Array[Cargo], blow := Vector3.ZERO) -> void:
 		hud.tell("Overboard: " + ", ".join(names) + (". Something important still floats!" if is_important else ""))
 
 
-## What the player can take from here: the things, where they are seen, and the crate they are in.
-func portions() -> Array:
-	var found := []
-	var packed := hold.in_crate()
-	if not packed.is_empty():
-		var spot := _boat.model.crate_place
-		found.append([packed, global_transform * Vector3(spot.x, spot.y + 0.1, spot.z), hold.crate])
-	# What is in the container by the hold: the big ones lie on top.
-	var place := _boat.model.storage_place
-	var top := global_transform * Vector3(place.x, place.y + _boat.model.storage_size.y, place.z)
-	for kind: Array[Cargo] in [hold.big_ones(), hold.small_loose()]:
-		if not kind.is_empty():
-			found.append([[kind[-1]] as Array[Cargo], top, null])
-			break
-	return found
+## The catch is shown by somebody else from now on.
+func show_only_container() -> void:
+	_is_empty = true
+	_shown = ""
+	_refresh()
 
 
 func _refresh() -> void:
 	var key := str(hold.is_covered)
 	for thing in hold.things:
-		key += "|%s %d %d %s" % [thing.kind, thing.shade(), 1 if thing.crate else 0, thing.is_stowed]
+		key += "|%s %d %s" % [thing.kind, thing.shade(), thing.is_stowed]
 	if key == _shown:
 		return
 	_shown = key
 	for part in _parts:
 		part.queue_free()
 	_parts.clear()
-	if _boat.moored:
-		var spot := _boat.model.crate_place
-		_add(CargoModels.filled_crate(hold.in_crate()), Transform3D(Basis(Vector3.UP, spot.w), Vector3(spot.x, spot.y, spot.z)))
 	var place := _boat.model.storage_place
-	var small: Array[Cargo] = hold.things.filter(func(thing: Cargo) -> bool: return thing.crate == null and not thing.is_big())
-	_add(DeckStorage.filled(_boat.model, small, hold.big_ones(), hold.is_covered and hold.small_loose().is_empty()),
+	var small: Array[Cargo] = []
+	var big: Array[Cargo] = []
+	for thing in hold.things:
+		if not _is_empty:
+			(big if thing.is_big() else small).append(thing)
+	_add(DeckStorage.filled(_boat.model, small, big, not _is_empty and hold.is_covered and hold.loose().is_empty()),
 			Transform3D(Basis(Vector3.UP, place.w), Vector3(place.x, place.y, place.z)))
 
 

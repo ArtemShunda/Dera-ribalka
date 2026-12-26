@@ -33,8 +33,6 @@ var is_important := false
 var is_stowed := false
 var place := Vector2.ZERO
 var turn := 0.0
-## The crate it lies in, to be carried ashore, or null.
-var crate: CargoCrate
 
 
 func _init(new_kind: String) -> void:
@@ -94,24 +92,22 @@ func top() -> float:
 	return highest
 
 
-## Whether one of these keeps it cold. In the same crate, everything lies close enough.
-func is_iced(among: Array[Cargo]) -> bool:
+## Whether one of these keeps it cold. In a crate, everything lies close enough.
+func is_iced(among: Array[Cargo], is_together := false) -> bool:
 	for other in among:
-		if other.kind != "Ice" or other == self or other.crate != crate:
-			continue
-		if crate or (is_stowed and other.is_stowed and other.place.distance_to(place) < 60.0 + float(look().size.x) * 0.4):
+		if other.kind == "Ice" and other != self and (is_together or is_stowed and other.is_stowed and other.place.distance_to(place) < 60.0 + float(look().size.x) * 0.4):
 			return true
 	return false
 
 
 ## Lets hours pass for things that lie together. Ice that has melted is taken out.
-static func age(things: Array[Cargo], hours: float) -> void:
+static func age(things: Array[Cargo], hours: float, is_together := false) -> void:
 	for thing in things:
 		var speed := 0.0
 		if thing.kind == "Ice":
 			speed = MELTING
 		elif thing.is_fish():
-			speed = SPOILING_ON_ICE if thing.is_iced(things) else SPOILING
+			speed = SPOILING_ON_ICE if thing.is_iced(things, is_together) else SPOILING
 		thing.freshness = maxf(thing.freshness - speed * hours, 0.0)
 	for i in range(things.size() - 1, -1, -1):
 		if things[i].kind == "Ice" and things[i].freshness <= 0.0:

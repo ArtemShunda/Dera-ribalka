@@ -55,7 +55,7 @@ static func age_cargo() -> void:
 			hold.update()
 	for left: Array in loads.values():
 		for bundle: CargoLoad in left:
-			Cargo.age(bundle.things, hours)
+			Cargo.age(bundle.things, hours, true)
 
 
 static func go_ashore(from: Node, to: Island, berth: Transform3D, at_dock := 0) -> void:

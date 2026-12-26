@@ -12,10 +12,7 @@ const PROFILE: Array[Vector2] = [Vector2(-1, 0), Vector2(-0.97, 0.42), Vector2(-
 const WALL := 18.0
 
 var model: BoatModel
-## Everything on board, also what is in the crate.
 var things: Array[Cargo] = []
-## The one on deck. There is always an empty one at hand when it has been carried away.
-var crate := CargoCrate.new()
 ## The hatch is closed (on the skiff, the canvas is tied down).
 var is_covered := false
 ## How hard the boat was hit since the player last looked. The load shows it when the page opens.
@@ -70,21 +67,9 @@ func depth() -> float:
 	return clampf(weight() / steadiness() * 105.0, 0.0, 1.0)
 
 
-func in_crate() -> Array[Cargo]:
-	return things.filter(func(thing: Cargo) -> bool: return thing.crate == crate)
-
-
 ## What lies on deck by itself.
 func loose() -> Array[Cargo]:
-	return things.filter(func(thing: Cargo) -> bool: return thing.crate == null and not thing.is_stowed)
-
-
-func big_ones() -> Array[Cargo]:
-	return things.filter(func(thing: Cargo) -> bool: return thing.is_big())
-
-
-func small_loose() -> Array[Cargo]:
-	return loose().filter(func(thing: Cargo) -> bool: return not thing.is_big())
+	return things.filter(func(thing: Cargo) -> bool: return not thing.is_stowed)
 
 
 ## What can go overboard: everything loose, and what sticks out of an open hold.
@@ -95,7 +80,6 @@ func at_risk() -> Array[Cargo]:
 ## Something new comes aboard. It lies on deck until it is stowed.
 func add(thing: Cargo) -> void:
 	thing.is_stowed = false
-	thing.crate = null
 	things.append(thing)
 	update()
 
@@ -104,70 +88,6 @@ func remove(gone: Array[Cargo]) -> void:
 	for thing in gone:
 		things.erase(thing)
 	update()
-
-
-func pack(thing: Cargo) -> void:
-	thing.crate = crate
-	thing.is_stowed = false
-	# The last one in lies on top.
-	things.erase(thing)
-	things.append(thing)
-
-
-## At sea nothing stays in the crate: it lies on deck until it is stowed.
-func unpack() -> void:
-	for thing in in_crate():
-		thing.crate = null
-	update()
-
-
-## Takes the crate with all that is in it, or a single thing, to be carried ashore.
-func take(taken: Array[Cargo], with_crate: CargoCrate = null) -> CargoLoad:
-	var bundle := CargoLoad.new()
-	bundle.things = taken.duplicate()
-	bundle.crate = with_crate
-	bundle.source = self
-	if with_crate:
-		crate = CargoCrate.new()
-	remove(bundle.things)
-	return bundle
-
-
-## A load comes on board. A single thing goes back to where it was in the hold if that is still free.
-func put_back(bundle: CargoLoad) -> void:
-	var is_free := in_crate().is_empty()
-	things.append_array(bundle.things)
-	if bundle.crate == null:
-		for thing in bundle.things:
-			thing.is_stowed = thing.is_stowed and bundle.source == self and _is_free(Transform2D(thing.turn, thing.place) * Cargo.outline_of(thing.kind), thing)
-	elif is_free:
-		crate = bundle.crate
-	else:
-		# Another crate is being packed already.
-		for thing in bundle.things:
-			thing.crate = null
-	update()
-
-
-## Whether nothing else lies in this part of the hold. Things that only touch it do not count.
-func _is_free(area: PackedVector2Array, whose: Object) -> bool:
-	var middle := Vector2.ZERO
-	for point in area:
-		middle += point / area.size()
-	var core := PackedVector2Array()
-	for point in area:
-		core.append(middle + (point - middle) * 0.92)
-		if not Geometry2D.is_point_in_polygon(core[-1], inside()) and core[-1].y > 0.0:
-			return false
-	if model.hold_wall > 0.0:
-		var top := model.hold_size.y - model.hold_wall
-		var wall := PackedVector2Array([Vector2(-6, top), Vector2(6, top), Vector2(6, top + 300), Vector2(-6, top + 300)])
-		if not Geometry2D.intersect_polygons(core, wall).is_empty():
-			return false
-	for thing in things:
-		if thing != whose and thing.crate == null and thing.is_stowed and not Geometry2D.intersect_polygons(core, Transform2D(thing.turn, thing.place) * Cargo.outline_of(thing.kind)).is_empty():
-			return false
-	return true
 
 
 ## Tells everybody who shows it that something was moved.

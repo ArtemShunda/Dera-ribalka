@@ -18,8 +18,8 @@ var _jetties: Array[Array] = []
 var _can_board := false
 ## What the prompt says the player can do here: pairs of an action and words.
 var _choices := []
-## The crates and fish that were put down on this island.
-var _burdens: Array[Burden] = []
+## The fish and crates that the player can pick up.
+var cargo: CargoAshore
 ## Somebody close enough to talk to.
 var _neighbour: Villager
 ## The house whose door the player stands at.
@@ -79,9 +79,8 @@ func _ready() -> void:
 	# Beside the boat, facing the island.
 	_explorer.place(_jetty * Vector3(0, 0.1, _jetty_length - 3.0), _jetty.basis.get_euler().y)
 	_hud.announce(island.title)
-	for bundle: CargoLoad in Voyage.loads_on(island):
-		var burden := Burden.new(bundle)
-		_set_down(burden, bundle.place)
+	cargo = CargoAshore.new(self, _boat, _explorer, _hud)
+	add_child(cargo)
 
 
 func _physics_process(_delta: float) -> void:
@@ -102,8 +101,7 @@ func _physics_process(_delta: float) -> void:
 	for home: Home in _scenery.homes.values():
 		if home.is_at_door(_explorer.global_position, _explorer.view()):
 			door = home
-	for burden in _burdens:
-		burden.show_things()
+	_hud.show_dot(not _hud.is_talking() and not _hud.is_hold_open())
 	if _hud.is_talking():
 		return
 	_can_board = is_close
@@ -116,10 +114,12 @@ func _physics_process(_delta: float) -> void:
 		choices.append([GameInput.INTERACT, "Talk to the " + _neighbour.title])
 	elif _can_board:
 		choices.append([GameInput.INTERACT, "Set sail"])
-	var carrying := _carrying_choice()
-	if carrying:
-		choices.append([GameInput.TAKE, carrying])
-	if _can_board and _door == null and _neighbour == null and not _hud.is_hold_open():
+	var handling := cargo.choice()
+	if handling:
+		choices.append([GameInput.TAKE, handling])
+	if _explorer.burden:
+		choices.append([GameInput.THROW, "Throw"])
+	elif _can_board and _door == null and _neighbour == null and not _hud.is_hold_open():
 		choices.append([GameInput.HOLD, "Open the hold"])
 	if choices == _choices:
 		return
@@ -135,136 +135,17 @@ func is_at_boat() -> bool:
 	return _can_board
 
 
-## What the player can do with their hands, or "".
-func _carrying_choice() -> String:
-	if _explorer.burden:
-		var what := _explorer.burden.bundle.title()
-		return "Put %s on the boat" % what if _can_board else "Put down " + what
-	var burden := _burden_ahead()
-	if burden:
-		return "Pick up " + burden.bundle.title()
-	var portion := _portion_ahead() if _can_board else []
-	if portion.is_empty():
-		return ""
-	var bundle := CargoLoad.new()
-	bundle.things = portion[0]
-	bundle.crate = portion[2]
-	return "Take " + bundle.title()
-
-
-## The crate or fish on the ground that the player looks at.
-func _burden_ahead() -> Burden:
-	var best: Burden = null
-	var nearest := Burden.REACH
-	for burden in _burdens:
-		if burden == _explorer.burden:
-			continue
-		var way := burden.global_position - _explorer.global_position
-		var flat := Vector3(way.x, 0, way.z)
-		if way.length() < nearest and (flat.length() < 0.7 or flat.normalized().dot(_explorer.view()) > 0.5):
-			nearest = way.length()
-			best = burden
-	return best
-
-
-## What the player would take off the boat: whatever is closest to where they look.
-func _portion_ahead() -> Array:
-	var eyes := _explorer.global_position + Vector3.UP * _explorer.eye_height
-	var best := []
-	var closest := INF
-	for portion: Array in _boat.cargo.portions():
-		var way: Vector3 = portion[1] - eyes
-		var score := way.length() * (1.6 - (way * Vector3(1, 0, 1)).normalized().dot(_explorer.view()))
-		if score < closest:
-			closest = score
-			best = portion
-	return best
-
-
-func _use_hands() -> void:
-	if _explorer.burden:
-		if _can_board:
-			_stow_burden()
-		else:
-			_put_down()
-		return
-	var burden := _burden_ahead()
-	if burden:
-		remove_child(burden)
-		if _scenery.life:
-			_scenery.life.set_in_way(burden, false)
-	elif _can_board:
-		var portion := _portion_ahead()
-		if portion.is_empty():
-			return
-		burden = Burden.new(_boat.cargo.hold.take(portion[0], portion[2]))
-		_burdens.append(burden)
-		Voyage.loads_on(island).append(burden.bundle)
-	else:
-		return
-	_explorer.take(burden)
-
-
-## Back on the boat with what the player carries.
-func _stow_burden() -> void:
-	var burden := _explorer.let_go()
-	_burdens.erase(burden)
-	Voyage.loads_on(island).erase(burden.bundle)
-	_boat.cargo.hold.put_back(burden.bundle)
-	burden.queue_free()
-
-
-func _put_down() -> void:
-	var spot := _free_spot(_explorer.burden)
-	if spot == Transform3D.IDENTITY:
-		_hud.tell("There is no room for it here")
-		return
-	_set_down(_explorer.let_go(), spot)
-
-
-func _set_down(burden: Burden, place: Transform3D) -> void:
-	add_child(burden)
-	burden.global_transform = place
-	burden.bundle.place = place
-	burden.set_solid(true)
-	if _scenery.life:
-		_scenery.life.set_in_way(burden, true)
-	if not _burdens.has(burden):
-		_burdens.append(burden)
-
-
-## Level, dry and empty ground before the player's feet, or the identity if there is none.
-func _free_spot(burden: Burden) -> Transform3D:
-	var space := get_world_3d().direct_space_state
-	var half := burden.half_size()
-	for distance: float in [1.05, 0.85, 1.3]:
-		var middle := _explorer.global_position + _explorer.view() * distance
-		var ray := PhysicsRayQueryParameters3D.create(middle + Vector3.UP * 1.1, middle + Vector3.DOWN * 1.2)
-		ray.exclude = [_explorer.get_rid()]
-		var hit := space.intersect_ray(ray)
-		if hit.is_empty() or hit.normal.y < 0.85 or not is_walkable(hit.position) or hit.position.y < water_height(hit.position):
-			continue
-		var up: Vector3 = hit.normal
-		var back := (-_explorer.view() - up * -_explorer.view().dot(up)).normalized()
-		var turn := Basis(up.cross(back), up, back)
-		if burden.bundle.crate == null:
-			turn = turn * Basis(Vector3.UP, PI / 2)
-		var room := PhysicsShapeQueryParameters3D.new()
-		var box := BoxShape3D.new()
-		box.size = half * 2.0
-		room.shape = box
-		# Uneven ground may reach a little into it.
-		room.transform = Transform3D(turn, hit.position + up * (half.y + 0.12))
-		room.exclude = [_explorer.get_rid()]
-		if space.intersect_shape(room, 1).is_empty():
-			return Transform3D(turn, hit.position)
-	return Transform3D.IDENTITY
+func life() -> VillageLife:
+	return _scenery.life
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(GameInput.TAKE) and not _hud.is_talking():
 		get_viewport().set_input_as_handled()
-		_use_hands()
+		cargo.use_hands()
+	elif event.is_action_pressed(GameInput.THROW) and _explorer.burden and not _hud.is_talking() and not _hud.is_hold_open():
+		get_viewport().set_input_as_handled()
+		cargo.throw()
 	elif _door and event.is_action_pressed(GameInput.INTERACT):
 		get_viewport().set_input_as_handled()
 		if _explorer.burden:
@@ -278,8 +159,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		if SceneChange.busy:
 			return
-		if _explorer.burden:
-			_stow_burden()
+		cargo.bring_aboard()
 		Voyage.set_sail(self)
 
 
@@ -321,7 +201,7 @@ func _calm_radius() -> float:
 
 ## Whether the player may be at a point: on land, in shallow water or on the jetty.
 func is_walkable(point: Vector3) -> bool:
-	if is_on_jetty(point):
+	if is_on_jetty(point) or cargo and cargo.deck.is_walkable(point):
 		return true
 	var ground := _terrain.sample(point.x, point.z).x
 	if island.has_lake() and island.lake_depth(Vector2(point.x, point.z) / Island.ACROSS) > 0.0:
@@ -338,7 +218,7 @@ func water_height(point: Vector3) -> float:
 
 ## Whether steps sound like wood here.
 func is_on_wood(point: Vector3) -> bool:
-	return is_on_jetty(point) or _scenery.is_on_floorboards(point)
+	return is_on_jetty(point) or cargo.deck.is_aboard(point) or _scenery.is_on_floorboards(point)
 
 
 ## Places worth a visit: a name, and where one stands to look at it. For trying things out.

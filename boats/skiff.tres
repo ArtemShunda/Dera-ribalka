@@ -17,6 +17,7 @@ crate_place = Vector4(0, 0.34, -1.14, 1.6)
 storage = 0
 storage_place = Vector4(0, 0.555, 1.38, 0)
 storage_size = Vector3(1.0, 0.21, 0.34)
+boarding = -0.2
 light_reach = PackedFloat32Array(4, 6, 8.5)
 light_energy = 0.6
 mesh = ExtResource("2_mesh")

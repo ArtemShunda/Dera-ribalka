@@ -21,13 +21,11 @@ static func filled(model: BoatModel, things: Array[Cargo], big: Array[Cargo], is
 	node.add_child(shown)
 	var size := model.storage_size
 	if not is_closed:
-		var wells := _wells(model.storage, size)
-		var counts := PackedInt32Array()
-		counts.resize(wells.size())
 		for i in mini(things.size(), MOST):
-			var well: Rect2 = wells[i % wells.size()]
-			node.add_child(_lay(things[i], counts[i % wells.size()], well, size.y))
-			counts[i % wells.size()] += 1
+			var thing := CargoModels.lying(things[i])
+			var wells := _wells(model.storage, size)
+			thing.transform = _lay(things[i], i / wells.size(), wells[i % wells.size()], size.y)
+			node.add_child(thing)
 	for i in big.size():
 		var fish := CargoModels.lying(big[i])
 		fish.position = Vector3(0, size.y + 0.07 + i * 0.12, 0)
@@ -36,9 +34,48 @@ static func filled(model: BoatModel, things: Array[Cargo], big: Array[Cargo], is
 	return node
 
 
+## Where a body begins that is to fall into the container, as the so-manyth. See CargoAshore.
+static func place_of(model: BoatModel, thing: Cargo, index: int) -> Transform3D:
+	var size := model.storage_size
+	var flat := Basis(Vector3.BACK, PI / 2) if thing.is_fish() else Basis.IDENTITY
+	if thing.is_big():
+		return Transform3D(Basis(Vector3.UP, PI / 2) * flat, Vector3(0, size.y + 0.25 + index * 0.05, 0))
+	var wells := _wells(model.storage, size)
+	var at := _lay(thing, index / wells.size(), wells[index % wells.size()], size.y)
+	# None may begin inside another.
+	at.origin.y = size.y * FALSE_BOTTOM + 0.06 + index / wells.size() * 0.1
+	return Transform3D(at.basis * flat, at.origin)
+
+
+## The container as boxes to bump into: pairs of a place and a size.
+static func walls(model: BoatModel) -> Array:
+	var size := model.storage_size
+	var found := []
+	for well in _wells(model.storage, size):
+		var middle := well.get_center()
+		found.append([_at(middle.x, size.y * FALSE_BOTTOM * 0.5, middle.y), Vector3(well.size.x, size.y * FALSE_BOTTOM, well.size.y)])
+		if model.storage == Kind.TUBS:
+			var radius := minf(size.x / 6.0, size.z * 0.5) - 0.01
+			for i in 10:
+				var around := Basis(Vector3.UP, TAU * i / 10.0)
+				found.append([Transform3D(around, Vector3(middle.x, size.y * 0.5, middle.y) + around * Vector3(0, 0, radius * 0.95)), Vector3(radius * 0.7, size.y, 0.05)])
+			continue
+		for s: float in [-1.0, 1.0]:
+			found.append([_at(middle.x, size.y * 0.5, middle.y + s * (well.size.y * 0.5 + WALL * 0.5)), Vector3(well.size.x + WALL * 2.0, size.y, WALL)])
+			found.append([_at(middle.x + s * (well.size.x * 0.5 + WALL * 0.5), size.y * 0.5, middle.y), Vector3(WALL, size.y, well.size.y)])
+	if model.storage == Kind.CHEST:
+		found.append([_open_lid(size), Vector3(size.x, 0.05, size.z)])
+	return found
+
+
+static func _open_lid(size: Vector3) -> Transform3D:
+	# Leaning back a little on its hinges.
+	var lean := Basis(Vector3.RIGHT, -1.7)
+	return Transform3D(lean, Vector3(0, size.y + 0.01, -size.z * 0.5 - 0.02) + lean * Vector3(0, 0, size.z * 0.5))
+
+
 ## One more thing on the heap in a well.
-static func _lay(thing: Cargo, index: int, well: Rect2, height: float) -> Node3D:
-	var node := CargoModels.lying(thing)
+static func _lay(thing: Cargo, index: int, well: Rect2, height: float) -> Transform3D:
 	var long: Vector2 = thing.look().get("model", Vector2(0.18, 0.14))
 	# Fish lie along the longer side.
 	var is_along := well.size.x >= well.size.y
@@ -50,9 +87,7 @@ static func _lay(thing: Cargo, index: int, well: Rect2, height: float) -> Node3D
 	if not is_along:
 		at = Vector2(at.y, at.x)
 	var level := minf(float(index) / layer_size * 0.055, height * 0.62)
-	node.position = Vector3(well.get_center().x + at.x, height * FALSE_BOTTOM + 0.04 + level, well.get_center().y + at.y)
-	node.rotation.y = turn + (PI / 2 if is_along else 0.0)
-	return node
+	return Transform3D(Basis(Vector3.UP, turn + (PI / 2 if is_along else 0.0)), Vector3(well.get_center().x + at.x, height * FALSE_BOTTOM + 0.04 + level, well.get_center().y + at.y))
 
 
 ## The insides, seen from above.
@@ -101,9 +136,7 @@ static func _container(model: BoatModel, is_closed: bool) -> Mesh:
 	if is_closed:
 		_lid(made, Transform3D(Basis.IDENTITY, Vector3(0, size.y + 0.02, 0)), size, model.storage == Kind.CHEST)
 	elif model.storage == Kind.CHEST:
-		# Leaning back a little on its hinges.
-		var lean := Basis(Vector3.RIGHT, -1.7)
-		_lid(made, Transform3D(lean, Vector3(0, size.y + 0.01, -size.z * 0.5 - 0.02) + lean * Vector3(0, 0, -size.z * 0.5) * -1.0), size, true)
+		_lid(made, _open_lid(size), size, true)
 	return made.build()
 
 

@@ -5,7 +5,7 @@ extends CharacterBody3D
 @export var walk_speed := 5.0
 @export var run_speed := 9.0
 @export var acceleration := 9.0
-## With a crate or a big fish in the arms. Nobody runs or jumps with that.
+## With a crate or a big fish in the arms. Nobody runs or jumps with that, but with a small one.
 @export var carrying_speed := 3.6
 @export var jump_speed := 5.0
 @export var gravity := 14.0
@@ -141,19 +141,32 @@ func view() -> Vector3:
 	return Basis(Vector3.UP, _yaw) * Vector3.FORWARD
 
 
+func eyes() -> Vector3:
+	return global_position + Vector3.UP * eye_height
+
+
+## Where the dot in the middle of the view points: from where, and in which direction.
+func aim() -> Array[Vector3]:
+	return [_camera.global_position, -_camera.global_basis.z]
+
+
+func _is_loaded() -> bool:
+	return burden != null and burden.bundle.is_heavy()
+
+
 ## Picks something up. It must not be in the tree.
 func take(what: Burden) -> void:
 	burden = what
 	_grasp = 0.0
 	_body.add_child(what)
-	what.set_solid(false)
 
 
-## Lets go of it. It leaves the tree.
+## Lets go of it. It is gone after this frame.
 func let_go() -> Burden:
 	var what := burden
 	burden = null
 	_body.remove_child(what)
+	what.queue_free()
 	return what
 
 
@@ -191,14 +204,14 @@ func _physics_process(delta: float) -> void:
 	_until_free -= delta
 	var is_free := listening_to == null and _until_free <= 0.0 and not _is_in_bed and _lying <= 0.0
 	var wish := Input.get_vector("turn_left", "turn_right", "move_forward", "move_back") if is_free else Vector2.ZERO
-	var speed := carrying_speed if burden else run_speed if Input.is_action_pressed(GameInput.RUN) else walk_speed
+	var speed := carrying_speed if _is_loaded() else run_speed if Input.is_action_pressed(GameInput.RUN) else walk_speed
 	var target := Basis(Vector3.UP, _yaw) * Vector3(wish.x, 0.0, wish.y) * speed
 	var weight := 1.0 - exp(-(acceleration if is_on_floor() else acceleration * 0.25) * delta)
 	velocity.x = lerpf(velocity.x, target.x, weight)
 	velocity.z = lerpf(velocity.z, target.z, weight)
 	if not is_on_floor():
 		velocity.y -= gravity * delta
-	elif is_free and burden == null and Input.is_action_just_pressed(GameInput.JUMP):
+	elif is_free and not _is_loaded() and Input.is_action_just_pressed(GameInput.JUMP):
 		velocity.y = jump_speed
 
 	var before := global_position

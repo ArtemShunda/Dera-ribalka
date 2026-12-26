@@ -41,23 +41,6 @@ static func lying(thing: Cargo) -> Node3D:
 	return node
 
 
-## A crate with these things in it.
-static func filled_crate(things: Array[Cargo]) -> Node3D:
-	var node := Node3D.new()
-	_show(node, crate())
-	for i in things.size():
-		var layer := i / 5
-		var spot := i % 5
-		var shown := lying(things[i])
-		shown.rotation.y = PI / 2 + [0.1, -0.12, 0.2 + PI, -0.3, 0.35][spot]
-		shown.position = Vector3([0.0, 0.0, 0.02, -0.03, 0.01][spot], [0.065, 0.065, 0.12, 0.165, 0.2][spot] + layer * 0.06, [-0.08, 0.08, 0.0, -0.06, 0.06][spot])
-		if not things[i].is_fish():
-			# Blocks and coils sit in a corner, half under the fish.
-			shown.position = Vector3(0.11 if i % 2 else -0.11, 0.09 + layer * 0.06 + 0.02 * spot, 0.05)
-		node.add_child(shown)
-	return node
-
-
 static func _show(on: Node3D, mesh: Mesh) -> MeshInstance3D:
 	var shown := MeshInstance3D.new()
 	shown.mesh = mesh

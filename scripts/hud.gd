@@ -11,6 +11,8 @@ var _hold_page := HoldPage.new()
 ## What just happened, above the prompt.
 var _news := Label.new()
 var _news_fade: Tween
+## The white dot in the middle, to aim at things with.
+var _dot := Control.new()
 
 @onready var _prompt: Label = $Prompt
 @onready var _title: Label = $Title
@@ -37,6 +39,11 @@ func _ready() -> void:
 	_news.add_theme_font_size_override("font_size", 28)
 	_news.modulate.a = 0.0
 	add_child(_news)
+	_dot.set_anchors_preset(Control.PRESET_CENTER)
+	_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dot.draw.connect(func() -> void: _dot.draw_circle(Vector2.ZERO, 2.6, Color(1, 1, 1, 0.85), true, -1.0, true))
+	_dot.hide()
+	add_child(_dot)
 	# After the map, so that it hears of a key first.
 	add_child(_dialogue)
 	_dialogue.closed.connect(func() -> void:
@@ -107,6 +114,10 @@ func talk_to(who: Villager) -> void:
 
 func is_talking() -> bool:
 	return _dialogue.is_open
+
+
+func show_dot(is_shown: bool) -> void:
+	_dot.visible = is_shown
 
 
 func is_hold_open() -> bool:

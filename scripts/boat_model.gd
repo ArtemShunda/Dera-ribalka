@@ -22,12 +22,14 @@ enum Helm { CABIN, SEAT }
 @export var hold_color := Color(0.66, 0.2, 0.13)
 ## An open boat has a canvas instead of a hatch.
 @export var has_canvas := false
-## Where the crate stands that is packed at a jetty: x, height, z and turn.
+## Where the crates stand at a jetty, for carrying things ashore: x, height, z and turn.
 @export var crate_place := Vector4(-0.6, 0.5, 1.6, 0)
 ## What the catch is seen in on deck, only for show: where it stands (x, height, z and turn), and how large it is.
 @export var storage := DeckStorage.Kind.BOX
 @export var storage_place := Vector4(0.6, 0.5, 1.7, 1.571)
 @export var storage_size := Vector3(0.9, 0.3, 0.42)
+## Where the gangplank comes on board at a jetty: how far astern.
+@export var boarding := 1.2
 
 @export_group("Light")
 ## How many metres the lamp reaches at night: first as the boat is bought, then after each upgrade.
