@@ -16,6 +16,8 @@ const MARGIN := 16.0
 ## The part of the sheet with the boat, and the height of the calm sea in it.
 const SEA := Rect2(34, 30, 706, 410)
 const WATER := 245.0
+## Half the width and the depth that there is room for in it. Larger holds are drawn smaller.
+const ROOM := Vector2(304, 256)
 ## Where things lie that are still loose on deck.
 const TRAY := Rect2(34, 484, 706, 86)
 const SLOT := 115.0
@@ -372,9 +374,15 @@ func _ship_at(share: float) -> Transform2D:
 	return _ship_before.interpolate_with(_ship, share)
 
 
+func _zoom() -> float:
+	var whole := hold.model.hold_size + Vector2.ONE * CargoHold.WALL
+	return minf(1.0, minf(ROOM.x / whole.x, ROOM.y / whole.y))
+
+
 func _place_ship() -> void:
-	var rise := hold.model.hold_size.y * 0.42 + 2.0
-	_ship = Transform2D(_heel, Vector2(SEA.get_center().x, WATER - rise + _sink + _wave(SEA.get_center().x) * 0.8))
+	var zoom := _zoom()
+	var rise := hold.model.hold_size.y * zoom * 0.42 + 2.0
+	_ship = Transform2D(_heel, Vector2.ONE * zoom, 0.0, Vector2(SEA.get_center().x, WATER - rise + _sink + _wave(SEA.get_center().x) * 0.8))
 
 
 ## 0 in calm water, 1 in a storm. Jetties are sheltered.
@@ -544,7 +552,8 @@ func _grab(item: Item) -> void:
 	if item.slot >= 0:
 		item.process_mode = Node.PROCESS_MODE_INHERIT
 		item.freeze = false
-		item.transform = _ship.affine_inverse() * Transform2D(0.0, item.position)
+		# Without the zoom: bodies must keep their size.
+		item.transform = Transform2D(-_heel, _ship.affine_inverse() * item.position)
 		item.before = item.transform
 		item.now = item.transform
 		item.slot = -1
