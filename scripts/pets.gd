@@ -15,6 +15,8 @@ class Dog extends Node3D:
 	const AGILITY := 4.5
 	const MOST := 1.1
 
+	## Those it walks around.
+	var others: Array[Node3D] = []
 	var _master: Resident
 	var _neck := MeshInstance3D.new()
 	var _head := MeshInstance3D.new()
@@ -91,6 +93,20 @@ class Dog extends Node3D:
 		# It does not twist its neck for somebody behind it.
 		_sees_player = _is_glad and absf(_to_player.y) < (2.0 if _sees_player else 1.6)
 
+	## Bends a step that would lead into somebody, so that it goes past them.
+	func _around(step: Vector3) -> Vector3:
+		for other in others:
+			if other == self or not Resident._is_about(other):
+				continue
+			var to := (other.position - position) * Vector3(1, 0, 1)
+			if to.length() > 0.6 or to.length() < 0.01 or step.dot(to) <= 0.0:
+				continue
+			var aside := to.normalized().cross(Vector3.UP)
+			if aside.dot(step) < -0.3 * step.length():
+				aside = -aside
+			step = (aside - to.normalized() * clampf((0.55 - to.length()) * 4.0, 0.0, 1.0)).normalized() * step.length()
+		return step
+
 	## A dog holds its head still, looks at something else, and holds still again.
 	func _look(delta: float, going: float) -> void:
 		_dwell -= delta
@@ -117,11 +133,15 @@ class Dog extends Node3D:
 		_time += delta
 		_joy = move_toward(_joy, 1.0 if _is_glad else 0.0, delta * 2.5)
 		var way := _goal() - position
+		if _master._blocked > 0.2 and _master.position.distance_to(position) < 1.3:
+			# It lets its master pass.
+			way = _master._heading.cross(Vector3.UP) * 1.2
 		var distance := Vector2(way.x, way.z).length()
 		var wish := clampf(distance * 1.7, 0.0, 3.6) if distance > (0.15 if _speed > 0.0 else 0.7) else 0.0
 		_speed = move_toward(_speed, wish, delta * 5.0)
 		if _speed > 0.05 and distance > 0.02:
 			var step := way * Vector3(1, 0, 1) / distance * minf(_speed * delta, distance)
+			step = _around(step)
 			position += step
 			position.y = _height.call(position.x, position.z)
 			_walked += step.length()

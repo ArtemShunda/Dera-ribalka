@@ -92,11 +92,11 @@ func begin(floor_plan: VillageRoads, door: Vector3, is_here: bool, seconds: floa
 	_home = door
 	if is_here:
 		_choose_stop()
-		position = _stop.place
+		_put(_stop.front)
 		rotation.y = _stop.yaw
 		_mark_trail(position)
 		_wait = randf_range(0.3, 1.0) * stay.y
-		_seated = 1.0 if _stop.act in SITTING else 0.0
+		_be_seated()
 		_lying = 1.0 if _stop.act == Act.SLEEP else 0.0
 		_dress_for_bed(_lying > 0.0)
 	else:

@@ -127,6 +127,10 @@ func _add_tenants() -> void:
 		who.begin(floor_plan, _rooms.door_place(), is_here, maxf(way, 6.0))
 		add_child(who)
 		tenants.append(who)
+	var everybody: Array[Node3D] = []
+	everybody.assign(tenants)
+	for who in tenants:
+		who.meet(everybody)
 	# Nobody else sleeps in a bed that is made.
 	for i in range(names.size(), _rooms.beds.size()):
 		var made := LowPoly.new(311)

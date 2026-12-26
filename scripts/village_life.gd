@@ -83,10 +83,10 @@ static func _is_free(island: Island, spot: Vector2, yaw: float, half: Vector2, o
 func _lay_roads() -> void:
 	roads = VillageRoads.new(_terrain.surface_height)
 	for path in _island.paths().slice(0, 3 + _island.village_lanes.size()):
-		roads.add_street(_real(path))
+		roads.add_street(_past_lamps(path))
 	for sight in _island.sights():
 		if sight[0] == Island.Sight.LAKE:
-			roads.add_street(_real(sight[2]))
+			roads.add_street(_past_lamps(sight[2]))
 	var houses := _island.house_places()
 	for i in houses.size():
 		if i == 0 or i == _island.shop_index():
@@ -98,10 +98,23 @@ func _lay_roads() -> void:
 		roads.add_street(PackedVector3Array([at * Vector3(0, 0, depth + 3.2), at * Vector3(0, 0, depth + 2.0)]))
 		roads.add_street(PackedVector3Array([at * Vector3(0, 0, depth + 2.0), at * Vector3(0, 0.15, depth + 1.0), _inside(at, depth)]), true)
 		if i % 4 == 2:
-			_seats[_homes.size()] = Stop.new(at * Vector3(-plan.size.x * 0.31, 0, depth + 0.45), houses[i].z + PI, Act.SIT)
+			_seats[_homes.size()] = _on_bench(at * Transform3D(Basis.IDENTITY, Vector3(-plan.size.x * 0.31, 0, depth + 0.45)))
 		_homes.append(at)
 		_numbers.append(i)
 		_depths.append(depth)
+
+
+## The way along a path in real metres. A lamp post stands at the very end of every lane, so
+## whatever begins or ends there goes past it.
+func _past_lamps(path: PackedVector3Array) -> PackedVector3Array:
+	var street := _real(path)
+	for lane in _island.lanes():
+		for i: int in [0, street.size() - 1]:
+			if Vector2(path[i].x - lane[-1].x, path[i].z - lane[-1].z).length() < 0.05:
+				var on := (lane[-1] - lane[-2]) * Vector3(1, 0, 1)
+				roads.keep_off(street[i], 0.8)
+				street[i] = _grounded(street[i] + on.normalized().cross(Vector3.UP) * 0.9)
+	return street
 
 
 func _people() -> void:
@@ -150,7 +163,7 @@ func _people() -> void:
 		roads.add_branch(behind)
 		roads.add_street(PackedVector3Array([behind, racks[i].place]))
 	for seat: Stop in _seats.values():
-		roads.add_branch(seat.place)
+		_lead_to_bench(seat)
 
 	var free := range(_homes.size())
 	var sunny := _seats.keys()
@@ -167,9 +180,15 @@ func _people() -> void:
 		miner.stops.append(_seats[sunny[0]])
 		free.erase(sunny[0])
 	if _island.has_lake():
+		var seat := _on_bench(spots.lake_bench)
+		# The path comes from behind it.
 		var bench: Transform3D = spots.lake_bench
-		var seat := Stop.new(bench.origin, bench.basis.get_euler().y + PI, Act.SIT)
-		roads.add_branch(seat.place)
+		var side := 1.0 if roads.distance_to(bench * Vector3(2.1, 0, 0)) < roads.distance_to(bench * Vector3(-2.1, 0, 0)) else -1.0
+		for end: float in [-0.55, 0.55]:
+			roads.keep_off(bench * Vector3(end, 0, 0), 0.85)
+		roads.add_branch(_grounded(bench * Vector3(side * 2.1, 0, 0)))
+		roads.add_street(PackedVector3Array([_grounded(bench * Vector3(side * 2.1, 0, 0)), _grounded(bench * Vector3(side * 1.5, 0, 1.1)), _grounded(bench * Vector3(0, 0, 0.98))]))
+		_lead_to_bench(seat)
 		miner.stops.append(seat)
 	miner.stops.append(outlook)
 	_move_in(miner, sunny[0] if not sunny.is_empty() else free.pop_front())
@@ -279,6 +298,12 @@ func _people() -> void:
 	var dog := Pets.Dog.new(deckhand, _terrain.surface_height)
 	add_child(dog)
 	_creatures.append(dog)
+	var everybody: Array[Node3D] = []
+	everybody.assign(residents)
+	everybody.append(dog)
+	for who in residents:
+		who.meet(everybody)
+	dog.others = everybody
 
 
 ## Those who live in the houses that would stand empty otherwise.
@@ -294,7 +319,9 @@ func _more_people(free: Array, water: Stop, talks: Array[Stop], outlook: Stop, r
 			"Something tore this one clean through. No rock does that.",
 		])
 		var seat: Stop = _seats[sunny[0]]
-		mender.stops.append(Stop.new(seat.place, seat.yaw, Act.MEND))
+		var work := Stop.new(seat.place, seat.yaw, Act.MEND)
+		work.front = seat.front
+		mender.stops.append(work)
 		mender.stops.append_array(racks + [outlook])
 		mender.stay = Vector2(40, 90)
 		mender.pace = 1.05
@@ -384,6 +411,20 @@ func _animals() -> void:
 	var gulls := Gulls.new(jetty * Vector3(0, 0, length), 1.15, 5, spots.gull_posts)
 	add_child(gulls)
 	_creatures.append(gulls)
+
+
+## A seat on a bench that looks along its +Z. One stands before it and sits down backwards.
+func _on_bench(bench: Transform3D) -> Stop:
+	var seat := Stop.new(_grounded(bench.origin), bench.basis.get_euler().y + PI, Act.SIT)
+	seat.front = _grounded(bench * Vector3(0, 0, 0.48))
+	return seat
+
+
+## A way to the front of a bench, and not through it.
+func _lead_to_bench(seat: Stop) -> void:
+	var ahead := (seat.front - seat.place).normalized()
+	roads.add_branch(_grounded(seat.front + ahead * 0.5))
+	roads.add_street(PackedVector3Array([_grounded(seat.front + ahead * 0.5), seat.front]))
 
 
 func _inside(home: Transform3D, depth: float) -> Vector3:
