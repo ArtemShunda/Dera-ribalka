@@ -7,7 +7,7 @@ const SIZE := SeaMap.SHEET_SIZE
 const ROUTE_FROM := Vector2(250.0, 470.0)
 const ROUTE_TO := Vector2(950.0, 470.0)
 const HINTS: Array[String] = [
-	"M opens the map, where you can mark things down.",
+	"%s opens the map, where you can mark things down.",
 	"Yellow buoys warn of rocks.",
 	"Coming in from the sea, red buoys are on the left and green ones on the right.",
 	"The waves are calmer near the islands.",
@@ -39,7 +39,7 @@ func _init(title: String, subtitle: String) -> void:
 	drawing.title = title
 	SeaMap.put_on_easel(self, drawing, Vector2.ZERO, SIZE)
 	_add_text(subtitle, 372.0, 26, 0.75)
-	_add_text(HINTS.pick_random(), 560.0, 22, 0.75)
+	_add_text(HINTS.pick_random().replace("%s", GameInput.key_name(GameInput.MAP)), 560.0, 22, 0.75)
 	_needle.position = _Drawing.COMPASS
 	add_child(_needle)
 	add_child(_boat)

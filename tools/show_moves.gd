@@ -1,6 +1,6 @@
 extends SceneTree
 ## Shows what people do, moment by moment, in one picture for each kind of work.
-## Run with: --script tools/show_moves.gd -- <folder> [shop] [walk] [work] [gestures]
+## Run with: --script tools/show_moves.gd -- <folder> [shop] [walk] [work] [gestures] [crouch]
 
 const CELL := Vector2i(320, 420)
 ## Time, how much he minds the player, where the player is, seconds since the last word and since he saw them.
@@ -39,7 +39,7 @@ func _initialize() -> void:
 	var wanted := OS.get_cmdline_user_args().slice(1)
 	for f in 5:
 		await process_frame
-	for kind: String in ["shop", "walk", "work", "gestures"]:
+	for kind: String in ["shop", "walk", "work", "gestures", "crouch"]:
 		if wanted.is_empty() or kind in wanted:
 			_sheet = Image.create(CELL.x * 6, CELL.y * 2, false, Image.FORMAT_RGB8)
 			_count = 0
@@ -82,6 +82,21 @@ func _walk() -> void:
 				body.apply(BodyPose.walk(shot[0], shot[1]))
 				await _snap()
 		body.free()
+
+
+## Going down, creeping ahead, back and aside, from the side and from the front.
+func _crouch() -> void:
+	var body := FolkBody.dressed(PlayerLook.new())
+	_world.add_child(body)
+	for is_side: bool in [true, false]:
+		body.rotation.y = PI / 2 if is_side else PI
+		_look(Vector3(0.6, 1.3, 4.6) if is_side else Vector3(0, 1.3, 4.6))
+		for shot: Array in [[0.5, 0.0, Vector2.ZERO], [1.0, 0.0, Vector2.ZERO], [1.0, 0.05, Vector2(0, 1)], [1.0, 0.55, Vector2(0, 1)], [1.0, 0.3, Vector2(0, -1)], [1.0, 0.3, Vector2(1, 0)]]:
+			var pose := BodyPose.stand(1.0) if shot[2] == Vector2.ZERO else BodyPose.mix(BodyPose.stand(1.0), BodyPose.walk(shot[1], 0.45, shot[2]), 0.62)
+			pose.duck(shot[0])
+			body.apply(pose)
+			await _snap()
+	body.free()
 
 
 func _gestures() -> void:

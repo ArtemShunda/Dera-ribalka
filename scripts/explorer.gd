@@ -7,6 +7,7 @@ extends CharacterBody3D
 @export var acceleration := 9.0
 ## With a crate or a big fish in the arms. Nobody runs or jumps with that, but with a small one.
 @export var carrying_speed := 3.6
+@export var crouching_speed := 2.2
 @export var jump_speed := 5.0
 @export var gravity := 14.0
 @export var eye_height := 1.65
@@ -42,6 +43,12 @@ const SHOULDER := Vector2(0.75, 2.4)
 const CHANGING_TIME := 0.35
 ## The view keeps this far from walls and the ground, and above water.
 const VIEW_ROOM := 0.2
+## How far the eyes come down in a crouch, how tall the player is then, and seconds to get there.
+const CROUCH_DROP := 0.6
+const CROUCHED_HEIGHT := 1.15
+const CROUCHING_TIME := 0.22
+## Crouching in the water, the eyes stay this far above it.
+const DRY_EYES := 0.3
 ## How far the lantern in the hand shines, in metres.
 const LANTERN_REACH := 10.0
 
@@ -103,19 +110,28 @@ var _outside := 0.0
 var _reach := Vector2.ZERO
 var _view_shape := SphereShape3D.new()
 var _is_in_bed := false
+## Whether the player crouches, whether the key for it was switched on, and how far down they are: 0 to 1.
+var is_crouching := false
+var _wants_crouch := false
+var _crouch := 0.0
 ## The bed as somebody's place in it, see Rooms.beds, and how far the player lies in it: 0 to 1.
 var _bed := Transform3D.IDENTITY
 var _lying := 0.0
 
+@onready var _collider: CollisionShape3D = $CollisionShape3D
+@onready var _height: float = (_collider.shape as CapsuleShape3D).height
 @onready var _camera: Camera3D = $Camera
 @onready var _usual_fov := _camera.fov
 @onready var _soft_step: AudioStreamPlayer = $SoftStep
 @onready var _wood_step: AudioStreamPlayer = $WoodStep
+@onready var _step_volumes := { _soft_step: _soft_step.volume_linear, _wood_step: _wood_step.volume_linear }
 
 
 func _ready() -> void:
 	collision_mask |= BoatDeck.STEPS_LAYER
 	GameInput.ensure()
+	# It changes its height, and scenes share it.
+	_collider.shape = _collider.shape.duplicate()
 	_body.top_level = true
 	_body.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(_body)
@@ -166,7 +182,7 @@ func view() -> Vector3:
 
 
 func eyes() -> Vector3:
-	return global_position + Vector3.UP * eye_height
+	return global_position + Vector3.UP * (eye_height - CROUCH_DROP * _crouch)
 
 
 ## Where the dot in the middle of the view points: from where, and in which direction.
@@ -286,6 +302,8 @@ func _hold_out(pose: BodyPose, delta: float) -> BodyPose:
 	# Through one's own eyes it is held higher, or it would not be seen.
 	var outside := clampf(_reach.length() / 0.7, 0.0, 1.0)
 	var spot := Vector3(0.4, 1.55, -0.76).lerp(Vector3(0.29, 1.2, -0.4), outside)
+	# In a crouch the eyes come closer to it: they go down further than the hips. The arm cannot reach much further out.
+	spot += Vector3(0, -0.07, -0.12) * _crouch * (1.0 - outside)
 	# So close to the eyes, the whole lantern would not fit in the view.
 	_prop.scale = Vector3.ONE * (lerpf(0.62, 1.0, outside) if thing and thing.kind == "Lantern" else 1.0)
 	var is_lantern := thing == null or thing.kind == "Lantern"
@@ -316,23 +334,26 @@ func _place_prop() -> void:
 
 ## Turns the view by a mouse movement in pixels.
 func turn(pixels: Vector2) -> void:
-	var angle := pixels * deg_to_rad(sensitivity)
+	var angle := pixels * deg_to_rad(sensitivity) * GameInput.mouse_speed
 	_yaw = wrapf(_yaw - angle.x, -PI, PI)
-	_pitch = clampf(_pitch + (angle.y if invert_y else -angle.y), deg_to_rad(-85.0), deg_to_rad(85.0))
+	_pitch = clampf(_pitch + (angle.y if invert_y != GameInput.is_y_inverted else -angle.y), deg_to_rad(-85.0), deg_to_rad(85.0))
 
 
 func _physics_process(delta: float) -> void:
 	_until_free -= delta
 	var is_free := listening_to == null and _until_free <= 0.0 and not _is_in_bed and _lying <= 0.0
 	var wish := Input.get_vector("turn_left", "turn_right", "move_forward", "move_back") if is_free else Vector2.ZERO
-	var speed := carrying_speed if _is_loaded() else run_speed if Input.is_action_pressed(GameInput.RUN) else walk_speed
+	# The key that gets up does not jump as well.
+	var was_crouching := is_crouching
+	_choose_crouch(is_free)
+	var speed := crouching_speed if is_crouching else carrying_speed if _is_loaded() else run_speed if Input.is_action_pressed(GameInput.RUN) else walk_speed
 	var target := Basis(Vector3.UP, _yaw) * Vector3(wish.x, 0.0, wish.y) * speed
 	var weight := 1.0 - exp(-(acceleration if is_on_floor() else acceleration * 0.25) * delta)
 	velocity.x = lerpf(velocity.x, target.x, weight)
 	velocity.z = lerpf(velocity.z, target.z, weight)
 	if not is_on_floor():
 		velocity.y -= gravity * delta
-	elif is_free and not _is_loaded() and Input.is_action_just_pressed(GameInput.JUMP):
+	elif is_free and not _is_loaded() and not was_crouching and Input.is_action_just_pressed(GameInput.JUMP):
 		velocity.y = jump_speed
 
 	var before := global_position
@@ -341,13 +362,54 @@ func _physics_process(delta: float) -> void:
 	_step(Vector2(global_position.x - before.x, global_position.z - before.z).length())
 
 
+## Down while the key is held, or from one press to the next. Under something low the player stays down.
+func _choose_crouch(is_free: bool) -> void:
+	if not GameInput.is_crouch_switched:
+		_wants_crouch = Input.is_action_pressed(GameInput.CROUCH)
+	elif is_free and Input.is_action_just_pressed(GameInput.CROUCH):
+		_wants_crouch = not is_crouching
+	elif is_free and Input.is_action_just_pressed(GameInput.JUMP):
+		_wants_crouch = false
+	if _is_in_bed or _lying > 0.0:
+		_wants_crouch = false
+	if _wants_crouch == is_crouching or is_crouching and not _can_stand_up():
+		return
+	is_crouching = _wants_crouch
+	var shape := _collider.shape as CapsuleShape3D
+	shape.height = CROUCHED_HEIGHT if is_crouching else _height
+	_collider.position.y = shape.height * 0.5
+
+
+func _can_stand_up() -> bool:
+	var query := PhysicsShapeQueryParameters3D.new()
+	var ball := SphereShape3D.new()
+	# A little thinner than the player, who may lean on a wall.
+	ball.radius = (_collider.shape as CapsuleShape3D).radius - 0.04
+	query.shape = ball
+	query.transform.origin = global_position + Vector3.UP * (CROUCHED_HEIGHT - ball.radius - 0.04)
+	query.motion = Vector3.UP * (_height - CROUCHED_HEIGHT + 0.04)
+	query.collision_mask = collision_mask
+	query.exclude = [get_rid()]
+	return get_world_3d().direct_space_state.cast_motion(query)[0] >= 1.0
+
+
+## Moves the eyes and the body down or up, but not into the waves.
+func _sink(delta: float, feet: Vector3) -> void:
+	var goal := 1.0 if is_crouching else 0.0
+	if is_crouching and level:
+		var above := feet.y + eye_height - float(level.call("water_height", feet)) - DRY_EYES
+		goal = clampf(above / CROUCH_DROP, 0.0, 1.0)
+	_crouch = move_toward(_crouch, goal, delta / CROUCHING_TIME)
+
+
 # Runs every drawn frame (not every physics tick) so mouse movement feels immediate.
 func _process(delta: float) -> void:
 	var feet := get_global_transform_interpolated().origin
 	# Small ledges are smoothed out, falls are not.
 	_eyes_y = lerpf(_eyes_y, feet.y, 1.0 - exp(-22.0 * delta))
 	_eyes_y = clampf(_eyes_y, feet.y - 0.4, feet.y + 0.4)
-	var eyes := Vector3(feet.x, _eyes_y + eye_height, feet.z)
+	_sink(delta, feet)
+	var eyes := Vector3(feet.x, _eyes_y + eye_height - CROUCH_DROP * smoothstep(0.0, 1.0, _crouch), feet.z)
 	# People are looked at from where the view was, which is not in the eyes when it is outside.
 	_listen(delta, eyes if _outside <= 0.0 else _camera.global_position)
 	# Seen from outside, the view does not nod with every step.
@@ -465,6 +527,7 @@ func _move_body(delta: float, feet: Vector3) -> void:
 	pose = BodyPose.mix(pose, BodyPose.jump(clampf(velocity.y / jump_speed, -1.0, 1.0)), smoothstep(0.0, 1.0, _in_air))
 	pose.hips.y -= _landing * 0.26
 	pose.spine.x -= _landing * 0.3
+	pose.duck(smoothstep(0.0, 1.0, _crouch) * (1.0 - _in_air))
 	if burden:
 		_grasp = move_toward(_grasp, 1.0, delta * 5.0)
 		var holding := BodyPose.mix(pose, pose, 0.0)
@@ -540,7 +603,8 @@ func _stay_ashore(before: Vector3) -> void:
 func _step(distance: float) -> void:
 	if not is_on_floor():
 		return
-	_walked += distance
+	# Bent knees make shorter steps.
+	_walked += distance * lerpf(1.0, 1.6, _crouch)
 	_bob = -absf(sin(_walked / step_length * PI)) * head_bob
 	if _walked < step_length:
 		return
@@ -548,5 +612,6 @@ func _step(distance: float) -> void:
 	_steps += 1
 	var on_wood: bool = level != null and level.call("is_on_wood", global_position)
 	var player := _wood_step if on_wood else _soft_step
+	player.volume_linear = _step_volumes[player] * lerpf(1.0, 0.4, _crouch)
 	player.pitch_scale = randf_range(0.88, 1.12)
 	player.play()

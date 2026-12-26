@@ -1,15 +1,20 @@
 extends SceneTree
 ## Walks from the jetty onto every moored boat and wanders and jumps about at random, in fair weather and in a
-## storm. Says whether the player gets on board, reaches every container and crate, and ever gets stuck.
-## Run with: --headless --fixed-fps 60 --script tools/check_deck.gd -- [boat ...], best one process per boat.
+## storm, and with "crouch" goes down and up on the way. Says whether the player gets on board, reaches every container and crate, and ever gets stuck.
+## Run with: --headless --fixed-fps 60 --script tools/check_deck.gd -- [crouch] [boat ...], best one process per boat.
 
 const BOATS: Array[String] = ["skiff", "cutter", "smack", "crabber", "tug", "trawler"]
 const SECONDS := 60
 const WAYS: Array[StringName] = [&"move_forward", &"move_back", &"turn_left", &"turn_right"]
 
 
+var _with_crouch := false
+
+
 func _initialize() -> void:
-	var wanted := OS.get_cmdline_user_args()
+	var wanted := Array(OS.get_cmdline_user_args())
+	_with_crouch = "crouch" in wanted
+	wanted.erase("crouch")
 	for title in BOATS:
 		if not wanted.is_empty() and title not in wanted:
 			continue
@@ -67,6 +72,11 @@ func _check(title: String, weather: Climate.Weather) -> void:
 			Input.action_press(WAYS[randi() % 2])
 			if randf() < 0.6:
 				Input.action_press(WAYS[2 + randi() % 2])
+		if _with_crouch and f % 110 == 0:
+			if f % 220 == 0:
+				Input.action_press(GameInput.CROUCH)
+			else:
+				Input.action_release(GameInput.CROUCH)
 		if f % 47 == 0:
 			Input.action_press(GameInput.JUMP)
 		elif f % 47 == 3:
@@ -100,7 +110,7 @@ func _check(title: String, weather: Climate.Weather) -> void:
 				await physics_frame
 			anchor = player.global_position
 			strayed = 1.0
-	for way in WAYS:
+	for way in WAYS + [GameInput.CROUCH]:
 		Input.action_release(way)
 	var reached := ""
 	for goal: String in nearest:

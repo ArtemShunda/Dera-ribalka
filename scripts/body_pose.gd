@@ -4,6 +4,8 @@ extends RefCounted
 ## The body faces -Z and stands on y = 0. Arrays hold the left side first, then the right.
 
 const HIP_HEIGHT := 0.945
+## How far the hips come down in a crouch.
+const DUCKING := 0.4
 ## How many different gestures there are.
 const GESTURES := 4
 
@@ -184,6 +186,18 @@ static func jump(rise: float) -> BodyPose:
 	for i in 2:
 		pose.point(i, Vector3((1 - i * 2) * 0.3, 0.2, -1), Vector3((i * 2 - 1) * 0.8, -0.35, -0.3), 0.15)
 	return pose
+
+
+## Bends the knees and the back, so far from 0 to 1. The hands and the look ahead come along.
+func duck(amount: float) -> void:
+	var drop := DUCKING * amount
+	hips += Vector3(0, -drop, 0.1 * amount)
+	spine.x -= 0.42 * amount
+	head.x += 0.3 * amount
+	for i in 2:
+		var side := i * 2.0 - 1.0
+		feet[i].x += side * 0.05 * amount
+		hands[i] += Vector3(side * 0.02 * amount, -drop, -0.2 * amount)
 
 
 ## Sitting with the hands on the knees.

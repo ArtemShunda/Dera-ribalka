@@ -81,9 +81,9 @@ func _process(delta: float) -> void:
 
 ## Turns the camera by a mouse movement in pixels.
 func turn(pixels: Vector2) -> void:
-	var angle := pixels * deg_to_rad(sensitivity)
+	var angle := pixels * deg_to_rad(sensitivity) * GameInput.mouse_speed
 	_yaw = wrapf(_yaw - angle.x, -PI, PI)
-	_pitch += -angle.y if invert_y else angle.y
+	_pitch += -angle.y if invert_y != GameInput.is_y_inverted else angle.y
 	_pitch = clampf(_pitch, deg_to_rad(min_pitch), deg_to_rad(max_pitch))
 	_idle_time = 0.0
 
