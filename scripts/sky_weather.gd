@@ -81,8 +81,8 @@ const DAY := {
 	murk = 0.0,
 	warmth = 0.0,
 }
-const HOURS: Array = [[0.0, NIGHT], [4.5, NIGHT], [5.8, TWILIGHT], [7.0, GOLDEN], [10.0, DAY], [16.0, DAY],
-		[18.8, GOLDEN], [20.2, TWILIGHT], [21.5, NIGHT], [24.0, NIGHT]]
+const HOURS: Array = [[0.0, NIGHT], [4.5, NIGHT], [5.8, TWILIGHT], [7.0, GOLDEN], [8.3, DAY], [17.7, DAY],
+		[18.9, GOLDEN], [20.2, TWILIGHT], [21.5, NIGHT], [24.0, NIGHT]]
 
 ## How much of the day's view lamps shine through at night. For all else see Boat.night_view().
 const NIGHT_LAMP_VIEW := 0.75

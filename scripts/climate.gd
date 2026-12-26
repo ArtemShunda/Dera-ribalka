@@ -22,15 +22,15 @@ const LOOKS := {
 ## How likely each weather is to follow, so that a storm always builds up and dies down.
 const NEXT := {
 	Weather.CLEAR: { Weather.CLOUDY: 1.0 },
-	Weather.CLOUDY: { Weather.CLEAR: 0.68, Weather.RAIN: 0.32 },
+	Weather.CLOUDY: { Weather.CLEAR: 0.73, Weather.RAIN: 0.27 },
 	Weather.MIST: { Weather.CLEAR: 0.7, Weather.CLOUDY: 0.3 },
 	Weather.RAIN: { Weather.CLOUDY: 0.72, Weather.STORM: 0.28 },
 	Weather.STORM: { Weather.RAIN: 1.0 },
 }
 ## Shortest and longest time that each weather stays, in game hours.
 const LASTS := {
-	Weather.CLEAR: Vector2(6.0, 12.0),
-	Weather.CLOUDY: Vector2(2.0, 4.0),
+	Weather.CLEAR: Vector2(10.0, 20.0),
+	Weather.CLOUDY: Vector2(1.5, 3.0),
 	Weather.MIST: Vector2(2.0, 3.5),
 	Weather.RAIN: Vector2(2.0, 4.0),
 	Weather.STORM: Vector2(1.5, 3.0),
@@ -53,7 +53,7 @@ static var fixed := -1
 ## For testing: how many times faster than normal time passes.
 static var pace := 1.0
 
-static var _hours_left := 7.0
+static var _hours_left := 11.0
 static var _had_mist_chance := false
 ## Materials that ignore the lights, and what they look like in full daylight.
 static var _unlit := {}
