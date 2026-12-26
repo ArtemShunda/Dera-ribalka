@@ -140,7 +140,7 @@ func _take(look: PlayerLook) -> void:
 	_eye_color = look.color("eyes")
 	_girth = look.traits.get("girth", 1.0)
 	_jaw = look.traits.get("jaw", 1.0)
-	_eye_size = look.traits.get("eye_size", 1.08)
+	_eye_size = look.traits.get("eye_size", 1.0)
 	_is_old = look.traits.get("is_old", false)
 
 
@@ -682,7 +682,8 @@ static func hand_bone(side: int) -> int:
 	return FolkBody.bone(FolkBody.Limb.HAND, side)
 
 
-## Eyes for people who are not that old. Only the old have bags under theirs.
+## Eyes for people who are not that old. Only the old have bags under theirs. The lid covers the top
+## of the iris, or they stare.
 func _eyes() -> void:
 	if _is_old:
 		_eye_whites(false)
@@ -695,12 +696,12 @@ func _eyes() -> void:
 			made.base = eye_place(s).scaled_local(Vector3(_eye_size, _eye_size, 1.0))
 			_patch([Vector2(-0.025, -0.003), Vector2(-0.015, 0.0115), Vector2(0.004, 0.0145), Vector2(0.019, 0.0105), Vector2(0.026, 0.001), Vector2(0.014, -0.0115), Vector2(-0.008, -0.012)], 0.0, EYE_WHITE, s)
 			var lash := 0.0035 if _look.traits.get("lashes", false) else 0.0
-			_patch([Vector2(-0.029, -0.004), Vector2(-0.016, 0.0065), Vector2(0.004, 0.009), Vector2(0.018, 0.0055), Vector2(0.027, -0.002), Vector2(0.034 + lash, 0.003 + lash), Vector2(0.021, 0.0135 + lash), Vector2(0.004, 0.0185), Vector2(-0.017, 0.0155)], 0.0036, LASH if _skin_color.get_luminance() > 0.35 else LASH * 0.6, s)
-			_patch([Vector2(-0.029, 0.001), Vector2(-0.016, 0.0118), Vector2(0.004, 0.0142), Vector2(0.02, 0.0105), Vector2(0.034, 0.002), Vector2(0.03, 0.015), Vector2(0.014, 0.0225), Vector2(-0.01, 0.0225), Vector2(-0.027, 0.013)], 0.0052, _skin_color * 0.88, s)
+			_patch([Vector2(-0.029, -0.004), Vector2(-0.016, 0.0043), Vector2(0.004, 0.006), Vector2(0.018, 0.003), Vector2(0.027, -0.0035), Vector2(0.034 + lash, 0.001 + lash), Vector2(0.021, 0.0105 + lash), Vector2(0.004, 0.0155), Vector2(-0.017, 0.0125)], 0.0036, LASH if _skin_color.get_luminance() > 0.35 else LASH * 0.6, s)
+			_patch([Vector2(-0.029, -0.001), Vector2(-0.016, 0.0088), Vector2(0.004, 0.0108), Vector2(0.02, 0.0075), Vector2(0.034, 0.0), Vector2(0.03, 0.015), Vector2(0.014, 0.0225), Vector2(-0.01, 0.0225), Vector2(-0.027, 0.013)], 0.0052, _skin_color * 0.88, s)
 			made.base = keep
 		var thick := 0.6 if is_soft else 0.85
 		var inner := 0.004 if is_soft else 0.001
-		var y := 0.207 if _eye_size > 1.12 else 0.202
+		var y := 0.202
 		_tube([[Vector3(s * 0.022, y + inner, -0.1175), 0.0085 * thick, 0.008 * thick, brow], [Vector3(s * 0.05, y + 0.008, -0.113), 0.0105 * thick, 0.009 * thick, brow],
 				[Vector3(s * 0.077, y + 0.002, -0.1), 0.0075 * thick, 0.008 * thick, brow], [Vector3(s * 0.09, y - 0.009, -0.09), 0.003, 0.003, brow]], 5)
 
@@ -741,13 +742,13 @@ func _soften() -> void:
 func _mouth() -> void:
 	if _look.style("beard") in ["Full", "Long"]:
 		return
-	var wide := 0.022 if _look.traits.get("is_child", false) else 0.027
+	var wide := 0.019 if _look.traits.get("is_child", false) else 0.024
 	var line := _skin_color * Color(0.55, 0.42, 0.42)
 	var lip := _skin_color * Color(0.9, 0.73, 0.72)
 	for s: float in [-1.0, 1.0]:
-		var middle := Vector3(0, 0.0655, -0.1135)
-		var bend := Vector3(s * wide * 0.55, 0.0648, -0.1118)
-		var corner := Vector3(s * wide, 0.0675, -0.107)
+		var middle := Vector3(0, 0.0685, -0.1135)
+		var bend := Vector3(s * wide * 0.55, 0.0678, -0.1118)
+		var corner := Vector3(s * wide, 0.0702, -0.107)
 		var thick := Vector3(0, 0.0032, 0)
 		made.quad(middle, bend, bend + thick, middle + thick, line, Vector3.FORWARD)
 		made.triangle(bend, corner, bend + thick, line, Vector3.FORWARD)
