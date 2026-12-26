@@ -20,11 +20,11 @@ func _initialize() -> void:
 		boat.moored = true
 		boat.takes_chosen_model = false
 		var hold := Voyage.hold_of(boat.model)
-		for i in boat.model.crates.size() * CargoHold.PER_CRATE:
+		for i in hold.crates.size() * CargoCrate.ROOM:
 			var thing := Cargo.new(["Cod", "Herring", "Redfish", "Mackerel", "Ice"][i % 5])
 			hold.add(thing)
 			thing.is_stowed = true
-			thing.place = Vector2(-60 if i % 2 else 60, 60)
+			thing.crate = hold.crates[i / CargoCrate.ROOM]
 		for i in 2:
 			var big := Cargo.new("Halibut")
 			hold.add(big)

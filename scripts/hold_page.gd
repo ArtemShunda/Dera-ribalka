@@ -2,7 +2,8 @@ class_name HoldPage
 extends CanvasLayer
 ## The hold of the boat, on a small page at the bottom right: the boat seen from behind and cut open.
 ## There are no slots. What the player drops in falls, slides and settles, and its weight makes the boat
-## lean. Everything here is also seen on deck, as both show the same CargoHold.
+## lean. Things can be packed into crates, which move as one, keep them in place and can be carried ashore.
+## Everything here is also seen on deck, as both show the same CargoHold.
 ## The game goes on meanwhile: the player can steer, and the page leans with the real boat. So things may
 ## also come and go by themselves, see _sync.
 
@@ -21,11 +22,27 @@ const TRAY := Rect2(34, 484, 706, 86)
 const SLOTS := 6
 const HATCH := Rect2(34, 580, 330, 42)
 const PULL := 900.0
+## So long after it was let go, in seconds, something can still fall into a crate below.
+const FALLING := 1.2
+## Physics layers. What is in the hand passes over the crates, as it may be meant for one.
+const WALLS := 1
+const THINGS := 2
+const CRATES := 4
+const IN_HAND := 8
+## The board across the front of a crate begins here, and is the place to grab it.
+const BOARD := 10.0
 
 
 ## Something in the hold or on the tray.
 class Item extends RigidBody2D:
+	## One of the two is null.
 	var cargo: Cargo
+	var crate: CargoCrate
+	## What is seen in the crate, from the bottom to the top.
+	var contents: Array[Cargo] = []
+	var heap: Array[Easel] = []
+	var front: Easel
+	var falling := 0.0
 	var view := Easel.new()
 	## Its place on the tray, or -1 when it is in the boat.
 	var slot := -1
@@ -35,6 +52,13 @@ class Item extends RigidBody2D:
 	## Where it was in the last two physics steps. It is drawn between them.
 	var before := Transform2D.IDENTITY
 	var now := Transform2D.IDENTITY
+
+	## What keeps its place in the hold.
+	func thing() -> RefCounted:
+		return crate if crate else cargo
+
+	func title() -> String:
+		return cargo.kind if cargo else "Crate of " + CargoCrate.describe(contents) if contents else "Empty crate"
 
 
 ## Calls a function to draw itself.
@@ -61,6 +85,9 @@ var _items: Array[Item] = []
 var _held: Item
 var _held_turn := 0.0
 var _hovered: Item
+## The thing under the mouse, in a crate or not, and the crate that what is in the hand would go into.
+var _pointed: Cargo
+var _target: Item
 var _mouse := Vector2.ZERO
 ## The boat as physics sees it is upright and at rest. This is where it is drawn.
 var _ship := Transform2D.IDENTITY
@@ -155,10 +182,7 @@ func open(boat: Boat) -> void:
 	_sink = hold.depth() * 40.0
 	_note_time = 0.0
 	_build_walls()
-	for thing in hold.things:
-		if thing.is_stowed:
-			_window.add_child(_add_item(thing, Transform2D(thing.turn, thing.place)).view)
-	_window.move_child(_cover, -1)
+	_show_stowed()
 	_fill_tray()
 	_place_ship()
 	_ship_before = _ship
@@ -179,14 +203,12 @@ func close() -> void:
 			_throw_away(item)
 	for item in _items:
 		if item.slot < 0 and _is_over_water(item):
-			item.cargo.is_stowed = false
+			_set_stowed(item, false)
 		elif item.slot < 0:
-			item.cargo.is_stowed = true
-			item.cargo.place = item.position
-			item.cargo.turn = item.rotation
+			_set_stowed(item, true)
+			_write_place(item)
 	for item in _items.duplicate():
 		_remove(item)
-	hold.version += 1
 	hold.update()
 	_walls.free()
 	_walls = null
@@ -216,16 +238,46 @@ func _is_over() -> bool:
 ## fetched from the water or carried ashore.
 func _sync() -> void:
 	for item: Item in _items.duplicate():
-		if item.cargo not in hold.things:
-			if item.slot < 0:
-				# The rest slides together, so nothing fits back in where it was.
-				hold.version += 1
+		if item.cargo and (item.cargo not in hold.things or item.cargo.crate) or item.crate and item.crate not in hold.crates:
 			_remove(item)
-	for thing in hold.things:
-		if thing.is_stowed and not _items.any(func(item: Item) -> bool: return item.cargo == thing):
-			_window.add_child(_add_item(thing, Transform2D(thing.turn, thing.place)).view)
-			_window.move_child(_cover, -1)
+		elif item.crate:
+			_show_contents(item)
+	_show_stowed()
 	_fill_tray()
+
+
+## Adds everything in the hold that is not shown yet.
+func _show_stowed() -> void:
+	for crate in hold.crates:
+		if crate.is_stowed and _item_of(crate) == null:
+			_window.add_child(_add_item(crate, Transform2D(crate.turn, crate.place)).view)
+	for thing in hold.things:
+		if thing.is_stowed and thing.crate == null and _item_of(thing) == null:
+			_window.add_child(_add_item(thing, Transform2D(thing.turn, thing.place)).view)
+	_window.move_child(_cover, -1)
+
+
+func _item_of(thing: RefCounted) -> Item:
+	for item in _items:
+		if item.thing() == thing:
+			return item
+	return null
+
+
+func _set_stowed(item: Item, is_stowed: bool) -> void:
+	if item.crate:
+		hold.stow_crate(item.crate, is_stowed)
+	else:
+		item.cargo.is_stowed = is_stowed
+
+
+func _write_place(item: Item) -> void:
+	if item.crate:
+		item.crate.place = item.position
+		item.crate.turn = item.rotation
+	else:
+		item.cargo.place = item.position
+		item.cargo.turn = item.rotation
 
 
 func _lift_page() -> void:
@@ -281,7 +333,7 @@ func _solid(points: Array) -> CollisionPolygon2D:
 
 ## It must be in its place before it joins the others: bodies that meet in one spot, even for a moment,
 ## throw each other apart.
-func _add_item(cargo: Cargo, place: Transform2D, is_on_tray := false) -> Item:
+func _add_item(thing: RefCounted, place: Transform2D, is_on_tray := false) -> Item:
 	var item := Item.new()
 	item.transform = place
 	item.before = place
@@ -289,34 +341,77 @@ func _add_item(cargo: Cargo, place: Transform2D, is_on_tray := false) -> Item:
 	if is_on_tray:
 		item.freeze = true
 		item.process_mode = Node.PROCESS_MODE_DISABLED
-	item.cargo = cargo
-	item.mass = cargo.weight()
+	item.cargo = thing as Cargo
+	item.crate = thing as CargoCrate
 	item.gravity_scale = 0.0
 	item.can_sleep = false
 	item.linear_damp = 0.4
 	item.angular_damp = 1.2
 	item.continuous_cd = RigidBody2D.CCD_MODE_CAST_SHAPE
 	item.physics_material_override = PhysicsMaterial.new()
-	item.physics_material_override.friction = 0.9 if cargo.kind == "Rope" else 0.12 if cargo.kind == "Ice" else 0.32
-	item.outline = Cargo.outline_of(cargo.kind)
+	var cargo := item.cargo
+	if cargo:
+		item.mass = cargo.weight()
+		item.physics_material_override.friction = 0.9 if cargo.kind == "Rope" else 0.12 if cargo.kind == "Ice" else 0.32
+		item.outline = Cargo.outline_of(cargo.kind)
+	else:
+		item.physics_material_override.friction = 0.6
+		item.outline = CargoCrate.outline()
 	var body := CollisionPolygon2D.new()
 	body.polygon = item.outline
 	item.add_child(body)
-	if cargo.is_fish():
+	if cargo and cargo.is_fish():
 		var size: Vector2 = cargo.look().size
 		var tail := CollisionPolygon2D.new()
 		tail.polygon = PackedVector2Array([Vector2(size.x * 0.24, 0), Vector2(size.x * 0.5, -size.y * 0.36), Vector2(size.x * 0.5, size.y * 0.36)])
 		item.add_child(tail)
+	_make_solid(item)
 	_world.add_child(item)
 	_items.append(item)
-	item.view.how = _draw_item.bind(cargo.kind)
+	if cargo:
+		item.view.how = _draw_item.bind(cargo.kind)
+	else:
+		item.view.how = _draw_crate
+		item.front = Easel.new()
+		item.front.how = _draw_crate_front
+		item.view.add_child(item.front)
+		_show_contents(item)
 	return item
 
 
-## Shows what lies loose on deck, as far as there is room for it.
+## Lays the things into a crate that are in it now.
+func _show_contents(item: Item) -> void:
+	var things := hold.in_crate(item.crate)
+	item.mass = CargoCrate.WEIGHT
+	for thing in things:
+		item.mass += thing.weight()
+	if things == item.contents:
+		return
+	item.contents = things
+	for easel in item.heap:
+		easel.queue_free()
+	item.heap.clear()
+	for i in things.size():
+		var easel := Easel.new()
+		easel.how = _draw_item.bind(things[i].kind)
+		easel.transform = CargoCrate.place_in(i, things[i])
+		item.view.add_child(easel)
+		item.heap.append(easel)
+	item.view.move_child(item.front, -1)
+
+
+## Shows what lies loose on deck, as far as there is room for it. Crates come first.
 func _fill_tray() -> void:
+	for crate in hold.crates:
+		if crate.is_stowed or _item_of(crate):
+			continue
+		if _free_slot() < 0:
+			_remove(_items.filter(func(item: Item) -> bool: return item.slot >= 0 and item.cargo)[-1])
+		var item := _add_item(crate, Transform2D.IDENTITY, true)
+		_shelf.add_child(item.view)
+		_lay_on_tray(item, _free_slot())
 	for thing in hold.loose():
-		if _items.any(func(item: Item) -> bool: return item.cargo == thing):
+		if _item_of(thing):
 			continue
 		var slot := _free_slot()
 		if slot < 0:
@@ -335,7 +430,7 @@ func _free_slot() -> int:
 
 func _lay_on_tray(item: Item, slot: int) -> void:
 	item.slot = slot
-	item.cargo.is_stowed = false
+	_set_stowed(item, false)
 	item.freeze = true
 	item.process_mode = Node.PROCESS_MODE_DISABLED
 	item.transform = _slot_place(slot)
@@ -348,9 +443,12 @@ func _slot_place(slot: int) -> Transform2D:
 
 
 func _back_to_tray(item: Item) -> void:
-	item.cargo.is_stowed = false
+	_set_stowed(item, false)
 	var slot := _free_slot()
-	if slot < 0:
+	if slot < 0 and item.crate:
+		_remove(item)
+		_fill_tray()
+	elif slot < 0:
 		# It is still loose on deck, only not shown.
 		_remove(item)
 	else:
@@ -363,6 +461,8 @@ func _remove(item: Item) -> void:
 		_hovered = null
 	if _held == item:
 		_held = null
+	if _target == item:
+		_target = null
 	item.view.queue_free()
 	item.free()
 
@@ -370,7 +470,7 @@ func _remove(item: Item) -> void:
 ## Where an item is on the page. Very large ones are drawn smaller on the tray, or they would not fit.
 func _place_of(item: Item, share := 1.0) -> Transform2D:
 	if item.slot >= 0:
-		return Transform2D(0.0, Vector2.ONE * minf(1.0, 104.0 / float(item.cargo.look().size.x)), 0.0, item.position)
+		return Transform2D(0.0, Vector2.ONE * minf(1.0, 104.0 / float(CargoCrate.SIZE.x if item.crate else item.cargo.look().size.x)), 0.0, item.position)
 	return _ship_at(share) * item.before.interpolate_with(item.now, share)
 
 
@@ -408,7 +508,6 @@ func _physics_process(delta: float) -> void:
 	if _until_shown > 0.0:
 		_until_shown -= delta
 		if _until_shown <= 0.0:
-			hold.version += 1
 			hold.update()
 	_time += delta
 	_note_time -= delta
@@ -420,9 +519,8 @@ func _physics_process(delta: float) -> void:
 		if item.slot < 0 and item != _held:
 			weight += item.mass
 			moment += item.mass * item.position.x
-			if item.cargo.is_stowed and not item.is_thrown:
-				item.cargo.place = item.position
-				item.cargo.turn = item.rotation
+			if item.thing().get("is_stowed") and not item.is_thrown:
+				_write_place(item)
 	var goal := clampf(moment / hold.steadiness(), -0.26, 0.26)
 	# The waves, turns and blows that tilt the real boat. The page shows the lean from the load stronger.
 	var hull := _boat.cargo.get_parent() as Node3D
@@ -437,7 +535,9 @@ func _physics_process(delta: float) -> void:
 	down.x -= _heel_speed * 260.0
 	for item: Item in _items.duplicate():
 		if item.slot < 0:
+			item.falling -= delta
 			_move_item(item, down)
+	_target = _crate_for(_held)
 
 
 func _move_item(item: Item, down: Vector2) -> void:
@@ -450,6 +550,11 @@ func _move_item(item: Item, down: Vector2) -> void:
 			_make_solid(item)
 		return
 	item.constant_force = down * item.mass
+	if item.falling > 0.0 and not item.is_thrown and not (item.cargo and item.cargo.is_big()):
+		var below := _crate_under(item)
+		if below:
+			_pack(item, below)
+			return
 	var spot := _ship * item.position
 	var is_outside := not Geometry2D.is_point_in_polygon(item.position, hold.outside())
 	if spot.y > WATER + _wave(spot.x) + 12.0 and is_outside:
@@ -457,12 +562,12 @@ func _move_item(item: Item, down: Vector2) -> void:
 			_say("%s thrown overboard." % item.cargo.kind)
 			_throw_away(item)
 			_fill_tray()
-		elif _roughness() > 0.15:
+		elif _roughness() > 0.15 and item.cargo:
 			_say("%s went overboard!" % item.cargo.kind)
 			_throw_away(item)
 			_fill_tray()
 		else:
-			_say("That would have gone into the water.")
+			_say("The crate is back on deck." if item.crate else "That would have gone into the water.")
 			_back_to_tray(item)
 	elif item.position.length() > 1200.0:
 		_back_to_tray(item)
@@ -484,8 +589,63 @@ func _is_over_water(item: Item) -> bool:
 
 
 func _make_solid(item: Item) -> void:
-	item.collision_layer = 1
-	item.collision_mask = 1
+	if item == _held and item.cargo and not item.cargo.is_big():
+		item.collision_layer = IN_HAND
+		item.collision_mask = WALLS | THINGS
+	else:
+		item.collision_layer = CRATES if item.crate else THINGS
+		item.collision_mask = WALLS | THINGS | CRATES | IN_HAND if item.cargo else WALLS | THINGS | CRATES
+
+
+## The crate that something in the hand would go into: the one under the mouse, or one that it covers.
+func _crate_for(item: Item) -> Item:
+	if item == null or item.cargo == null or item.cargo.is_big():
+		return null
+	for other in _items:
+		if other.crate and Geometry2D.is_point_in_polygon(_place_of(other).affine_inverse() * _mouse, _opening()):
+			return other
+	if _mouse.y > SEA.end.y or _is_over_water(item):
+		return null
+	var best: Item = null
+	var nearest := INF
+	for other in _items:
+		var distance := other.position.distance_to(item.position)
+		if other.crate and other.slot < 0 and distance < nearest \
+				and not Geometry2D.intersect_polygons(item.transform * item.outline, other.transform * other.outline).is_empty():
+			best = other
+			nearest = distance
+	return best
+
+
+## A crate, and a little of the air over it.
+func _opening() -> PackedVector2Array:
+	var half := CargoCrate.SIZE * 0.5
+	return PackedVector2Array([Vector2(-half.x, -half.y - 14), Vector2(half.x, -half.y - 14), half, Vector2(-half.x, half.y)])
+
+
+## A crate with room that something is about to fall into from above.
+func _crate_under(item: Item) -> Item:
+	if item.crate:
+		return null
+	for other in _items:
+		if other.crate == null or other.slot >= 0 or other.contents.size() >= CargoCrate.ROOM or absf(wrapf(other.rotation, -PI, PI)) > 0.8:
+			continue
+		var spot := other.transform.affine_inverse() * item.position
+		if absf(spot.x) < CargoCrate.SIZE.x * 0.5 and spot.y > -CargoCrate.SIZE.y * 0.5 - 45.0 and spot.y < CargoCrate.SIZE.y * 0.5:
+			return other
+	return null
+
+
+func _pack(item: Item, into: Item) -> void:
+	var thing := item.cargo
+	_remove(item)
+	thing.crate = into.crate
+	thing.is_stowed = into.crate.is_stowed
+	# The last one in lies on top.
+	hold.things.erase(thing)
+	hold.things.append(thing)
+	_show_contents(into)
+	_until_shown = 0.1
 
 
 func _wave(x: float) -> float:
@@ -504,7 +664,7 @@ func _use_button(event: InputEventMouseButton) -> void:
 		elif HATCH.has_point(_mouse):
 			_toggle_cover()
 		else:
-			_grab(_item_at(_mouse))
+			_grab_at(_mouse)
 	elif event.pressed and _held:
 		_held_turn += { MOUSE_BUTTON_WHEEL_UP: -0.26, MOUSE_BUTTON_WHEEL_DOWN: 0.26, MOUSE_BUTTON_RIGHT: PI / 2 }.get(event.button_index, 0.0)
 	elif event.button_index == MOUSE_BUTTON_RIGHT:
@@ -525,6 +685,47 @@ func _item_at(point: Vector2) -> Item:
 		if Geometry2D.is_point_in_polygon(_place_of(_items[i]).affine_inverse() * point, _items[i].outline):
 			return _items[i]
 	return null
+
+
+## Something in a crate that can be seen at this point, or null.
+func _content_at(item: Item, point: Vector2) -> Cargo:
+	var spot := _place_of(item).affine_inverse() * point
+	if item.crate == null or spot.y > BOARD:
+		return null
+	for i in range(item.contents.size() - 1, -1, -1):
+		if Geometry2D.is_point_in_polygon(item.heap[i].transform.affine_inverse() * spot, Cargo.outline_of(item.contents[i].kind)):
+			return item.contents[i]
+	return null
+
+
+## Finds what is seen at a point: things may stick out over the edge of their crate.
+func _find(point: Vector2) -> Array:
+	var item := _item_at(point)
+	if item:
+		return [item, _content_at(item, point)]
+	for other in _items:
+		var thing := _content_at(other, point)
+		if thing:
+			return [other, thing]
+	return [null, null]
+
+
+func _grab_at(point: Vector2) -> void:
+	var found := _find(point)
+	var thing: Cargo = found[1]
+	if thing == null or hold.is_covered:
+		_grab(found[0])
+		return
+	# Out of its crate.
+	var crate: Item = found[0]
+	thing.crate = null
+	thing.is_stowed = false
+	_show_contents(crate)
+	var item := _add_item(thing, _ship.affine_inverse() * Transform2D(0.0, point))
+	item.collision_layer = 0
+	item.collision_mask = 0
+	_shelf.add_child(item.view)
+	_grab(item)
 
 
 func _grab(item: Item) -> void:
@@ -548,6 +749,8 @@ func _grab(item: Item) -> void:
 		item.view.reparent(_shelf, false)
 	_held = item
 	_held_turn = item.rotation
+	if item.collision_layer != 0:
+		_make_solid(item)
 
 
 func _let_go() -> void:
@@ -556,11 +759,25 @@ func _let_go() -> void:
 	var item := _held
 	_held = null
 	_until_shown = 0.4
+	item.falling = FALLING
 	_make_solid(item)
+	var crate := _crate_for(item)
+	_target = null
+	if crate:
+		if crate.contents.size() < CargoCrate.ROOM:
+			_pack(item, crate)
+		else:
+			_say("This crate is full.")
+			_back_to_tray(item)
+		_fill_tray()
+		return
 	# On the way over the side, or still inside of it: only what is in or above the hold falls in.
 	var is_above := absf(item.position.x) < hold.model.hold_size.x and item.position.y < hold.model.hold_size.y * 0.5
 	if _mouse.y < SEA.end.y and _is_over_water(item):
-		if item.cargo.is_important:
+		if item.crate:
+			_say("The crate is still needed.")
+			_back_to_tray(item)
+		elif item.cargo.is_important:
 			_say("This is too important to throw away.")
 			_back_to_tray(item)
 		else:
@@ -575,7 +792,7 @@ func _let_go() -> void:
 		_back_to_tray(item)
 	else:
 		item.linear_velocity = item.linear_velocity.limit_length(250.0)
-		item.cargo.is_stowed = true
+		_set_stowed(item, true)
 		if item.view.get_parent() != _window:
 			item.view.reparent(_window, false)
 			_window.move_child(_cover, -1)
@@ -595,7 +812,7 @@ func _toggle_cover() -> void:
 				continue
 			for point in item.transform * item.outline:
 				if point.y < -1.0:
-					_say("The %s does not close: %s sticks out." % [_cover_name(), item.cargo.kind.to_lower()])
+					_say("The %s does not close: %s sticks out." % [_cover_name(), item.title().to_lower()])
 					return
 		hold.is_covered = true
 		_say("Nothing can fall out now." if hold.loose().is_empty() else "What still lies on deck is not safe.")
@@ -618,7 +835,9 @@ func _process(_delta: float) -> void:
 
 ## "share" is how much of the last physics step has passed.
 func _draw_everything(share: float) -> void:
-	_hovered = _held if _held else _item_at(_mouse)
+	var found := [_held, _held.cargo] if _held else _find(_mouse)
+	_hovered = found[0]
+	_pointed = found[1] if found[1] else _hovered.cargo if _hovered else null
 	var ship := _ship_at(share).translated(-SEA.position)
 	_hull.transform = ship
 	_cover.transform = ship
@@ -627,12 +846,46 @@ func _draw_everything(share: float) -> void:
 		if item.view.get_parent() == _window:
 			place = place.translated(-SEA.position)
 		item.view.transform = place
-		var tint := Color.WHITE
-		if item.cargo.is_fish():
-			tint = Color.WHITE.lerp(Cargo.STALE, 1.0 - item.cargo.freshness)
-		item.view.modulate = tint * (1.12 if item == _hovered else 1.0)
+		if item.cargo:
+			item.view.modulate = _tint(item.cargo)
+			continue
+		for i in item.contents.size():
+			item.heap[i].modulate = _tint(item.contents[i])
+		var is_lit := item == _target or item == _hovered and _pointed == null
+		item.view.self_modulate = Color.WHITE * (1.18 if is_lit else 1.0)
+		item.front.modulate = item.view.self_modulate
 	_water.queue_redraw()
 	_words.queue_redraw()
+
+
+func _tint(thing: Cargo) -> Color:
+	var tint := Color.WHITE.lerp(Cargo.STALE, 1.0 - thing.freshness) if thing.is_fish() else Color.WHITE
+	return tint * (1.12 if thing == _pointed else 1.0)
+
+
+## The inside of a crate. Its front is only a low board, so that one sees what is in it.
+func _draw_crate(on: Node2D) -> void:
+	var pen := MapPen.new(on, 11)
+	var half := CargoCrate.SIZE * 0.5
+	pen.area([-half, Vector2(half.x, -half.y), half, Vector2(-half.x, half.y)], Color(0.36, 0.25, 0.16))
+	for y: float in [-half.y + 20.0, -half.y + 40.0]:
+		pen.line([Vector2(-half.x, y), Vector2(half.x, y)], 1.4, Color(INK, 0.6))
+	pen.line([-half, Vector2(half.x, -half.y)], 2.0)
+	pen.finish()
+
+
+func _draw_crate_front(on: Node2D) -> void:
+	var pen := MapPen.new(on, 12)
+	var half := CargoCrate.SIZE * 0.5
+	var wood := Color(0.72, 0.55, 0.34)
+	pen.area([Vector2(-half.x, BOARD), Vector2(half.x, BOARD), half, Vector2(-half.x, half.y)], wood)
+	pen.line([Vector2(-half.x, BOARD), Vector2(half.x, BOARD)], 2.0)
+	for side: float in [-1.0, 1.0]:
+		var post := PackedVector2Array([Vector2(side * half.x, -half.y), Vector2(side * (half.x - 9), -half.y), Vector2(side * (half.x - 9), half.y), Vector2(side * half.x, half.y)])
+		pen.area(post, wood * Color(0.86, 0.86, 0.86))
+		pen.line(post, 2.0, INK, 0.4, true)
+	pen.line([Vector2(-half.x, half.y), half], 2.4)
+	pen.finish()
 
 
 func _draw_sheet(on: Node2D) -> void:
@@ -764,17 +1017,20 @@ func _draw_words(on: Node2D) -> void:
 	for item in _items:
 		if item.slot < 0:
 			weight += item.mass
-		else:
+		elif item.cargo:
 			shown += 1
 	_write(on, "Load: %d kg" % roundi(weight), Vector2(50, 102), 30)
-	var hidden := hold.loose().size() - shown - (1 if _held and not _held.cargo.is_stowed else 0)
+	var hidden := hold.loose().size() - shown - (1 if _held and _held.cargo and not _held.cargo.is_stowed else 0)
 	_write(on, "Loose on deck" + (", and %d more" % hidden if hidden > 0 else ""), Vector2(36, 473), 30)
-	if _hovered:
-		var words := "%s,  %d kg" % [_hovered.cargo.kind, roundi(_hovered.mass)]
-		if _hovered.cargo.condition():
-			words += ",  " + _hovered.cargo.condition()
-		if _hovered.cargo.is_fish() and _is_on_ice(_hovered):
+	if _pointed:
+		var words := "%s,  %d kg" % [_pointed.kind, roundi(_pointed.weight())]
+		if _pointed.condition():
+			words += ",  " + _pointed.condition()
+		if _pointed.is_fish() and _pointed.is_iced(hold.things):
 			words += ",  on ice"
+		_write_right(on, words, 473, 30)
+	elif _hovered:
+		var words := "%s,  %d kg" % [_hovered.title(), roundi(_hovered.mass)]
 		_write_right(on, words, 473, 30)
 	else:
 		_write_right(on, "Drag to move,  wheel to turn", 473, 26, Color(INK, 0.75))
@@ -788,10 +1044,3 @@ func _draw_words(on: Node2D) -> void:
 func _write_right(on: Node2D, words: String, y: float, size: int, color := INK) -> void:
 	var width := FONT.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 	_write(on, words, Vector2(SEA.end.x - 2.0 - width, y), size, color)
-
-
-func _is_on_ice(item: Item) -> bool:
-	if item.slot >= 0:
-		return false
-	return _items.any(func(other: Item) -> bool:
-		return other.slot < 0 and other.cargo.kind == "Ice" and other.position.distance_to(item.position) < 60.0 + float(item.cargo.look().size.x) * 0.4)

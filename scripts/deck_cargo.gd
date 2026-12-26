@@ -63,11 +63,12 @@ func throw(gone: Array[Cargo], blow := Vector3.ZERO) -> void:
 	for thing in gone:
 		is_important = is_important or thing.is_important
 		counts[thing.kind] = counts.get(thing.kind, 0) + 1
-		var side := signf(thing.place.x) if thing.is_stowed and absf(thing.place.x) > 20.0 else 1.0 if randf() < 0.5 else -1.0
+		var side := signf(thing.spot().x) if thing.is_stowed and absf(thing.spot().x) > 20.0 else 1.0 if randf() < 0.5 else -1.0
 		if absf(blow.x) > 0.5:
 			# What is loose goes on while the boat is thrown aside.
 			side = -signf(blow.x)
 		thing.is_stowed = false
+		thing.crate = null
 		# Not onto the jetty.
 		var level := get_tree().current_scene as IslandLevel
 		if level and level.is_on_jetty(global_transform * Vector3(side * 2.2, 1.0, _boat.model.loose_place.z)):
@@ -83,29 +84,28 @@ func throw(gone: Array[Cargo], blow := Vector3.ZERO) -> void:
 		hud.tell("Overboard: " + ", ".join(names) + (". Something important still floats!" if is_important else ""))
 
 
-## What the player can take from here: the things, and where they are seen.
+## What the player can take from here: the things, where they are seen, and the crate they are in.
 func portions() -> Array:
 	var found := []
-	for i in _boat.model.crates.size():
-		var things := hold.in_crate(i)
+	for crate in hold.crates:
 		# Not from under another crate.
-		if not things.is_empty() and not _is_covered_by_another(i):
-			var spot := _boat.model.crates[i]
-			found.append([things, global_transform * Vector3(spot.x, spot.y + 0.1, spot.z)])
+		if not _is_covered_by_another(crate.spot):
+			var spot := _boat.model.crates[crate.spot]
+			found.append([hold.in_crate(crate), global_transform * Vector3(spot.x, spot.y + 0.1, spot.z), crate])
 	var big := hold.big_ones()
 	if not big.is_empty():
-		found.append([[big[-1]] as Array[Cargo], global_transform * _big_place(big.size() - 1).origin])
-	var small := hold.small_loose()
+		found.append([[big[-1]] as Array[Cargo], global_transform * _big_place(big.size() - 1).origin, null])
+	var small := hold.small_ones()
 	if not small.is_empty():
-		found.append([small.slice(0, CargoHold.PER_CRATE), global_transform * _boat.model.loose_place])
+		found.append([[small[-1]] as Array[Cargo], global_transform * _boat.model.loose_place, null])
 	return found
 
 
 func _is_covered_by_another(index: int) -> bool:
 	var spot := _boat.model.crates[index]
-	for i in _boat.model.crates.size():
-		var above := _boat.model.crates[i]
-		if above.y > spot.y + 0.1 and Vector2(above.x - spot.x, above.z - spot.z).length() < 0.2 and not hold.in_crate(i).is_empty():
+	for crate in hold.crates:
+		var above := _boat.model.crates[crate.spot]
+		if above.y > spot.y + 0.1 and Vector2(above.x - spot.x, above.z - spot.z).length() < 0.2:
 			return true
 	return false
 
@@ -118,8 +118,10 @@ func _big_place(index: int) -> Transform3D:
 
 func _refresh() -> void:
 	var key := str(hold.is_covered)
+	for crate in hold.crates:
+		key += "|%d %s" % [crate.spot, crate.is_stowed]
 	for thing in hold.things:
-		key += "|%s %d %d %s" % [thing.kind, thing.shade(), thing.crate, thing.is_stowed]
+		key += "|%s %d %d %s" % [thing.kind, thing.shade(), thing.crate.spot if thing.crate else -1, thing.is_stowed]
 	if key == _shown:
 		return
 	_shown = key
@@ -128,15 +130,11 @@ func _refresh() -> void:
 	_parts.clear()
 	var ropes := LowPoly.new(2)
 	var has_ropes := false
-	for i in _boat.model.crates.size():
-		var things := hold.in_crate(i)
-		# One crate always stands ready.
-		if things.is_empty() and i > 0:
-			continue
-		var spot := _boat.model.crates[i]
-		var crate := _add(CargoModels.filled_crate(things), Transform3D(Basis(Vector3.UP, spot.w), Vector3(spot.x, spot.y, spot.z)))
-		if hold.is_covered and not things.is_empty() and not _is_covered_by_another(i):
-			_strap(ropes, crate.transform)
+	for crate in hold.crates:
+		var spot := _boat.model.crates[crate.spot]
+		var shown := _add(CargoModels.filled_crate(hold.in_crate(crate)), Transform3D(Basis(Vector3.UP, spot.w), Vector3(spot.x, spot.y, spot.z)))
+		if hold.is_covered and crate.is_stowed and not _is_covered_by_another(crate.spot):
+			_strap(ropes, shown.transform)
 			has_ropes = true
 	var big := hold.big_ones()
 	for i in big.size():
@@ -145,7 +143,7 @@ func _refresh() -> void:
 		if hold.is_covered and big[i].is_stowed:
 			_strap_fish(ropes, place, big[i].look().model)
 			has_ropes = true
-	_add(CargoModels.pile(hold.small_loose()), Transform3D(Basis.IDENTITY, _boat.model.loose_place))
+	_add(CargoModels.pile(hold.small_ones()), Transform3D(Basis.IDENTITY, _boat.model.loose_place))
 	if has_ropes:
 		var shown := MeshInstance3D.new()
 		shown.mesh = ropes.build()

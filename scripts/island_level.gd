@@ -120,7 +120,7 @@ func _physics_process(_delta: float) -> void:
 	if carrying:
 		choices.append([GameInput.TAKE, carrying])
 	if _can_board and _door == null and _neighbour == null and not _hud.is_hold_open():
-		choices.append([GameInput.HOLD, "Look into the hold"])
+		choices.append([GameInput.HOLD, "Open the hold"])
 	if choices == _choices:
 		return
 	_choices = choices
@@ -146,8 +146,10 @@ func _carrying_choice() -> String:
 	var portion := _portion_ahead() if _can_board else []
 	if portion.is_empty():
 		return ""
-	var things: Array[Cargo] = portion[0]
-	return "Carry the %s ashore" % things[0].kind.to_lower() if things[0].is_big() else "Carry a crate ashore"
+	var bundle := CargoLoad.new()
+	bundle.things = portion[0]
+	bundle.crate = portion[2]
+	return "Take " + bundle.title()
 
 
 ## The crate or fish on the ground that the player looks at.
@@ -195,7 +197,7 @@ func _use_hands() -> void:
 		var portion := _portion_ahead()
 		if portion.is_empty():
 			return
-		burden = Burden.new(_boat.cargo.hold.take(portion[0]))
+		burden = Burden.new(_boat.cargo.hold.take(portion[0], portion[2]))
 		_burdens.append(burden)
 		Voyage.loads_on(island).append(burden.bundle)
 	else:
@@ -245,7 +247,7 @@ func _free_spot(burden: Burden) -> Transform3D:
 		var up: Vector3 = hit.normal
 		var back := (-_explorer.view() - up * -_explorer.view().dot(up)).normalized()
 		var turn := Basis(up.cross(back), up, back)
-		if burden.bundle.is_big():
+		if burden.bundle.crate == null:
 			turn = turn * Basis(Vector3.UP, PI / 2)
 		var room := PhysicsShapeQueryParameters3D.new()
 		var box := BoxShape3D.new()
