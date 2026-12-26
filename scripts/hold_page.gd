@@ -1,21 +1,25 @@
 class_name HoldPage
 extends CanvasLayer
-## The hold of the boat, on a page of the player's journal: the boat seen from behind and cut open.
+## The hold of the boat, on a small page at the bottom right: the boat seen from behind and cut open.
 ## There are no slots. What the player drops in falls, slides and settles, and its weight makes the boat
 ## lean. Everything here is also seen on deck, as both show the same CargoHold.
-## The game stands still meanwhile, but the page rocks in a storm, and loose things may fall out.
+## The game goes on meanwhile: the player can steer, and the page leans with the real boat. So things may
+## also come and go by themselves, see _sync.
 
 const FONT := preload("res://assets/fonts/AlegreyaSansSC-ExtraBold.ttf")
 const INK := MapPen.INK
 const RED := Color(0.62, 0.16, 0.1)
-const PAGE := SeaMap.SHEET_SIZE
+const PAGE := Vector2(774, 650)
+## How large the page is on the screen, and how far from its edges.
+const SCALE := 0.52
+const MARGIN := 16.0
 ## The part of the sheet with the boat, and the height of the calm sea in it.
-const SEA := Rect2(62, 52, 706, 534)
-const WATER := 345.0
+const SEA := Rect2(34, 30, 706, 410)
+const WATER := 245.0
 ## Where things lie that are still loose on deck.
-const TRAY := Rect2(800, 112, 340, 300)
+const TRAY := Rect2(34, 484, 706, 86)
 const SLOTS := 6
-const HATCH := Rect2(78, 602, 420, 38)
+const HATCH := Rect2(34, 580, 330, 42)
 const PULL := 900.0
 
 
@@ -42,7 +46,6 @@ class Easel extends Node2D:
 
 var hold: CargoHold
 var _boat: Boat
-var _dim := ColorRect.new()
 var _page := Control.new()
 ## Everything of the boat, moved and clipped to its frame.
 var _window := Control.new()
@@ -70,24 +73,26 @@ var _note := ""
 var _note_time := 0.0
 var _mouse_mode := Input.MOUSE_MODE_VISIBLE
 var _tween: Tween
+## The player drags the view around, beside the page.
+var _is_looking := false
+var _was_paused := false
+## Seconds until the crates on deck show what was moved, or 0 if nothing was.
+var _until_shown := 0.0
 
 
 func _ready() -> void:
-	layer = 9
+	# Under the map and the window in which people talk.
+	layer = 7
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	hide()
-	_dim.color = Color(0, 0.02, 0.04, 0.4)
-	_dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(_dim)
-	_page.set_anchors_preset(Control.PRESET_CENTER)
-	_page.offset_left = -PAGE.x * 0.5
-	_page.offset_right = PAGE.x * 0.5
+	_page.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_page.scale = Vector2.ONE * SCALE
+	_page.offset_left = -PAGE.x * SCALE - MARGIN
+	_page.offset_right = _page.offset_left + PAGE.x
 	add_child(_page)
-	var sheet := TextureRect.new()
-	sheet.texture = SeaMap.SHEET
-	sheet.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	sheet.size = PAGE
+	var sheet := Easel.new()
+	sheet.how = _draw_sheet
 	_page.add_child(sheet)
 	_window.position = SEA.position
 	_window.size = SEA.size
@@ -104,12 +109,13 @@ func _ready() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if SceneChange.busy or event.is_echo():
+	# While the map or the menu is open, the page only lies there.
+	if SceneChange.busy or event.is_echo() or get_tree().paused:
 		return
 	if visible and (event.is_action_pressed(GameInput.HOLD) or event.is_action_pressed("ui_cancel")):
 		get_viewport().set_input_as_handled()
 		close()
-	elif not visible and event.is_action_pressed(GameInput.HOLD) and not get_tree().paused:
+	elif not visible and event.is_action_pressed(GameInput.HOLD):
 		get_viewport().set_input_as_handled()
 		try_to_open()
 	elif visible and event is InputEventMouse:
@@ -117,9 +123,8 @@ func _input(event: InputEvent) -> void:
 		_mouse = _page.get_global_transform_with_canvas().affine_inverse() * event.position
 		if event is InputEventMouseButton:
 			_use_button(event)
-	elif visible and event is InputEventKey:
-		# Nothing else listens while the page is open.
-		get_viewport().set_input_as_handled()
+		elif _is_looking and event is InputEventMouseMotion:
+			_look_around(event.screen_relative)
 
 
 ## Opens the hold of the player's boat, if they are on it or beside it.
@@ -142,9 +147,9 @@ func open(boat: Boat) -> void:
 	hold = boat.cargo.hold
 	_mouse_mode = Input.mouse_mode
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	get_tree().paused = true
-	# Pausing also stops the physics, which this page needs. The 3D world stays paused.
-	PhysicsServer2D.set_active(true)
+	_is_looking = false
+	_until_shown = 0.0
+	hold.changed.connect(_sync)
 	_heel = hold.lean()
 	_heel_speed = 0.0
 	_sink = hold.depth() * 40.0
@@ -162,10 +167,12 @@ func open(boat: Boat) -> void:
 	_cover.queue_redraw()
 	_draw_everything(1.0)
 	show()
+	_make_room(PAGE.x * SCALE + MARGIN)
 	_lift_page()
 
 
 func close() -> void:
+	hold.changed.disconnect(_sync)
 	_let_go()
 	for item: Item in _items.duplicate():
 		if item.slot < 0 and item.is_thrown:
@@ -187,23 +194,54 @@ func close() -> void:
 	if _tween:
 		_tween.kill()
 	hide()
-	get_tree().paused = false
+	_make_room(0.0)
 	Input.mouse_mode = _mouse_mode
+
+
+## Keeps the words at the bottom of the screen beside the page.
+func _make_room(width: float) -> void:
+	var hud := get_parent() as Hud
+	if hud:
+		hud.make_room(width)
+
+
+## Whether the player has gone on to something else.
+func _is_over() -> bool:
+	var hud := get_parent() as Hud
+	var level := get_tree().current_scene as IslandLevel
+	return SceneChange.busy or hud and hud.is_talking() or level and not level.is_at_boat()
+
+
+## The game goes on while the page is open: a crash or a storm takes things, ice melts, something is
+## fetched from the water or carried ashore.
+func _sync() -> void:
+	for item: Item in _items.duplicate():
+		if item.cargo not in hold.things:
+			if item.slot < 0:
+				# The rest slides together, so nothing fits back in where it was.
+				hold.version += 1
+			_remove(item)
+	for thing in hold.things:
+		if thing.is_stowed and not _items.any(func(item: Item) -> bool: return item.cargo == thing):
+			_window.add_child(_add_item(thing, Transform2D(thing.turn, thing.place)).view)
+			_window.move_child(_cover, -1)
+	_fill_tray()
 
 
 func _lift_page() -> void:
 	if _tween:
 		_tween.kill()
 	_page.modulate.a = 0.0
-	_dim.modulate.a = 0.0
-	_page.offset_top = -PAGE.y * 0.5 + 40.0
+	var top := -PAGE.y * SCALE - MARGIN
+	_page.offset_top = top + 30.0
+	_page.offset_bottom = _page.offset_top + PAGE.y
 	_tween = create_tween().set_parallel().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	_tween.tween_property(_page, "offset_top", -PAGE.y * 0.5, SeaMap.OPEN_TIME)
-	for part: Control in [_page, _dim]:
-		_tween.tween_property(part, "modulate:a", 1.0, SeaMap.OPEN_TIME)
+	_tween.tween_property(_page, "offset_top", top, SeaMap.OPEN_TIME)
+	_tween.tween_property(_page, "offset_bottom", top + PAGE.y, SeaMap.OPEN_TIME)
+	_tween.tween_property(_page, "modulate:a", 1.0, SeaMap.OPEN_TIME)
 
 
-## After a crash, the load is still sliding when the player looks.
+## After a crash, the load slides about, or is still sliding when the player looks.
 func _show_shaken() -> void:
 	if hold.shaken > 0.2 and not _items.is_empty():
 		_heel_speed = 2.0 * hold.shaken
@@ -306,7 +344,7 @@ func _lay_on_tray(item: Item, slot: int) -> void:
 
 
 func _slot_place(slot: int) -> Transform2D:
-	return Transform2D(0.0, TRAY.position + Vector2(85 + slot % 2 * 170, 52 + slot / 2 * 98))
+	return Transform2D(0.0, TRAY.position + Vector2((slot + 0.5) * TRAY.size.x / SLOTS, TRAY.size.y * 0.5))
 
 
 func _back_to_tray(item: Item) -> void:
@@ -332,7 +370,7 @@ func _remove(item: Item) -> void:
 ## Where an item is on the page. Very large ones are drawn smaller on the tray, or they would not fit.
 func _place_of(item: Item, share := 1.0) -> Transform2D:
 	if item.slot >= 0:
-		return Transform2D(0.0, Vector2.ONE * minf(1.0, 150.0 / float(item.cargo.look().size.x)), 0.0, item.position)
+		return Transform2D(0.0, Vector2.ONE * minf(1.0, 104.0 / float(item.cargo.look().size.x)), 0.0, item.position)
 	return _ship_at(share) * item.before.interpolate_with(item.now, share)
 
 
@@ -353,6 +391,25 @@ func _roughness() -> float:
 func _physics_process(delta: float) -> void:
 	if not visible:
 		return
+	if _is_over():
+		close()
+		return
+	if get_tree().paused:
+		_was_paused = true
+		return
+	if _was_paused:
+		_was_paused = false
+		_is_looking = false
+		# The button was let go in the menu.
+		if _held and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+			_let_go()
+	if hold.shaken > 0.2:
+		_show_shaken()
+	if _until_shown > 0.0:
+		_until_shown -= delta
+		if _until_shown <= 0.0:
+			hold.version += 1
+			hold.update()
 	_time += delta
 	_note_time -= delta
 	var weight := 0.0
@@ -363,8 +420,13 @@ func _physics_process(delta: float) -> void:
 		if item.slot < 0 and item != _held:
 			weight += item.mass
 			moment += item.mass * item.position.x
+			if item.cargo.is_stowed and not item.is_thrown:
+				item.cargo.place = item.position
+				item.cargo.turn = item.rotation
 	var goal := clampf(moment / hold.steadiness(), -0.26, 0.26)
-	goal += _roughness() * (0.24 * sin(_time * 1.75) + 0.1 * sin(_time * 2.9 + 1.0)) + 0.012 * sin(_time * 1.1)
+	# The waves, turns and blows that tilt the real boat. The page shows the lean from the load stronger.
+	var hull := _boat.cargo.get_parent() as Node3D
+	goal -= clampf(hull.rotation.z + hold.lean() * Boat.LOAD_LEAN, -0.5, 0.5)
 	_heel_speed += ((goal - _heel) * 26.0 - _heel_speed * 6.5) * delta
 	_heel += _heel_speed * delta
 	_sink = lerpf(_sink, clampf(weight / hold.steadiness() * 4200.0, 0.0, 40.0), 1.0 - exp(-3.0 * delta))
@@ -409,9 +471,10 @@ func _move_item(item: Item, down: Vector2) -> void:
 ## Over the side it goes, for good unless it is important.
 func _throw_away(item: Item) -> void:
 	var gone: Array[Cargo] = [item.cargo]
-	hold.remove(gone)
-	_boat.cargo.throw(gone, Vector3(-signf(item.position.x), 0, 0))
+	var side := signf(item.position.x)
 	_remove(item)
+	hold.remove(gone)
+	_boat.cargo.throw(gone, Vector3(-side, 0, 0))
 
 
 ## Whether it would fall past the boat from where it is.
@@ -434,13 +497,27 @@ func _wave(x: float) -> float:
 func _use_button(event: InputEventMouseButton) -> void:
 	if event.button_index == MOUSE_BUTTON_LEFT:
 		if not event.pressed:
+			_is_looking = false
 			_let_go()
+		elif not Rect2(Vector2.ZERO, PAGE).has_point(_mouse):
+			_is_looking = true
 		elif HATCH.has_point(_mouse):
 			_toggle_cover()
 		else:
 			_grab(_item_at(_mouse))
 	elif event.pressed and _held:
 		_held_turn += { MOUSE_BUTTON_WHEEL_UP: -0.26, MOUSE_BUTTON_WHEEL_DOWN: 0.26, MOUSE_BUTTON_RIGHT: PI / 2 }.get(event.button_index, 0.0)
+	elif event.button_index == MOUSE_BUTTON_RIGHT:
+		_is_looking = event.pressed and not Rect2(Vector2.ZERO, PAGE).has_point(_mouse)
+
+
+## The mouse is free for the page, so the view is turned by dragging beside it.
+func _look_around(pixels: Vector2) -> void:
+	var camera := get_viewport().get_camera_3d()
+	if camera is FollowCamera:
+		camera.turn(pixels)
+	elif camera and camera.get_parent() is Explorer:
+		camera.get_parent().turn(pixels)
 
 
 func _item_at(point: Vector2) -> Item:
@@ -466,6 +543,9 @@ func _grab(item: Item) -> void:
 		item.collision_layer = 0
 		item.collision_mask = 0
 	item.is_thrown = false
+	# In the hand it is in front of everything, also beside the page.
+	if item.view.get_parent() != _shelf:
+		item.view.reparent(_shelf, false)
 	_held = item
 	_held_turn = item.rotation
 
@@ -475,15 +555,19 @@ func _let_go() -> void:
 		return
 	var item := _held
 	_held = null
+	_until_shown = 0.4
 	_make_solid(item)
 	# On the way over the side, or still inside of it: only what is in or above the hold falls in.
 	var is_above := absf(item.position.x) < hold.model.hold_size.x and item.position.y < hold.model.hold_size.y * 0.5
-	if SEA.has_point(_mouse) and _is_over_water(item):
+	if _mouse.y < SEA.end.y and _is_over_water(item):
 		if item.cargo.is_important:
 			_say("This is too important to throw away.")
 			_back_to_tray(item)
 		else:
 			item.is_thrown = true
+			# It may have been let go beside the page.
+			var spot := _ship * item.position
+			item.position = _ship.affine_inverse() * spot.clamp(SEA.position + Vector2(20, 0), SEA.end - Vector2(20, 0))
 			item.linear_velocity = item.linear_velocity.limit_length(250.0)
 			if item.view.get_parent() != _window:
 				item.view.reparent(_window, false)
@@ -515,6 +599,7 @@ func _toggle_cover() -> void:
 					return
 		hold.is_covered = true
 		_say("Nothing can fall out now." if hold.loose().is_empty() else "What still lies on deck is not safe.")
+	_until_shown = 0.1
 	_lid.set_deferred("disabled", not hold.is_covered)
 	_cover.queue_redraw()
 
@@ -548,6 +633,18 @@ func _draw_everything(share: float) -> void:
 		item.view.modulate = tint * (1.12 if item == _hovered else 1.0)
 	_water.queue_redraw()
 	_words.queue_redraw()
+
+
+func _draw_sheet(on: Node2D) -> void:
+	var pen := MapPen.new(on, 3)
+	var edge := PAGE
+	pen.area([Vector2(2, 6), Vector2(10, 0), Vector2(edge.x - 9, 2), Vector2(edge.x, 10), Vector2(edge.x - 3, edge.y - 8), Vector2(edge.x - 12, edge.y), Vector2(9, edge.y - 2), Vector2(0, edge.y - 12)], Color("5b3523"))
+	pen.area([Vector2(10, 0), Vector2(edge.x - 9, 2), Vector2(edge.x - 16, 13), Vector2(15, 12)], Color("75482f"))
+	var paper := Rect2(14, 13, edge.x - 28, edge.y - 27)
+	pen.area([paper.position, Vector2(paper.end.x, 14), paper.end, Vector2(15, paper.end.y - 1)], Color("dfd3b6"))
+	pen.area([paper.position, Vector2(300, 13), Vector2(150, 260), Vector2(14, 420)], Color("d8caaa"))
+	pen.area([Vector2(paper.end.x, 250), paper.end, Vector2(430, paper.end.y)], Color("d9ccac"))
+	pen.finish()
 
 
 func _draw_water(on: Node2D) -> void:
@@ -659,9 +756,9 @@ func _write(on: Node2D, words: String, at: Vector2, size: int, color := INK) -> 
 func _draw_words(on: Node2D) -> void:
 	if hold == null:
 		return
-	on.draw_rect(SEA, INK, false, 2.0)
-	on.draw_rect(TRAY, Color(INK, 0.5), false, 1.5)
-	_write(on, hold.model.title, Vector2(80, 88), 32)
+	on.draw_rect(SEA, INK, false, 3.0)
+	on.draw_rect(TRAY, Color(INK, 0.5), false, 2.0)
+	_write(on, hold.model.title, Vector2(50, 70), 38)
 	var weight := 0.0
 	var shown := 0
 	for item in _items:
@@ -669,29 +766,28 @@ func _draw_words(on: Node2D) -> void:
 			weight += item.mass
 		else:
 			shown += 1
-	var side := "" if absf(_heel) < 0.04 or _roughness() > 0.1 else ", leans to the right" if _heel > 0.0 else ", leans to the left"
-	_write(on, "Load: %d kg%s" % [roundi(weight), side], Vector2(80, 116), 22)
-	_write(on, "Loose on deck", Vector2(800, 98), 26)
+	_write(on, "Load: %d kg" % roundi(weight), Vector2(50, 102), 30)
 	var hidden := hold.loose().size() - shown - (1 if _held and not _held.cargo.is_stowed else 0)
-	if hidden > 0:
-		_write(on, "and %d more" % hidden, Vector2(1030, 98), 20)
+	_write(on, "Loose on deck" + (", and %d more" % hidden if hidden > 0 else ""), Vector2(36, 473), 30)
 	if _hovered:
-		_write(on, _hovered.cargo.kind, Vector2(800, 452), 30)
-		var words := "%d kg" % roundi(_hovered.mass)
+		var words := "%s,  %d kg" % [_hovered.cargo.kind, roundi(_hovered.mass)]
 		if _hovered.cargo.condition():
 			words += ",  " + _hovered.cargo.condition()
 		if _hovered.cargo.is_fish() and _is_on_ice(_hovered):
 			words += ",  on ice"
-		_write(on, words, Vector2(800, 480), 22)
-		if _hovered.cargo.is_big():
-			_write(on, "Too big for a crate", Vector2(800, 508), 22)
-	_write(on, "Drag to stow.  Wheel or right button: turn.", Vector2(800, 556), 18)
-	_write(on, "Drop it into the water to be rid of it.", Vector2(800, 580), 18)
+		_write_right(on, words, 473, 30)
+	else:
+		_write_right(on, "Drag to move,  wheel to turn", 473, 26, Color(INK, 0.75))
 	if _note_time > 0.0:
-		_write(on, _note, Vector2(80, 570), 24, RED if "!" in _note else INK)
+		_write(on, _note, Vector2(50, 426), 30, RED if "!" in _note else INK)
 	var hatch := ("Open the " if hold.is_covered else "Close the ") + _cover_name()
-	_write(on, hatch, HATCH.position + Vector2(2, 27), 26, RED if HATCH.has_point(_mouse) else INK)
-	_write(on, "%s  –  Close the journal" % GameInput.key_name(GameInput.HOLD), Vector2(800, 629), 22)
+	_write(on, hatch, HATCH.position + Vector2(2, 32), 34, RED if HATCH.has_point(_mouse) else INK)
+	_write_right(on, "%s  –  Close" % GameInput.key_name(GameInput.HOLD), HATCH.position.y + 32, 30)
+
+
+func _write_right(on: Node2D, words: String, y: float, size: int, color := INK) -> void:
+	var width := FONT.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	_write(on, words, Vector2(SEA.end.x - 2.0 - width, y), size, color)
 
 
 func _is_on_ice(item: Item) -> bool:

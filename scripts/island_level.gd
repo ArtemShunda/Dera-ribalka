@@ -119,7 +119,7 @@ func _physics_process(_delta: float) -> void:
 	var carrying := _carrying_choice()
 	if carrying:
 		choices.append([GameInput.TAKE, carrying])
-	if _can_board and _door == null and _neighbour == null:
+	if _can_board and _door == null and _neighbour == null and not _hud.is_hold_open():
 		choices.append([GameInput.HOLD, "Look into the hold"])
 	if choices == _choices:
 		return

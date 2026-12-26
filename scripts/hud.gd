@@ -7,6 +7,7 @@ extends CanvasLayer
 var _title_fade: Tween
 
 var _dialogue := DialogueWindow.new()
+var _hold_page := HoldPage.new()
 ## What just happened, above the prompt.
 var _news := Label.new()
 var _news_fade: Tween
@@ -24,7 +25,7 @@ func _ready() -> void:
 	# Speech has a window of its own now.
 	$Speech.hide()
 	add_child(SeaMap.new())
-	add_child(HoldPage.new())
+	add_child(_hold_page)
 	_news.theme = _prompt.theme
 	_news.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	_news.offset_top = -160.0
@@ -68,6 +69,12 @@ func tell(text: String) -> void:
 	_news_fade.tween_property(_news, "modulate:a", 0.0, 0.8)
 
 
+## Leaves so much of the screen free on the right, for the page with the hold.
+func make_room(width: float) -> void:
+	for label: Label in [_prompt, _news]:
+		label.offset_right = -width
+
+
 ## Something to know, without anything to press.
 func show_note(text: String) -> void:
 	_prompt.text = text
@@ -100,6 +107,10 @@ func talk_to(who: Villager) -> void:
 
 func is_talking() -> bool:
 	return _dialogue.is_open
+
+
+func is_hold_open() -> bool:
+	return _hold_page.visible
 
 
 func _fade(label: Label, alpha: float, time: float) -> void:
