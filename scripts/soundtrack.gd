@@ -26,6 +26,8 @@ const PIECES := {
 	"Someday": FOLDER + "someday.ogg",
 	"Reflecting on Ideals": FOLDER + "reflecting_on_ideals.ogg",
 }
+## Never heard by chance while playing, only when something asks for them with choose().
+const ONLY_ON_REQUEST: Array[String] = ["Bleu"]
 ## This one is short and has no end of its own, so it is heard twice and fades out.
 const LOOPED := "Calm Sea"
 
@@ -146,7 +148,7 @@ func _fall_quiet() -> void:
 ## Every piece has its turn before one comes back, and never the same one twice in a row.
 func _draw() -> String:
 	if _bag.is_empty():
-		_bag.assign(PIECES.keys())
+		_bag.assign(PIECES.keys().filter(func(title: String) -> bool: return title not in ONLY_ON_REQUEST))
 		_bag.shuffle()
 		if _bag[-1] == _last:
 			_bag.reverse()
