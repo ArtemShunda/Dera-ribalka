@@ -20,7 +20,7 @@ var _can_board := false
 var _choices := []
 ## The fish and crates that the player can pick up.
 var cargo: CargoAshore
-## Somebody close enough to talk to.
+## Somebody close enough to talk to, whom the player looks at.
 var _neighbour: Villager
 ## The house whose door the player stands at.
 var _door: Home
@@ -89,14 +89,9 @@ func _physics_process(_delta: float) -> void:
 	_explorer.listening_to = _neighbour if _hud.is_talking() else null
 	var away := _explorer.global_position - _boat.global_position
 	var is_close := Vector2(away.x, away.z).length() < boarding_distance
-	var neighbour: Villager = null
-	var nearest := Villager.TALKING_DISTANCE
 	for villager in _scenery.villagers:
 		villager.notice(_explorer.global_position)
-		var distance := villager.global_position.distance_to(_explorer.global_position)
-		if distance < nearest and villager.can_talk():
-			nearest = distance
-			neighbour = villager
+	var neighbour := _explorer.person_in_view(_scenery.villagers, Villager.TALKING_DISTANCE)
 	if _scenery.life:
 		_scenery.life.notice(_explorer.global_position)
 	var door: Home = null

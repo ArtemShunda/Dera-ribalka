@@ -29,6 +29,10 @@ const HELP_AFTER := 0.5
 ## They are seen right of the middle and above it, beside the portrait and over the words.
 const LISTENING_AIM := Vector2(0.15, -0.09)
 
+## How far the dot may be beside a person to talk to them: in metres, or further away as a share of the distance.
+const LOOKING_ROOM := 0.45
+const LOOKING_ANGLE := 0.2
+
 ## Seconds to lie down in a bed, or to get up again.
 const LYING_TIME := 2.4
 
@@ -158,6 +162,43 @@ func eyes() -> Vector3:
 ## Where the dot in the middle of the view points: from where, and in which direction.
 func aim() -> Array[Vector3]:
 	return [_camera.global_position, -_camera.global_basis.z]
+
+
+## Whom the player looks at and can talk to within so many metres, or null. The dot does not have to be right
+## on them, but nobody is talked to behind the player's back or through a wall.
+func person_in_view(people: Array, reach: float) -> Villager:
+	var ray := aim()
+	var from := eyes()
+	# From over the shoulder, the dot lies further to the right of whom the player faces.
+	var room := LOOKING_ROOM + _reach.x * 0.6
+	var chosen: Villager = null
+	var best := 1.0
+	for who: Villager in people:
+		if who.global_position.distance_to(global_position) >= reach or not who.can_talk():
+			continue
+		var face := who.face()
+		# Beside or behind the player, though perhaps in front of the view from outside.
+		if view().dot(((face - from) * Vector3(1, 0, 1)).normalized()) < 0.5:
+			continue
+		var feet := Vector3(face.x, minf(who.global_position.y, face.y - 0.5), face.z)
+		var far := ray[0] + ray[1] * (ray[0].distance_to(face) + 2.0)
+		# Children and people who sit are also meant by a look straight ahead, over their heads.
+		var top := Vector3(face.x, maxf(face.y, from.y), face.z)
+		var points := Geometry3D.get_closest_points_between_segments(ray[0], far, feet, top)
+		# After a talk they stand a little beside the dot, see LISTENING_AIM, and can be talked to again.
+		var off := points[0].distance_to(points[1]) / maxf(room, ray[0].distance_to(points[1]) * LOOKING_ANGLE)
+		if off < best and _can_see(from, face):
+			best = off
+			chosen = who
+	return chosen
+
+
+func _can_see(from: Vector3, face: Vector3) -> bool:
+	var query := PhysicsRayQueryParameters3D.create(from, face, 1)
+	query.exclude = [get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	# What blocks the way right at the face is the person's own body.
+	return hit.is_empty() or (hit.position as Vector3).distance_to(face) < 0.6
 
 
 func _is_loaded() -> bool:

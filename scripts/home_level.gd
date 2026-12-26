@@ -252,16 +252,11 @@ func _physics_process(delta: float) -> void:
 	home.since_left.clear()
 	_explorer.listening_to = _neighbour if _hud.is_talking() else null
 	var player := _explorer.global_position
-	var neighbour: Villager = null
-	var nearest := TALKING_DISTANCE
 	for who in tenants:
 		who.notice(player)
 		home.is_present.append(who.is_present())
 		home.since_left.append(who.since_left)
-		var distance := who.position.distance_to(player)
-		if distance < nearest and who.can_talk():
-			nearest = distance
-			neighbour = who
+	var neighbour := _explorer.person_in_view(tenants, TALKING_DISTANCE)
 	var is_at_door := absf(player.x) < 0.9 and player.z > _rooms.size.z * 0.5 - 1.3 and _explorer.view().z > 0.45
 	var at_bed := _look_at_bed()
 	if _hud.is_talking() or _is_sleeping or is_at_door == _is_at_door and neighbour == _neighbour and at_bed == _at_bed:
