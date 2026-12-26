@@ -385,14 +385,12 @@ func _slot_place(slot: int) -> Transform2D:
 	return Transform2D(0.0, _tray.position + Vector2((slot + 0.5) * SLOT, _tray.size.y * 0.5))
 
 
+## It gets a new body there: the old one would remember where it was, and jump there when it is picked
+## up again. If there is no room it is still loose on deck, only not shown.
 func _back_to_tray(item: Item) -> void:
 	item.cargo.is_stowed = false
-	var slot := _free_slot()
-	if slot < 0:
-		# It is still loose on deck, only not shown.
-		_remove(item)
-	else:
-		_lay_on_tray(item, slot)
+	_remove(item)
+	_fill_tray()
 
 
 func _remove(item: Item) -> void:
