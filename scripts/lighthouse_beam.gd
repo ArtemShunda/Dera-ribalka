@@ -1,6 +1,7 @@
 class_name LighthouseBeam
 extends Node3D
 ## The slowly turning beam of a lighthouse. Lit at night, and faintly in dark weather.
+## Mountains stop it: the light by its shadows, and the lit air by a picture of how far it gets.
 
 const SHADER := preload("res://shaders/light_beam.gdshader")
 const COLOR := Color(1.0, 0.86, 0.62)
@@ -14,6 +15,14 @@ const FACING_SHARE := 0.35
 ## From this far away it can't be seen any more, at sea size.
 const SIGHT := 450.0
 const SIDES := 24
+## The picture of how far the beam gets: directions all around, and slopes from the lowest to the highest.
+const DIRECTIONS := 720
+const SLOPES := 24
+const SLOPE_RANGE := Vector2(-0.125, 0.025)
+## Metres between two looks at the ground.
+const STRIDE := 1.5
+## The light begins outside of the railing around the lamp, or that would shade it. In lamp radii.
+const PAST_RAILING := 3.9
 
 ## Shared, so that it goes on turning from the same direction when the level changes.
 static var _angle := 0.0
@@ -25,12 +34,15 @@ var _paint := ShaderMaterial.new()
 var _spot := SpotLight3D.new()
 
 
-func _init(length: float, lamp_radius: float) -> void:
+## "lamp" is where it stands on the ground of "terrain".
+func _init(length: float, lamp_radius: float, lamp: Vector3, terrain: IslandTerrain) -> void:
 	_length = length
 	_paint.shader = SHADER
 	# After the water, which would paint over it.
 	_paint.render_priority = 2
 	_paint.set_shader_parameter("color", COLOR)
+	_paint.set_shader_parameter("free_way", ImageTexture.create_from_image(_look_around(lamp, terrain)))
+	_paint.set_shader_parameter("slope_range", SLOPE_RANGE)
 	var cone := MeshInstance3D.new()
 	cone.mesh = _make_cone(lamp_radius, length * 0.05)
 	cone.material_override = _paint
@@ -42,6 +54,8 @@ func _init(length: float, lamp_radius: float) -> void:
 	_spot.spot_attenuation = 0.5
 	_spot.light_color = COLOR
 	_spot.light_specular = 0.0
+	_spot.shadow_enabled = true
+	_spot.position.z = -lamp_radius * PAST_RAILING
 	add_child(_spot)
 	add_to_group("lamps")
 	hide()
@@ -58,6 +72,7 @@ func _process(delta: float) -> void:
 		_last_frame = Engine.get_process_frames()
 		_angle = fposmod(_angle - TAU * delta / TURN_TIME, TAU)
 	rotation = Vector3(-DIP, _angle, 0.0)
+	_paint.set_shader_parameter("turn", basis)
 	var camera := get_viewport().get_camera_3d()
 	if camera == null or not visible:
 		return
@@ -68,6 +83,28 @@ func _process(delta: float) -> void:
 	var calm := lerpf(1.0, FACING_SHARE, smoothstep(0.75, 1.0, facing))
 	_paint.set_shader_parameter("strength", BRIGHTNESS * seen * calm)
 	_spot.light_energy = 1.2 * seen
+
+
+## How far one sees from the lamp until the ground is in the way, for every direction and slope.
+func _look_around(lamp: Vector3, terrain: IslandTerrain) -> Image:
+	var free := PackedFloat32Array()
+	free.resize(DIRECTIONS * SLOPES)
+	free.fill(_length * 2.0)
+	for i in DIRECTIONS:
+		var way := Vector2.from_angle(TAU * (i + 0.5) / DIRECTIONS)
+		# Whatever hides one slope also hides all below it.
+		var hidden := 0
+		var distance := STRIDE * 2.0
+		while distance < _length and hidden < SLOPES:
+			var ground := terrain.rough_height(lamp.x + way.x * distance, lamp.z + way.y * distance)
+			if ground == -INF:
+				break
+			var slope := (ground - lamp.y) / distance
+			while hidden < SLOPES and lerpf(SLOPE_RANGE.x, SLOPE_RANGE.y, (hidden + 0.5) / SLOPES) < slope:
+				free[hidden * DIRECTIONS + i] = distance
+				hidden += 1
+			distance += STRIDE
+	return Image.create_from_data(DIRECTIONS, SLOPES, false, Image.FORMAT_RF, free.to_byte_array())
 
 
 func _make_cone(from: float, to: float) -> ArrayMesh:

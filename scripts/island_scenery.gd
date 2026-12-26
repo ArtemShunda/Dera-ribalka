@@ -133,8 +133,9 @@ func _add_sight(kind: Island.Sight, place: Vector3, path: PackedVector3Array) ->
 		_add_light(at * (Vector3(glow.x, glow.y, glow.z) * size), glow.w * (1.0 if _ashore else 0.6), color)
 	if kind == Island.Sight.LIGHTHOUSE:
 		_add_home(at, size)
-		var beam := LighthouseBeam.new(240.0 if _ashore else 150.0, 0.8 * size)
-		beam.position = at * (IslandProps.LIGHTHOUSE_LAMP * size)
+		var lamp := at * (IslandProps.LIGHTHOUSE_LAMP * size)
+		var beam := LighthouseBeam.new(240.0 if _ashore else 150.0, 0.8 * size, lamp, _terrain)
+		beam.position = lamp
 		add_child(beam)
 
 

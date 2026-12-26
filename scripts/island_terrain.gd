@@ -81,6 +81,18 @@ func surface_height(x: float, z: float) -> float:
 	return _touch(x, z).x
 
 
+## Nearly surface_height(), but many times faster. -INF outside of the island.
+func rough_height(x: float, z: float) -> float:
+	var spot := Vector2(x + _half, z + _half) / _cell
+	var column := floori(spot.x)
+	var row := floori(spot.y)
+	if column < 0 or row < 0 or column >= _count - 1 or row >= _count - 1:
+		return -INF
+	var i := row * _count + column
+	var part := spot - Vector2(column, row)
+	return lerpf(lerpf(_points[i].y, _points[i + 1].y, part.x), lerpf(_points[i + _count].y, _points[i + _count + 1].y, part.x), part.y)
+
+
 ## What the drawn ground is made of at a point.
 func surface_at(x: float, z: float) -> Surface:
 	return int(_touch(x, z).y) as Surface
