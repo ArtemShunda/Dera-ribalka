@@ -6,6 +6,8 @@ extends RefCounted
 const SPACING := 1.3
 const ASIDE := 0.55
 
+## How far to the right people keep. Nobody does in a room.
+var aside := ASIDE
 var _net := AStar3D.new()
 ## Points on wooden decks, which are not on the ground.
 var _decks := {}
@@ -57,7 +59,7 @@ func route(from: Vector3, to: Vector3) -> PackedVector3Array:
 			continue
 		if i > 1 and i < ids.size() - 2:
 			var ahead := _net.get_point_position(ids[i + 1]) - _net.get_point_position(ids[i - 1])
-			place += ahead.normalized().cross(Vector3.UP) * ASIDE
+			place += ahead.normalized().cross(Vector3.UP) * aside
 			if not _decks.has(ids[i]):
 				place.y = _height.call(place.x, place.z)
 		if place.distance_to(course[-1]) > 0.05:

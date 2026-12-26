@@ -67,6 +67,11 @@ var _trunk := []
 
 ## The one who keeps the fish shop.
 static func old_fisherman() -> FolkBody:
+	return FolkBody.new(fisherman_parts(true))
+
+
+## Without his cap when he sleeps.
+static func fisherman_parts(has_cap: bool) -> Dictionary:
 	var body := BodyMesh.new(11)
 	body.shade_variation = 0.012
 	var folk := Folk.new()
@@ -81,8 +86,9 @@ static func old_fisherman() -> FolkBody:
 	folk._eye_whites()
 	folk._nose()
 	folk._beard()
-	folk._cap()
-	return FolkBody.new(folk._parts(body))
+	if has_cap:
+		folk._cap()
+	return folk._parts(body)
 
 
 ## Everybody else, as the look says.

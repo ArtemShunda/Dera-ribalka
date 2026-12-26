@@ -35,6 +35,8 @@ enum Limb { SHOULDER, UPPER_ARM, ELBOW, FOREARM, HAND, FINGER_1, FINGER_2, THUMB
 var gaze := Vector2.ZERO
 ## Blinks by itself while this is on.
 var can_blink := true
+## Keeps the eyes shut.
+var is_asleep := false
 ## What this body wears, unless it was made as somebody special. Change it with wear().
 var look: PlayerLook
 ## Children have larger heads for their size.
@@ -116,12 +118,12 @@ func _init(parts: Dictionary) -> void:
 			pieces.append(piece)
 		_lids[i].position.y = Folk.LID_TOP
 		_lids[i].hide()
-	_put_on(parts)
+	put_on(parts)
 
 
 func wear(new_look: PlayerLook) -> void:
 	look = new_look
-	_put_on(Folk.of(look))
+	put_on(Folk.of(look))
 
 
 ## Seen through its own eyes: the head only casts a shadow.
@@ -131,7 +133,7 @@ func hide_head() -> void:
 		eye.hide()
 
 
-func _put_on(parts: Dictionary) -> void:
+func put_on(parts: Dictionary) -> void:
 	_mesh.mesh = parts.body
 	_head.mesh = parts.head
 	for i in 2:
@@ -151,7 +153,7 @@ func _process(delta: float) -> void:
 		# Now and then twice in a row.
 		_until_blink = 0.32 if randf() < 0.15 else randf_range(2.2, 6.0)
 	_blink = move_toward(_blink, 0.0, delta / 0.2)
-	var shut := sin(_blink * PI)
+	var shut := 1.0 if is_asleep else sin(_blink * PI)
 	for i in 2:
 		_lids[i].visible = shut > 0.05
 		_lids[i].scale.y = maxf(shut, 0.05)

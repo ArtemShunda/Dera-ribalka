@@ -114,6 +114,7 @@ var _bolt := MeshInstance3D.new()
 
 func _ready() -> void:
 	add_to_group("sky_weather")
+	Climate.day_minutes = day_minutes
 	if not _has_started:
 		_has_started = true
 		Climate.hour = start_hour
@@ -332,6 +333,9 @@ func strike() -> void:
 	_bolt.transparency = 0.0
 	_bolt.show()
 	await get_tree().create_timer(thunder_delay, false).timeout
+	if not is_inside_tree():
+		# The player has gone into a house since.
+		return
 	var recording: Array = THUNDER.pick_random()
 	_thunder.stream = recording[0]
 	_thunder.pitch_scale = randf_range(0.88, 1.08)

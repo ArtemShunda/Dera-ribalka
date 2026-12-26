@@ -28,6 +28,8 @@ var _body: StaticBody3D
 var villagers: Array[Villager] = []
 ## Everybody else in a lively village, and the animals there. Only ashore.
 var life: VillageLife
+## The houses that can be entered, by their number in the village. The hall is 0 and the player's home -1.
+var homes: Dictionary[int, Home] = {}
 ## Where the things stand that the villagers use.
 var spots := {}
 ## In front of the player's home, looking away from the door. Null if the player does not live here.
@@ -154,6 +156,8 @@ func _add_home(lighthouse: Transform3D, size: float) -> void:
 	_add_smoke(at * (Houses.chimney_top(Houses.home_plan(_island.is_poor)) * size))
 	_add_light(at * (Vector3(0.86, 1.9, 3.4) * size), 7.0 * size, IslandProps.LAMP)
 	home = at * Transform3D(Basis(Vector3.UP, PI), Houses.HOME_DOORSTEP * size)
+	if _ashore and _island.is_lively:
+		homes[-1] = Home.new("player", Houses.home_plan(_island.is_poor), at)
 
 
 ## Boats are built and sold here. The one on the slipway is the first that the player can afford.
@@ -179,6 +183,7 @@ func _add_villager(who: Villager, at: Transform3D) -> void:
 	villagers.append(who)
 	add_child(who)
 	_collide_post(at.origin, 0.3, 1.8)
+	who.post = _body.get_child(-1)
 
 
 ## Whether the ground at a point is a wooden floor.
@@ -378,6 +383,8 @@ func _add_village() -> void:
 			_add_fish_shop(at)
 			continue
 		_add_structure(Houses.hall.bind(_island.is_poor) if i == 0 else Houses.village_house.bind(i, _island.is_poor), at, _prop_scale)
+		if _ashore and _island.is_lively:
+			homes[i] = Home.new("hall" if i == 0 else "", Houses.meeting_plan() if i == 0 else Houses.village_plan(i, _island.is_poor), at)
 		if i % 3 == 1:
 			_add_smoke(at * (Houses.chimney_top(Houses.village_plan(i, _island.is_poor)) * _prop_scale))
 

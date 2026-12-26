@@ -15,6 +15,8 @@ var _scenery: IslandScenery
 var _terrain: IslandTerrain
 var _creatures: Array[Node3D] = []
 var _homes: Array[Transform3D] = []
+## The number of each home among the houses of the village.
+var _numbers := PackedInt32Array()
 var _depths := PackedFloat32Array()
 ## Benches in front of houses: which home, and where one sits.
 var _seats := {}
@@ -98,6 +100,7 @@ func _lay_roads() -> void:
 		if i % 4 == 2:
 			_seats[_homes.size()] = Stop.new(at * Vector3(-plan.size.x * 0.31, 0, depth + 0.45), houses[i].z + PI, Act.SIT)
 		_homes.append(at)
+		_numbers.append(i)
 		_depths.append(depth)
 
 
@@ -267,9 +270,81 @@ func _people() -> void:
 	watchman.stops.append_array(corners + [outlook, talks[1]])
 	_move_in(watchman, free.pop_front())
 
+	_more_people(free, water, talks, outlook, racks, stall)
+	# These two are only at home at night.
+	for worker in _scenery.villagers:
+		if not worker is Resident and not free.is_empty():
+			_scenery.homes[_numbers[free.pop_back()]].move_in(worker)
+
 	var dog := Pets.Dog.new(deckhand, _terrain.surface_height)
 	add_child(dog)
 	_creatures.append(dog)
+
+
+## Those who live in the houses that would stand empty otherwise.
+func _more_people(free: Array, water: Stop, talks: Array[Stop], outlook: Stop, racks: Array[Stop], stall: Array[Stop]) -> void:
+	if free.size() < 6:
+		return
+	# The two houses with a bench in front, and a garden beside them.
+	var sunny := free.filter(func(home: int) -> bool: return _seats.has(home))
+	if sunny.size() >= 2:
+		var mender := _resident("net mender", [
+			"Every hole in a net is a fish that laughed at somebody.",
+			"Give me twine and a dry step, and I'll last till supper.",
+			"Something tore this one clean through. No rock does that.",
+		])
+		var seat: Stop = _seats[sunny[0]]
+		mender.stops.append(Stop.new(seat.place, seat.yaw, Act.MEND))
+		mender.stops.append_array(racks + [outlook])
+		mender.stay = Vector2(40, 90)
+		mender.pace = 1.05
+		free.erase(sunny[0])
+		_move_in(mender, sunny[0])
+
+		var herbalist := _resident("herb woman", [
+			"Thyme for the cough, yarrow for the cut. For the sea, nothing helps.",
+			"Go up past the bridge if you want the good mint. Not after dark.",
+			"They laugh at my weeds until they catch a cold.",
+		])
+		var at := _homes[sunny[1]]
+		var plan := Houses.village_plan(_numbers[sunny[1]], _island.is_poor)
+		var aside := plan.size.x * 0.5 + 0.85
+		var garden := at * Vector3(aside, 0, plan.size.z * 0.35 + 0.42)
+		var corner := at * Vector3(aside, 0, _depths[sunny[1]] + 1.5)
+		roads.add_branch(corner)
+		roads.add_street(PackedVector3Array([_grounded(corner), _grounded(garden)]))
+		herbalist.stops.append_array([_facing(garden, at * Vector3(aside, 0, 0), Act.GATHER), water, talks[1]])
+		if stall:
+			herbalist.stops.append(stall[1])
+		free.erase(sunny[1])
+		_move_in(herbalist, sunny[1])
+
+	var baker := _resident("baker", [
+		"Up before the gulls, every day. Somebody has to be.",
+		"There's flour for a week. After that we eat fish with fish.",
+		"The night watchman gets the first loaf. He's the only one awake.",
+	])
+	var home: int = free.pop_front()
+	var step := _homes[home]
+	var doorway := Stop.new(_grounded(step * Vector3(0.9, 0, _depths[home] + 2.1)), step.basis.get_euler().y + PI, Act.STAND)
+	roads.add_branch(doorway.place)
+	baker.stops.append_array([doorway, water, talks[0]])
+	if stall:
+		baker.stops.append(stall[1])
+	baker.hours = Vector2(7.2, 18.8)
+	_move_in(baker, home)
+
+	var ringer := _resident("bell ringer", [
+		"One pull for fog, two for a wreck. I haven't rung three in years.",
+		"The bell came from the chapel. We carried it down in one night.",
+		"I ring it at noon. My arms are the only clock that's paid.",
+	])
+	var hall := _scenery.homes[0]
+	var front := Stop.new(_grounded(hall.at * Vector3(1.75, 0, hall.plan.size.z * 0.5 + 2.1)), hall.at.basis.get_euler().y + PI, Act.STAND)
+	roads.add_branch(front.place)
+	ringer.pace = 0.95
+	ringer.stops.append_array([front, talks[1], outlook])
+	_move_in(ringer, free.pop_front())
 
 
 func _resident(who: String, lines: Array[String], size := 1.0) -> Resident:
@@ -278,6 +353,7 @@ func _resident(who: String, lines: Array[String], size := 1.0) -> Resident:
 
 func _move_in(who: Resident, home: int) -> void:
 	who.settle(roads, _inside(_homes[home], _depths[home]))
+	_scenery.homes[_numbers[home]].move_in(who)
 	residents.append(who)
 	_scenery.villagers.append(who)
 	add_child(who)

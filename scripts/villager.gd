@@ -8,6 +8,8 @@ enum Work { MIND_THE_SHOP, HAMMER }
 const TALKING_DISTANCE := 4.0
 ## They look at the player from this far away.
 const NOTICING_DISTANCE := 7.0
+## From this far away nobody sees them come to work or leave.
+const UNSEEN := 24.0
 ## Where the right hand rests on the counter of the fish shop, seen from its keeper.
 const COUNTER := Vector3(0.27, 1.07, -0.56)
 
@@ -26,6 +28,11 @@ var portrait: Texture2D:
 var _is_fetching := false
 ## While they talk to the player they stay where they are.
 var is_in_conversation := false
+## When they are at work, in hours. Otherwise they are at home, see Home.
+var hours := Vector2(0.0, 24.0)
+var is_away := false
+## Blocks the player where they stand.
+var post: CollisionShape3D
 var _lines: Array[String] = []
 var _work := Work.MIND_THE_SHOP
 var _body: FolkBody
@@ -40,6 +47,7 @@ var _since_sight := INF
 ## 1 while the player is near.
 var _attention := 0.0
 var _is_noticing := false
+var _was_noticed := false
 ## The way to the player, in radians from straight ahead.
 var _toward := 0.0
 
@@ -54,15 +62,16 @@ static func fishmonger() -> Villager:
 		"New to fishing? Try the lake first. The perch there forgive a clumsy hand.",
 		"Bring me your catch one day, and I'll give you a fair price for it.",
 	]
-	who._become(Folk.old_fisherman())
+	who.hours = Vector2(5.8, 21.0)
+	who._become_one_of("old fisherman")
 	return who
 
 
 ## The one who builds and mends the boats.
 static func builder() -> Villager:
 	var who := Villager.new()
-	who.title = "boat builder"
 	who._work = Work.HAMMER
+	who.hours = Vector2(6.6, 19.6)
 	who._lines = [
 		"Careful, the tar is still wet.",
 		"That cutter on the slip? Finest hull I ever laid. She only needs an owner.",
@@ -78,7 +87,34 @@ static func builder() -> Villager:
 
 ## Whether the player can talk to them now.
 func can_talk() -> bool:
-	return true
+	return not is_away
+
+
+## Whether they should be out of their house at this hour and in this weather.
+func should_be_out() -> bool:
+	return Climate.hour > hours.x and Climate.hour < hours.y
+
+
+func is_at_home() -> bool:
+	return is_away
+
+
+## They come and go while nobody is looking.
+func go_home(is_home: bool) -> void:
+	is_away = is_home
+	visible = not is_home
+	if post:
+		post.set_deferred("disabled", is_home)
+
+
+## For a house that the player has just left.
+func come_from_home(is_home: bool, _seconds: float) -> void:
+	go_home(is_home)
+
+
+## Goes on with their day after the player was in a house for so many seconds.
+func catch_up(_seconds: float) -> void:
+	go_home(not should_be_out())
 
 
 func next_line() -> String:
@@ -101,6 +137,12 @@ func face() -> Vector3:
 ## Tells them where the player is.
 func notice(player: Vector3) -> void:
 	var way := to_local(player)
+	if should_be_out() == is_away and (way.length() > UNSEEN or not _was_noticed):
+		go_home(not is_away)
+	_was_noticed = true
+	if is_away:
+		_is_noticing = false
+		return
 	var was_noticing := _is_noticing
 	_is_noticing = way.length() < NOTICING_DISTANCE
 	if _is_noticing and not was_noticing:
@@ -239,6 +281,9 @@ func _become(body: FolkBody) -> void:
 ## Somebody from the cast: the title says who.
 func _become_one_of(who: String) -> void:
 	title = who
+	if who == "old fisherman":
+		_become(Folk.old_fisherman())
+		return
 	var look := Cast.look(who)
 	_stoop = look.traits.get("stoop", 0.0)
 	_become(FolkBody.dressed(look))

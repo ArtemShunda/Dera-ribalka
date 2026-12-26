@@ -18,6 +18,8 @@ var _jetties: Array[Array] = []
 var _can_board := false
 ## Somebody close enough to talk to.
 var _neighbour: Villager
+## The house whose door the player stands at.
+var _door: Home
 var _scenery: IslandScenery
 var _obstacles: SeaObstacles
 
@@ -89,11 +91,18 @@ func _physics_process(_delta: float) -> void:
 			neighbour = villager
 	if _scenery.life:
 		_scenery.life.notice(_explorer.global_position)
-	if _hud.is_talking() or is_close == _can_board and neighbour == _neighbour:
+	var door: Home = null
+	for home: Home in _scenery.homes.values():
+		if home.is_at_door(_explorer.global_position, _explorer.view()):
+			door = home
+	if _hud.is_talking() or is_close == _can_board and neighbour == _neighbour and door == _door:
 		return
 	_can_board = is_close
 	_neighbour = neighbour
-	if _neighbour:
+	_door = door
+	if _door:
+		_hud.show_prompt(GameInput.INTERACT, _door.invitation())
+	elif _neighbour:
 		_hud.show_prompt(GameInput.INTERACT, "Talk to the " + _neighbour.title)
 	elif _can_board:
 		_hud.show_prompt(GameInput.INTERACT, "Set sail")
@@ -102,12 +111,31 @@ func _physics_process(_delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _neighbour and event.is_action_pressed(GameInput.INTERACT):
+	if _door and event.is_action_pressed(GameInput.INTERACT):
+		get_viewport().set_input_as_handled()
+		Voyage.go_inside(self, _door)
+	elif _neighbour and event.is_action_pressed(GameInput.INTERACT):
 		get_viewport().set_input_as_handled()
 		_hud.talk_to(_neighbour)
 	elif _can_board and event.is_action_pressed(GameInput.INTERACT):
 		get_viewport().set_input_as_handled()
 		Voyage.set_sail(self)
+
+
+## The player steps out of a house again. "Voyage.home" knows who is still in there.
+func come_back(home: Home) -> void:
+	_explorer.dress()
+	var step := home.doorstep()
+	_explorer.place(step.origin, step.basis.get_euler().y)
+	_door = null
+	_neighbour = null
+	_can_board = false
+	_hud.hide_prompt()
+	for villager in _scenery.villagers:
+		if not home.tenants.has(villager):
+			villager.catch_up(home.visit_time)
+	for i in home.tenants.size():
+		home.tenants[i].come_from_home(home.is_present[i], home.since_left[i])
 
 
 ## Everything is larger here, so the haze of the open sea would swallow this island's own hills

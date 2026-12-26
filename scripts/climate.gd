@@ -39,6 +39,8 @@ const LASTS := {
 const MIST_HOURS := Vector2(3.5, 6.0)
 const MIST_CHANCE := 0.35
 
+## Minutes of play in a day and a night, see SkyWeather.
+static var day_minutes := 16.0
 static var hour := START_HOUR
 static var weather := Weather.CLEAR
 static var cover := 0.31

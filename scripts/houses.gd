@@ -277,11 +277,16 @@ static func wall_lantern(made: LowPoly, at: Transform3D) -> void:
 	made.box(at * _at(0, -0.15, 0.26), Vector3(0.18, 0.04, 0.18), IRON)
 
 
+## What became of a window of an old house: 0 is boarded up, 1 has lost a shutter, 2 has a crooked one.
+static func window_luck(at: Vector3, depth: float, is_worn: bool) -> int:
+	return posmod(roundi(at.x * 7.0 + at.z * 11.0 + depth * 10.0), 5) if is_worn else 9
+
+
 ## "at" is the middle of the window on the wall, which faces its +Z.
 static func _window(made: LowPoly, at: Transform3D, plan: Plan, flowers := false) -> void:
 	var trim := plan.trim()
 	# Which one is broken depends on where it is.
-	var luck := posmod(roundi(at.origin.x * 7.0 + at.origin.z * 11.0 + plan.size.z * 10.0), 5) if plan.is_worn else 9
+	var luck := window_luck(at.origin, plan.size.z, plan.is_worn)
 	made.box(at * _at(0, 0, 0.02), Vector3(0.94, 1.06, 0.14), trim)
 	if luck == 0:
 		made.box(at * _at(0, 0, 0.05), Vector3(0.74, 0.86, 0.12), Color(0.1, 0.1, 0.11))
@@ -448,14 +453,19 @@ static func hall(ground := Callable(), is_poor := false) -> ArrayMesh:
 	return made.build()
 
 
-## What a poor village has for a hall: a plain wooden house with a bell under a little roof.
-static func _meeting_house(ground: Callable) -> ArrayMesh:
-	var made := LowPoly.new(120, ground)
+static func meeting_plan() -> Plan:
 	var plan := Plan.new()
 	plan.size = Vector3(5.6, 3.0, 6.6)
 	_make_poor(plan, 2)
 	plan.has_chimney = false
 	plan.has_shutters = false
+	return plan
+
+
+## What a poor village has for a hall: a plain wooden house with a bell under a little roof.
+static func _meeting_house(ground: Callable) -> ArrayMesh:
+	var made := LowPoly.new(120, ground)
+	var plan := meeting_plan()
 	house(made, plan)
 	made.box(_at(0, -0.6, 4.0), Vector3(2.0, 1.6, 1.4), IslandProps.STONE)
 	steps(made, _at(0, 0.2, 4.7), 2.0)

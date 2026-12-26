@@ -25,7 +25,8 @@ const LISTENING_FOV := 50.0
 ## They are seen right of the middle and above it, beside the portrait and over the words.
 const LISTENING_AIM := Vector2(0.15, -0.09)
 
-var level: IslandLevel
+## Where the player walks: an IslandLevel or a HomeLevel.
+var level: Node
 var listening_to: Villager:
 	set(who):
 		if who == null and listening_to != null:
@@ -98,6 +99,16 @@ func _input(event: InputEvent) -> void:
 			and event.button_index == MOUSE_BUTTON_LEFT:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		get_viewport().set_input_as_handled()
+
+
+## Where the player looks, over the ground.
+func view() -> Vector3:
+	return Basis(Vector3.UP, _yaw) * Vector3.FORWARD
+
+
+## Puts on what was chosen in the menu while this one was not there.
+func dress() -> void:
+	_body.wear(PlayerLook.mine())
 
 
 ## Turns the view by a mouse movement in pixels.
@@ -221,11 +232,11 @@ func _find_way(delta: float, speed: float) -> void:
 
 ## Stops at deep water, sliding along its edge.
 func _stay_ashore(before: Vector3) -> void:
-	if level == null or level.is_walkable(global_position):
+	if level == null or level.call("is_walkable", global_position):
 		return
 	var now := global_position
 	for spot: Vector3 in [Vector3(now.x, now.y, before.z), Vector3(before.x, now.y, now.z)]:
-		if level.is_walkable(spot):
+		if level.call("is_walkable", spot):
 			global_position = spot
 			return
 	global_position = Vector3(before.x, now.y, before.z)
@@ -242,7 +253,7 @@ func _step(distance: float) -> void:
 		return
 	_walked = fmod(_walked, step_length)
 	_steps += 1
-	var on_wood := level != null and level.is_on_wood(global_position)
+	var on_wood: bool = level != null and level.call("is_on_wood", global_position)
 	var player := _wood_step if on_wood else _soft_step
 	player.pitch_scale = randf_range(0.88, 1.12)
 	player.play()

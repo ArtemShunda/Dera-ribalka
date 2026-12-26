@@ -23,6 +23,14 @@ const PEOPLE := {
 			{ "is_child": true, "jaw": 1.12, "eye_size": 0.96 }],
 	"night watchman": [{ "skin": 1, "eyes": 4, "hair": 0, "hair_color": 5, "beard": 4, "hat": 1, "hat_color": 10, "top": 0, "top_color": 4, "trousers": 10, "boots": 10 },
 			{ "is_old": true, "girth": 1.04 }],
+	"baker": [{ "skin": 0, "eyes": 1, "hair": 6, "hair_color": 2, "beard": 0, "hat": 6, "hat_color": 0, "top": 5, "top_color": 9, "trousers": 9, "boots": 7 },
+			{ "lashes": true, "apron": true, "girth": 1.18, "jaw": 1.06, "eye_size": 0.96 }],
+	"net mender": [{ "skin": 2, "eyes": 0, "hair": 1, "hair_color": 1, "beard": 3, "hat": 2, "hat_color": 1, "top": 1, "top_color": 6, "trousers": 10, "boots": 7 },
+			{ "girth": 1.14, "jaw": 1.12 }],
+	"herb woman": [{ "skin": 3, "eyes": 2, "hair": 5, "hair_color": 0, "beard": 0, "hat": 0, "top": 5, "top_color": 3, "trousers": 7, "boots": 7 },
+			{ "lashes": true, "girth": 0.95, "jaw": 0.92, "eye_size": 0.96 }],
+	"bell ringer": [{ "skin": 0, "eyes": 4, "hair": 0, "hair_color": 6, "beard": 1, "hat": 0, "top": 4, "top_color": 4, "trousers": 7, "boots": 10 },
+			{ "is_old": true, "girth": 0.94, "jaw": 0.96, "stoop": 0.08 }],
 }
 
 

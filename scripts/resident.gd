@@ -3,11 +3,10 @@ extends Villager
 ## A villager with a home, who walks about the village and does things in different places.
 ## They go home when it gets late or rains, and stop to look up when the player comes near.
 
-enum Act { STAND, CHAT, SWEEP, DRAW_WATER, HANG_WASHING, HANG_FISH, SIT, ANGLE, LOOK_OUT, SELL }
+enum Act { STAND, CHAT, SWEEP, DRAW_WATER, HANG_WASHING, HANG_FISH, SIT, ANGLE, LOOK_OUT, SELL, WARM, COOK, WORK, MEND, GATHER, SLEEP }
 
-## They stop for the player this close by, but not forever.
-const STOPPING_DISTANCE := 3.2
 const PATIENCE := 7.0
+const SITTING: Array[Act] = [Act.SIT, Act.MEND]
 const STEP_SOUND: AudioStream = preload("res://assets/audio/step_soft.ogg")
 ## Their footsteps, and the finer movements, are only for the player's surroundings.
 const NEAR := 28.0
@@ -34,14 +33,15 @@ class Stop:
 
 
 var stops: Array[Stop] = []
-## When they are out, in hours. The night watchman's day begins in the evening.
-var hours := Vector2(6.3, 20.0)
 var pace := 1.25
 var minds_rain := true
 ## How long they stay in one place, in seconds.
 var stay := Vector2(14.0, 38.0)
 ## Somebody to run after.
 var leader: Resident
+
+## They stop for the player this close by, but not forever.
+var stopping_distance := 3.2
 
 ## Where others can follow: points, and how far along the walk each lies.
 var trail := PackedVector3Array()
@@ -74,6 +74,8 @@ var _frame := randi() % 4
 
 
 func _init(who: String, lines: Array[String], size := 1.0) -> void:
+	# The night watchman's day begins in the evening.
+	hours = Vector2(6.3, 20.0)
 	_lines = lines
 	_size = size
 	_become_one_of(who)
@@ -118,7 +120,7 @@ func settle(roads: VillageRoads, home: Vector3) -> void:
 		else:
 			position = leader.trail_behind(1.7)
 		return
-	if not _should_be_out():
+	if not should_be_out():
 		_enter()
 		return
 	_choose_stop()
@@ -128,7 +130,7 @@ func settle(roads: VillageRoads, home: Vector3) -> void:
 	_mark_trail(position)
 	rotation.y = _stop.yaw
 	_wait = randf_range(0.2, 1.0) * stay.y
-	_seated = 1.0 if _stop.act == Act.SIT else 0.0
+	_seated = 1.0 if _stop.act in SITTING else 0.0
 
 
 ## Something they hold: "bucket", "broom", "rod" or "lantern".
@@ -150,6 +152,7 @@ func give(kind: String) -> void:
 
 
 func notice(player: Vector3) -> void:
+	_was_noticed = true
 	super(player)
 	_player_distance = global_position.distance_to(player) if not is_inside else INF
 	_is_noticing = _is_noticing and not is_inside
@@ -201,7 +204,56 @@ func _process(delta: float) -> void:
 	_move_body(delta)
 
 
-func _should_be_out() -> bool:
+func is_at_home() -> bool:
+	return is_inside
+
+
+## Nobody drops in or out of sight here: they walk home. See _go_about.
+func go_home(_is_home: bool) -> void:
+	pass
+
+
+## What they did while the player was in a house.
+func catch_up(seconds: float) -> void:
+	var is_out := should_be_out()
+	if leader:
+		# After the leader, who is asked first.
+		if leader.is_inside and not is_inside:
+			_enter()
+		elif not leader.is_inside and is_inside:
+			_leave_home()
+			position = leader.trail_behind(1.7)
+		return
+	_wait -= seconds
+	if is_inside:
+		return
+	if not _is_walking:
+		return
+	_advance(pace * seconds)
+	if _next >= _route.size():
+		_is_walking = false
+		if _is_going_home and not is_out:
+			_enter()
+			return
+		_is_going_home = false
+		_wait = randf_range(stay.x, stay.y)
+
+
+## For a house that the player has just left: they are in it, or left it so many seconds ago.
+func come_from_home(is_home: bool, seconds: float) -> void:
+	if is_home:
+		if not is_inside:
+			_free_stop()
+			_enter()
+		_wait = maxf(_wait, 6.0)
+	elif is_inside and not leader:
+		_leave_home()
+		_choose_stop()
+		_walk_to(_stop.place)
+		_advance(pace * maxf(seconds, 3.0))
+
+
+func should_be_out() -> bool:
 	if minds_rain and Climate.rain > 0.25:
 		return false
 	if hours.x < hours.y:
@@ -210,7 +262,7 @@ func _should_be_out() -> bool:
 
 
 func _go_about(delta: float) -> void:
-	var is_out := _should_be_out()
+	var is_out := should_be_out()
 	_wait -= delta
 	if is_inside:
 		if is_out and _wait < 0.0:
@@ -242,7 +294,7 @@ func _go_about(delta: float) -> void:
 
 
 func _is_talking() -> bool:
-	return _player_distance < STOPPING_DISTANCE and _patience > 0.0
+	return _player_distance < stopping_distance and _patience > 0.0
 
 
 func _choose_stop() -> void:
@@ -280,7 +332,7 @@ func _walk_to(place: Vector3) -> void:
 func _walk(delta: float) -> void:
 	var goal := pace * (1.9 if Climate.rain > 0.25 and minds_rain else 1.0)
 	# They are polite, but have other things to do as well.
-	if _player_distance < STOPPING_DISTANCE:
+	if _player_distance < stopping_distance:
 		_patience -= delta
 		if _patience > 0.0 or _is_in_the_way():
 			goal = 0.0
@@ -290,7 +342,7 @@ func _walk(delta: float) -> void:
 			if not _is_going_home:
 				_choose_stop()
 				_walk_to(_stop.place)
-	elif _player_distance > STOPPING_DISTANCE * 2.0:
+	elif _player_distance > stopping_distance * 2.0:
 		_patience = PATIENCE
 	_speed = move_toward(_speed, goal, delta * 3.0)
 	if _advance(_speed * delta):
@@ -427,7 +479,7 @@ func _move_body(delta: float) -> void:
 			_turn_to(atan2(-way.x, -way.z), delta)
 	elif leader == null and _stop:
 		_turn_to(_stop.yaw, delta)
-	_seated = move_toward(_seated, 1.0 if act == Act.SIT else 0.0, delta * 1.4)
+	_seated = move_toward(_seated, 1.0 if act in SITTING else 0.0, delta * 1.4)
 	var attention := smoothstep(0.0, 1.0, _attention)
 	var pose := _act_pose(act, attention)
 	if walking > 0.0:
@@ -437,7 +489,7 @@ func _move_body(delta: float) -> void:
 	pose.spine.x -= _stoop * (1.0 - _seated)
 	pose.head.x += _stoop * 0.5
 	_body.gaze = _glance(turn * 0.35, attention)
-	pose.spine.y += turn * (0.12 if act in [Act.SIT, Act.ANGLE] else 0.3)
+	pose.spine.y += turn * (0.12 if act in [Act.SIT, Act.MEND, Act.ANGLE] else 0.3)
 	var busy := _hold(pose, act, walking)
 	if not busy[0] or not busy[1]:
 		_talk_with_hand(pose, 0 if busy[1] else 1)
@@ -484,8 +536,43 @@ func _act_pose(act: Act, attention: float) -> BodyPose:
 		Act.SELL:
 			var cycle := fmod(_time, 19.0)
 			pose = BodyPose.mix(pose, BodyPose.gesture(3 if cycle < 9.5 else 0, _time), smoothstep(4.0, 4.7, fmod(cycle, 9.5)) * (1.0 - smoothstep(8.6, 9.3, fmod(cycle, 9.5))))
+		Act.WARM:
+			pose = BodyPose.mix(pose, BodyPose.gesture(3, _time), 1.0 - attention)
+		Act.COOK:
+			# Stirs what is in the pot.
+			var stir := Vector2.from_angle(_time * 2.2) * 0.06
+			pose.grip(1, Vector3(0.1 + stir.x, 1.06, -0.44 + stir.y), Vector3(-0.1, 1, 0.3), 1.0, Vector3(-0.4, 0, -1))
+			pose.spine.x = -0.12
+			pose.head.x = -0.22
+		Act.WORK:
+			# Both hands are busy on the bench.
+			for i in 2:
+				var side := i * 2 - 1
+				var press := sin(_time * 2.6 + i * 1.1)
+				pose.hands[i] = pose.hands[i].lerp(Vector3(side * 0.14 + press * 0.03, 0.99 + 0.02 * absf(press), -0.42 + press * 0.05), 1.0 - attention * 0.6)
+				pose.point(i, Vector3(-side, 0.2, -0.2), Vector3(-side * 0.3, -0.15, -1), 0.5 + press * 0.2)
+			pose.spine.x = -0.2
+			pose.head.x = -0.28
+		Act.GATHER:
+			# Bent down to the plants.
+			pose.hips += Vector3(0, -0.1, 0.12)
+			pose.spine.x = lerpf(-0.95, -0.2, attention)
+			pose.head.x = 0.1
+			for i in 2:
+				var side := i * 2 - 1
+				var pick := sin(_time * 1.6 + i * PI)
+				pose.hands[i] = pose.hands[i].lerp(Vector3(side * 0.13, 0.52 + 0.07 * pick, -0.6), 1.0 - attention)
+				pose.point(i, Vector3(-side, 0.1, 0), Vector3(0, -1, -0.4), 0.55 + 0.25 * pick)
 	if _seated > 0.0:
-		pose = BodyPose.mix(pose, BodyPose.sit(_stop.seat if _stop else 0.5, _time), smoothstep(0.0, 1.0, _seated))
+		var seated := BodyPose.sit(_stop.seat if _stop else 0.5, _time)
+		if act == Act.MEND:
+			# Needle in one hand, the net or the stocking in the other.
+			var pull := smoothstep(-0.2, 0.9, sin(_time * 1.9)) * (1.0 - attention)
+			seated.hands = [Vector3(-0.09, 0.86, -0.36), Vector3(0.08 + 0.17 * pull, 0.88 + 0.12 * pull, -0.36 + 0.06 * pull)]
+			seated.point(0, Vector3(0.5, 0.8, 0), Vector3(0.5, 0, -1), 0.7)
+			seated.point(1, Vector3(-0.6, 0.6, 0), Vector3(-0.5, 0, -1), 0.8)
+			seated.head = Vector3(-0.32 * (1.0 - attention), 0.05, 0)
+		pose = BodyPose.mix(pose, seated, smoothstep(0.0, 1.0, _seated))
 	return pose
 
 
