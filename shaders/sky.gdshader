@@ -49,7 +49,10 @@ uniform vec2 cloud_wind = vec2(0.0016, 0.0006);
 float cloud_density(vec2 uv) {
 	float shape = textureLod(cloud_shapes, uv, 0.0).r;
 	float puffs = 1.0 - textureLod(cloud_puffs, uv * 2.3, 0.0).r;
-	return shape * 0.78 + puffs * 0.22;
+	// Torn, slightly streaky edges instead of round ones.
+	float torn = textureLod(cloud_shapes, uv * vec2(4.7, 7.9) + 0.23, 0.0).r;
+	float frayed = textureLod(cloud_shapes, uv * vec2(13.0, 21.0) + 0.57, 0.0).r;
+	return shape * 0.78 + puffs * 0.07 + torn * 0.11 + frayed * 0.045 + 0.01;
 }
 
 // A flat sheet of clouds overhead, cut into solid tones.

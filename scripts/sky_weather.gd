@@ -20,6 +20,15 @@ const DROPS := 1100
 ## For looking at a certain time or weather. They only count when the game starts.
 @export_range(0.0, 24.0) var start_hour := Climate.START_HOUR
 @export_enum("Changing:-1", "Clear:0", "Cloudy:1", "Mist:2", "Rain:3", "Storm:4") var fixed_weather := -1
+@export_group("Mood")
+## How strong the colours of the whole picture are, how bright it is, and how far light and dark are
+## apart. 1 leaves everything as painted. The night is dark enough and stays as it is.
+@export_range(0.0, 1.5) var color_strength := 0.62
+## The same around sunrise and sunset in fair weather, which keep their warm glow.
+@export_range(0.0, 1.5) var warm_color_strength := 0.88
+@export_range(0.5, 1.2) var brightness := 0.76
+@export_range(0.5, 1.2) var warm_brightness := 0.85
+@export_range(0.8, 1.3) var contrast := 1.12
 @export_group("Sound")
 @export_range(0.0, 1.0) var rain_volume := 0.12
 @export_range(0.0, 1.0) var sea_rain_volume := 0.16
@@ -28,12 +37,14 @@ const DROPS := 1100
 @export_range(0.0, 5.0) var thunder_delay := 1.0
 
 ## The colours of the day. "light" is the sun or moon, "tint" is how bright the water is, and
-## "lamps" is how strongly lamps shine. "murk" is how thick the dark fog of the night is.
+## "lamps" is how strongly lamps shine. "murk" is how thick the dark fog of the night is,
+## and "warmth" is how much of its colour the picture keeps (see "Mood").
 const NIGHT := {
 	top = Color(0.012, 0.024, 0.05), middle = Color(0.01, 0.02, 0.036), horizon = Color(0.007, 0.013, 0.021), below = Color(0.004, 0.008, 0.013),
 	light = Color(0.62, 0.74, 1.0), energy = 0.16, tint = Color(0.05, 0.072, 0.105), glow_color = Color(0.4, 0.52, 0.7), glow = 0.16,
 	cloud_light = Color(0.07, 0.1, 0.15), cloud_body = Color(0.036, 0.055, 0.09), cloud_shade = Color(0.024, 0.04, 0.066), stars = 1.0, lamps = 1.5,
 	murk = 1.0,
+	warmth = 0.0,
 }
 ## The same on an island, where one has to find the way: a brighter moon, and a dark haze that begins
 ## further away. The water is nearly as dark as at sea, and what lies out there is lost in the haze.
@@ -54,24 +65,28 @@ const TWILIGHT := {
 	light = Color(1.0, 0.66, 0.5), energy = 0.9, tint = Color(0.66, 0.64, 0.74), glow_color = Color(1.0, 0.45, 0.3), glow = 0.6,
 	cloud_light = Color(0.9, 0.58, 0.5), cloud_body = Color(0.55, 0.42, 0.48), cloud_shade = Color(0.38, 0.32, 0.42), stars = 0.25, lamps = 1.2,
 	murk = 0.25,
+	warmth = 1.0,
 }
 const GOLDEN := {
 	top = Color(0.16, 0.29, 0.4), middle = Color(0.5, 0.52, 0.53), horizon = Color(0.9, 0.68, 0.49), below = Color(0.1, 0.17, 0.2),
 	light = Color(1.0, 0.83, 0.65), energy = 1.3, tint = Color(1.0, 1.0, 1.0), glow_color = Color(1.0, 0.58, 0.28), glow = 0.7,
 	cloud_light = Color(1.0, 0.86, 0.68), cloud_body = Color(0.86, 0.68, 0.58), cloud_shade = Color(0.68, 0.55, 0.55), stars = 0.0, lamps = 1.0,
 	murk = 0.0,
+	warmth = 1.0,
 }
 const DAY := {
-	top = Color(0.2, 0.4, 0.54), middle = Color(0.42, 0.6, 0.67), horizon = Color(0.66, 0.78, 0.78), below = Color(0.12, 0.21, 0.25),
+	top = Color(0.14, 0.34, 0.48), middle = Color(0.33, 0.51, 0.6), horizon = Color(0.65, 0.73, 0.74), below = Color(0.12, 0.21, 0.25),
 	light = Color(1.0, 0.95, 0.85), energy = 1.35, tint = Color(1.08, 1.07, 1.04), glow_color = Color(1.0, 0.86, 0.6), glow = 0.4,
-	cloud_light = Color(0.98, 0.96, 0.9), cloud_body = Color(0.84, 0.86, 0.86), cloud_shade = Color(0.68, 0.73, 0.77), stars = 0.0, lamps = 0.5,
+	cloud_light = Color(0.86, 0.83, 0.77), cloud_body = Color(0.72, 0.71, 0.68), cloud_shade = Color(0.6, 0.61, 0.61), stars = 0.0, lamps = 0.5,
 	murk = 0.0,
+	warmth = 0.0,
 }
 const HOURS: Array = [[0.0, NIGHT], [4.5, NIGHT], [5.8, TWILIGHT], [7.0, GOLDEN], [10.0, DAY], [16.0, DAY],
 		[18.8, GOLDEN], [20.2, TWILIGHT], [21.5, NIGHT], [24.0, NIGHT]]
 
 ## How much of the day's view lamps shine through at night. For all else see Boat.night_view().
 const NIGHT_LAMP_VIEW := 0.75
+const NIGHT_HAZE_CURVE := 0.8
 ## The camera's usual distance to the boat.
 const CAMERA_DISTANCE := 12.0
 
@@ -82,6 +97,7 @@ var _sky: ShaderMaterial
 var _known_environment: Environment
 var _haze_begin := 0.0
 var _haze_end := 0.0
+var _haze_curve := 1.0
 ## Everything that glows: windows, lanterns and lamps.
 var _glow: ShaderMaterial = LowPoly.GLOW
 var _flash := 0.0
@@ -181,6 +197,7 @@ func refresh() -> void:
 		_known_environment = world
 		_haze_begin = world.fog_depth_begin
 		_haze_end = world.fog_depth_end
+		_haze_curve = world.fog_depth_curve
 	world.fog_light_color = (colors.horizon * 0.977).lerp(storm * 1.05, gloom)
 	# The sea must end in exactly the colour that the sky begins with, or one sees the edge of the water.
 	_sky.set_shader_parameter("haze_color", world.fog_light_color)
@@ -191,8 +208,15 @@ func refresh() -> void:
 		world.ambient_light_sky_contribution = 1.0 - night_share
 		world.ambient_light_color = NIGHT_AMBIENT_ASHORE
 		world.ambient_light_energy = lerpf(world.ambient_light_energy, lerpf(NIGHT_AMBIENT_STRENGTH.x, NIGHT_AMBIENT_STRENGTH.y, gloom), night_share)
+	var warmth: float = colors.warmth * (1.0 - smoothstep(0.0, 0.5, gloom))
+	world.adjustment_enabled = true
+	world.adjustment_saturation = lerpf(lerpf(color_strength, warm_color_strength, warmth), 1.0, night_share)
+	world.adjustment_brightness = lerpf(lerpf(brightness, warm_brightness, warmth), 1.0, night_share)
+	world.adjustment_contrast = lerpf(contrast, 1.0, night_share)
 	var night := _night_view()
 	world.fog_depth_begin = lerpf(_haze_begin * lerpf(1.0, 0.2, Climate.haze), night.x, colors.murk)
+	# By day things stay clear for longer and then fade quickly. The dark of the night closes in at once.
+	world.fog_depth_curve = lerpf(_haze_curve, NIGHT_HAZE_CURVE, colors.murk)
 	var view := _haze_end * lerpf(1.0, 0.33, Climate.haze)
 	world.fog_depth_end = lerpf(view, night.y, colors.murk)
 	_glow.set_shader_parameter("fog_color", world.fog_light_color)

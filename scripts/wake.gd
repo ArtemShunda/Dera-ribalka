@@ -34,6 +34,8 @@ var _ribbon := ImmediateMesh.new()
 
 func _ready() -> void:
 	Climate.follow_daylight(material)
+	for values: Array in [["trail_start", start_width], ["trail_spread", spread], ["trail_lifetime", lifetime]]:
+		(material as ShaderMaterial).set_shader_parameter(values[0], values[1])
 	mesh = _ribbon
 	global_transform = Transform3D.IDENTITY
 

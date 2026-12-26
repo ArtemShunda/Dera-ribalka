@@ -63,8 +63,8 @@ fog_mode = 1
 fog_light_color = Color(0.88, 0.66, 0.48, 1)
 fog_density = 1.0
 fog_sky_affect = 0.0
-fog_depth_curve = 0.8
-fog_depth_begin = 25.0
+fog_depth_curve = 1.4
+fog_depth_begin = 45.0
 fog_depth_end = 330.0
 
 [sub_resource type="FastNoiseLite" id="Noise_cells"]
@@ -98,9 +98,10 @@ shader_parameter/foam_color = Color(0.86, 0.9, 0.83, 1)
 shader_parameter/glint_color = Color(1, 0.82, 0.58, 1)
 shader_parameter/surface_noise = SubResource("NoiseTexture_surface")
 shader_parameter/foam_cells = SubResource("NoiseTexture_cells")
-shader_parameter/foam_patches = 0.3
-shader_parameter/foam_opacity = 0.55
-shader_parameter/dash_amount = 0.06
+shader_parameter/foam_patches = 0.03
+shader_parameter/foam_opacity = 0.5
+shader_parameter/dash_amount = 0.0
+shader_parameter/distance_tones = 1.0
 shader_parameter/glint_amount = 0.3
 shader_parameter/foam_width = 0.34
 shader_parameter/waves = PackedVector4Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)

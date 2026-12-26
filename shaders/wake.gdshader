@@ -8,8 +8,12 @@ uniform sampler2D foam_noise : repeat_enable, filter_linear_mipmap_anisotropic;
 // Cell pattern whose dark edges become the lacy foam lines, as in the sea shader.
 uniform sampler2D foam_cells : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform vec3 foam_color : source_color = vec3(0.86, 0.9, 0.83);
-// Length in metres of the curved strokes along the edges.
-uniform float stroke_length = 4.5;
+// Metres from one pair of curls to the next.
+uniform float curl_spacing = 0.8;
+// How the trail widens. wake.gd sets these.
+uniform float trail_start = 0.7;
+uniform float trail_spread = 1.5;
+uniform float trail_lifetime = 6.0;
 uniform float opacity : hint_range(0.0, 1.0) = 0.85;
 
 // The brightness and colour of the day; white is the golden hour.
@@ -21,40 +25,51 @@ void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
+float chance(vec2 cell) {
+	vec3 mixed = fract(vec3(cell.xyx) * 0.1031);
+	mixed += dot(mixed, mixed.yzx + 33.33);
+	return fract((mixed.x + mixed.y) * mixed.z);
+}
+
 void fragment() {
 	float age = COLOR.r;
-	float travelled = UV.y;
-	float side = UV.x < 0.0 ? 0.23 : 0.71;
-	float loose = smoothstep(-0.05, 0.16, age);
-
-	// The trail wanders more the older it gets, differently on each side.
-	float slow = textureLod(foam_noise, vec2(travelled * 0.012, side), 0.0).r - 0.5;
-	float quick = textureLod(foam_noise, vec2(travelled * 0.05, side + 0.4), 0.0).r - 0.5;
 	float ragged = texture(foam_noise, world_pos.xz * 0.12).r - 0.5;
-	float across = abs(UV.x) + (slow * 0.35 + quick * 0.25 + ragged * 0.28) * loose;
+	// The same in metres: across the trail, whose edges are "half_width" away, and along it.
+	float half_width = trail_start + trail_spread * pow(age * trail_lifetime, 0.75);
+	vec2 spot = vec2(UV.x * half_width, UV.y) + ragged * 0.22 + (texture(foam_noise, world_pos.xz * 0.5).r - 0.5) * 0.09;
 
-	// Edges: two overlapping rows of strokes that peel away outwards and taper at both ends.
-	float strokes = 0.0;
-	float edge_soft = max(fwidth(across), 0.01);
-	for (int row = 0; row < 2; row++) {
-		float place = travelled / stroke_length + slow * 1.5 + side + float(row) * 0.5;
-		float stroke = 1.0 - fract(place);
-		// Every stroke gets its own size.
-		float size = textureLod(foam_noise, vec2(floor(place) * 0.137, side + float(row) * 0.31), 0.0).r;
-		float line = mix(0.58, 0.46 + 0.42 * pow(stroke, 1.6), loose) + (size - 0.5) * 0.15 * loose;
-		float thickness = sin(PI * pow(stroke, 0.7)) * mix(0.03, 0.11, size) * (1.0 - age * 0.7);
-		float edge = abs(across - line) - thickness;
-		strokes = max(strokes, (1.0 - smoothstep(-edge_soft, edge_soft, edge)) * smoothstep(0.004, 0.012, thickness));
+	// Loose curls, each a piece of a ring that is thickest in the middle, on both sides of the trail.
+	float curls = 0.0;
+	float row = floor(UV.y / curl_spacing);
+	for (int i = -1; i <= 1; i++) {
+		for (int j = 0; j < 2; j++) {
+			float side = float(j) * 2.0 - 1.0;
+			vec2 cell = vec2(mod(row + float(i), 512.0), float(j) * 17.0);
+			float size = chance(cell + 3.1);
+			float turn = chance(cell + 7.7);
+			vec2 middle = vec2(side * mix(0.12, 0.62, chance(cell)) * half_width, (row + float(i) + 0.2 + 0.6 * turn) * curl_spacing);
+			vec2 off = spot - middle;
+			float radius = mix(0.2, 0.55, size) * mix(0.75, 1.3, smoothstep(0.0, 0.3, age));
+			// They bulge backwards and outwards.
+			vec2 bulge = normalize(vec2(side * mix(0.1, 1.3, turn), -1.0));
+			float bend = dot(off / max(length(off), 0.001), bulge);
+			float thickness = mix(0.03, 0.085, size) * smoothstep(-0.1, 0.95, bend) * (1.0 - age * 1.5);
+			float edge = abs(length(off * vec2(1.0, 1.25)) - radius) - thickness;
+			float soft = max(fwidth(spot.x) + fwidth(spot.y), 0.01) * 0.5;
+			// Some last longer than others.
+			float gone = mix(0.08, 0.3, chance(cell + 11.3));
+			curls = max(curls, (1.0 - smoothstep(-soft, soft, edge)) * smoothstep(0.004, 0.02, thickness) * (1.0 - smoothstep(gone * 0.7, gone, age)));
+		}
 	}
 
-	// Middle: churned water at the stern that opens up into lace and thins out.
-	float inside = 1.0 - smoothstep(0.1, 0.68, across);
-	float cells = texture(foam_cells, world_pos.xz * 0.075 + ragged * 0.05).r;
-	float lace_width = inside * 0.36 * pow(1.0 - age, 2.0) * (0.75 + quick);
+	// Churned water right at the stern, which closes again at once.
+	float inside = 1.0 - smoothstep(0.3, 0.95, abs(UV.x) + ragged * 0.3);
+	float cells = texture(foam_cells, world_pos.xz * 0.11 + ragged * 0.05).r;
+	float lace_width = inside * 0.36 * pow(max(1.0 - age * 17.0, 0.0), 1.3);
 	float lace_soft = max(fwidth(cells), 0.015);
 	float lace = (1.0 - smoothstep(lace_width - lace_soft, lace_width + lace_soft, cells)) * smoothstep(0.0, 0.04, lace_width);
 
 	ALBEDO = foam_color;
 	EMISSION = foam_color * 0.75 * daylight;
-	ALPHA = max(strokes, lace) * (1.0 - smoothstep(0.7, 1.0, age)) * COLOR.a * opacity;
+	ALPHA = max(curls, lace) * COLOR.a * opacity;
 }

@@ -13,6 +13,12 @@ uniform vec3 shallow_color : source_color = vec3(0.17, 0.46, 0.47);
 uniform vec3 coast_color : source_color = vec3(0.09, 0.33, 0.38);
 uniform vec3 deep_color : source_color = vec3(0.045, 0.2, 0.26);
 uniform vec3 abyss_color : source_color = vec3(0.02, 0.09, 0.13);
+// Far away the sea turns into this pale colour, and near the camera it is dark and muted.
+uniform vec3 far_color : source_color = vec3(0.45, 0.6, 0.63);
+// How much of that there is. 0 gives the same colour at every distance.
+uniform float distance_tones : hint_range(0.0, 1.0) = 0.0;
+// Where the dark water begins to turn pale, and where it is palest, in metres.
+uniform vec2 tone_distances = vec2(9.0, 190.0);
 // How gradually one depth level turns into the next.
 uniform float border_softness : hint_range(0.01, 0.5) = 0.15;
 uniform vec3 foam_color : source_color = vec3(0.86, 0.9, 0.83);
@@ -22,7 +28,7 @@ group_uniforms surface;
 uniform sampler2D surface_noise : repeat_enable, filter_linear_mipmap_anisotropic;
 // Cell pattern whose dark edges become the lacy foam lines.
 uniform sampler2D foam_cells : repeat_enable, filter_linear_mipmap_anisotropic;
-// How much of the sea has foam patches, and how solid they are.
+// How much of the sea is covered in torn scraps of foam, and how solid they are.
 uniform float foam_patches : hint_range(0.0, 1.0) = 0.3;
 uniform float foam_opacity : hint_range(0.0, 1.0) = 0.55;
 uniform float dash_amount : hint_range(0.0, 1.0) = 0.06;
@@ -145,8 +151,21 @@ void fragment() {
 	color = mix(color, deep_color, level_border(depth, level_depths.y));
 	color = mix(color, abyss_color, level_border(depth, level_depths.z));
 
+	// Dark and muted near the camera, paler towards the horizon. Seen from high above it stays darker.
+	float away = smoothstep(log(tone_distances.x), log(tone_distances.y), log(max(dist, 0.1)));
+	float steep = clamp((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).y, 0.0, 1.0);
+	vec3 toned = mix(vec3(dot(color, vec3(0.25, 0.6, 0.15))), color, 0.88);
+	// Broad, soft patches, so that no large area is one flat colour.
+	float broad = texture(surface_noise, uv * vec2(0.0021, 0.0034) + drift * 0.15).r;
+	toned *= mix(0.84, 1.14, smoothstep(0.38, 0.62, broad));
+	toned *= mix(0.46, 1.0, smoothstep(0.0, 0.6, away));
+	toned = mix(toned, far_color, away * away * pow(1.0 - steep, 3.0) * 0.72);
+	// Not at night, when the lamps need water that takes their light.
+	float day = smoothstep(0.1, 0.5, daylight.g);
+	color = mix(color, toned, distance_tones * day);
+
 	// Flat colour would hide the shape of storm waves, so they get a dark and a light side.
-	color *= 1.0 + relief * (relief < 0.0 ? 0.55 : 0.5);
+	color *= 1.0 + relief * (relief < 0.0 ? 0.6 : 0.8);
 
 	// A few solid dashes, a little lighter than the water they are on.
 	float dash_edge = 1.0 - dash_amount;
@@ -154,19 +173,22 @@ void fragment() {
 	float dash = smoothstep(dash_edge - dash_soft, dash_edge + dash_soft, fine) * near;
 	color = mix(color, color * 1.35 + 0.012, dash);
 
-	// Drifting foam patches: thick lace in the middle, thin broken threads at the edges.
+	// Torn scraps of drifting foam: many small ones, in loose groups, with a larger one here and there.
 	vec2 foam_uv = uv + vec2(0.35, 0.18) * wave_time;
-	float patch_noise = texture(surface_noise, foam_uv * vec2(0.008, 0.013)).r;
-	float patch_mask = smoothstep(1.0 - foam_patches, 1.25 - foam_patches, patch_noise);
+	float group = texture(surface_noise, foam_uv * vec2(0.0113, 0.0171)).r;
+	float torn = texture(surface_noise, foam_uv * vec2(0.43, 0.67) + 0.37).r;
+	float small = texture(surface_noise, foam_uv * vec2(0.083, 0.151) + (torn - 0.5) * 0.05).r;
+	float large = texture(surface_noise, foam_uv * vec2(0.021, 0.043) + 0.61 + (torn - 0.5) * 0.02).r;
+	float ragged = (torn - 0.5) * 0.36;
 	// Storm waves break: broken foam on their tops.
-	patch_mask = clamp(patch_mask + crest * smoothstep(0.3, 0.6, patch_noise) * 0.9, 0.0, 1.0);
-	vec2 wobble = vec2(fine, texture(surface_noise, foam_uv * 0.05 + 0.37 + drift).r) - 0.5;
-	float cells = texture(foam_cells, foam_uv * 0.045 + wobble * 0.07).r;
-	float lace_width = patch_mask * 0.2;
-	float lace_soft = max(fwidth(cells), 0.012);
-	float lace = (1.0 - smoothstep(lace_width - lace_soft, lace_width + lace_soft, cells)) * step(0.001, patch_mask);
-	// Far away the lines are too fine to draw, so they fade out.
-	lace *= smoothstep(0.0, 0.12, patch_mask) * (1.0 - smoothstep(60.0, 220.0, dist));
+	float more = (group - 0.5) * 0.42 + crest * 0.34;
+	float small_scraps = small + ragged + more - (1.02 - foam_patches);
+	float large_scraps = large + ragged * 0.8 + more * 0.5 - (1.07 - foam_patches);
+	float scraps = max(small_scraps, large_scraps);
+	float scrap_soft = max(fwidth(scraps) * 0.7, 0.006);
+	float lace = smoothstep(-scrap_soft, scrap_soft, scraps) * step(0.001, foam_patches);
+	// Far away they are too fine to draw, so they fade out.
+	lace *= (1.0 - smoothstep(70.0, 230.0, dist)) * mix(0.35, 1.0, day) * mix(1.0, 0.6, max(rain, 1.0 - smoothstep(0.45, 0.8, daylight.g)));
 	color = mix(color, foam_color, lace * foam_opacity);
 	float covered = max(lace * foam_opacity, dash * 0.4);
 

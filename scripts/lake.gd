@@ -58,7 +58,7 @@ func _ready() -> void:
 	var still := PackedVector4Array()
 	still.resize(Sea.WAVE_COUNT)
 	for values: Array in [["depth_map", ImageTexture.create_from_image(depth)], ["waves", still], ["storm_waves", still], ["chop", 0.0],
-			["haven_count", 0], ["floating_count", 0], ["swell", 0.0], ["coast_color", COLOR], ["foam_patches", 0.0], ["foam_width", 0.0],
+			["haven_count", 0], ["floating_count", 0], ["swell", 0.0], ["coast_color", COLOR], ["foam_patches", 0.0], ["distance_tones", 0.0], ["foam_width", 0.0],
 			["dash_amount", 0.045], ["glint_amount", 0.2], ["clarity", CLARITY * _size]]:
 		_material.set_shader_parameter(values[0], values[1])
 	Climate.follow_daylight(_material)
