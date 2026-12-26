@@ -60,5 +60,5 @@ func _show(index: int) -> void:
 	_camera.target = _boats[_shown]
 	var model := fleet[_shown]
 	_hud.announce(model.title)
-	_stats.text = "Speed %d kn        Turning %d° a second        Hold %d crates        Light %d m" % [
-			roundi(model.max_speed * KNOTS), roundi(rad_to_deg(model.turn_speed)), model.crate_count(), roundi(model.light_reach[0])]
+	_stats.text = "Speed %d kn        Turning %d° a second        Hold about %d cod        Light %d m" % [
+			roundi(model.max_speed * KNOTS), roundi(rad_to_deg(model.turn_speed)), model.room_for_cod(), roundi(model.light_reach[0])]

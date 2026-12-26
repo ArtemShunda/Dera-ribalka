@@ -1,6 +1,7 @@
 class_name DeckCargo
 extends Node3D
-## Shows what a boat carries, as crates and fish on its deck, and throws things overboard when the
+## Shows what a boat carries, in the container on its deck (DeckStorage), and the crate at a jetty.
+## Throws things overboard when the
 ## boat is hit or a storm shakes it. A child of the hull, so it is as large as the boat.
 
 ## How far the hull must tilt, in radians, before loose things begin to slide.
@@ -24,6 +25,8 @@ func _init(boat: Boat) -> void:
 
 
 func _ready() -> void:
+	if not _boat.moored:
+		hold.unpack()
 	hold.changed.connect(_refresh)
 	_refresh()
 	if not _boat.moored:
@@ -63,7 +66,7 @@ func throw(gone: Array[Cargo], blow := Vector3.ZERO) -> void:
 	for thing in gone:
 		is_important = is_important or thing.is_important
 		counts[thing.kind] = counts.get(thing.kind, 0) + 1
-		var side := signf(thing.spot().x) if thing.is_stowed and absf(thing.spot().x) > 20.0 else 1.0 if randf() < 0.5 else -1.0
+		var side := signf(thing.place.x) if thing.is_stowed and absf(thing.place.x) > 20.0 else 1.0 if randf() < 0.5 else -1.0
 		if absf(blow.x) > 0.5:
 			# What is loose goes on while the boat is thrown aside.
 			side = -signf(blow.x)
@@ -71,9 +74,9 @@ func throw(gone: Array[Cargo], blow := Vector3.ZERO) -> void:
 		thing.crate = null
 		# Not onto the jetty.
 		var level := get_tree().current_scene as IslandLevel
-		if level and level.is_on_jetty(global_transform * Vector3(side * 2.2, 1.0, _boat.model.loose_place.z)):
+		if level and level.is_on_jetty(global_transform * Vector3(side * 2.2, 1.0, _boat.model.storage_place.z)):
 			side = -side
-		var from := global_transform * Vector3(side * 0.4, _boat.model.loose_place.y + 0.4, _boat.model.loose_place.z + randf_range(-0.4, 0.4))
+		var from := global_transform * Vector3(side * 0.4, _boat.model.storage_place.y + 0.4, _boat.model.storage_place.z + randf_range(-0.4, 0.4))
 		var speed := _boat.global_basis * Vector3(side * randf_range(3.0, 4.6), randf_range(2.8, 3.8), randf_range(-0.6, 0.8)) + _boat.velocity * 0.6
 		_boat.get_parent().add_child(FloatingCargo.new(thing, from, speed, _boat.size))
 	var hud := get_tree().get_first_node_in_group("hud") as Hud
@@ -87,67 +90,37 @@ func throw(gone: Array[Cargo], blow := Vector3.ZERO) -> void:
 ## What the player can take from here: the things, where they are seen, and the crate they are in.
 func portions() -> Array:
 	var found := []
-	for crate in hold.crates:
-		# Not from under another crate.
-		if not _is_covered_by_another(crate.spot):
-			var spot := _boat.model.crates[crate.spot]
-			found.append([hold.in_crate(crate), global_transform * Vector3(spot.x, spot.y + 0.1, spot.z), crate])
-	var big := hold.big_ones()
-	if not big.is_empty():
-		found.append([[big[-1]] as Array[Cargo], global_transform * _big_place(big.size() - 1).origin, null])
-	var small := hold.small_ones()
-	if not small.is_empty():
-		found.append([[small[-1]] as Array[Cargo], global_transform * _boat.model.loose_place, null])
+	var packed := hold.in_crate()
+	if not packed.is_empty():
+		var spot := _boat.model.crate_place
+		found.append([packed, global_transform * Vector3(spot.x, spot.y + 0.1, spot.z), hold.crate])
+	# What is in the container by the hold: the big ones lie on top.
+	var place := _boat.model.storage_place
+	var top := global_transform * Vector3(place.x, place.y + _boat.model.storage_size.y, place.z)
+	for kind: Array[Cargo] in [hold.big_ones(), hold.small_loose()]:
+		if not kind.is_empty():
+			found.append([[kind[-1]] as Array[Cargo], top, null])
+			break
 	return found
-
-
-func _is_covered_by_another(index: int) -> bool:
-	var spot := _boat.model.crates[index]
-	for crate in hold.crates:
-		var above := _boat.model.crates[crate.spot]
-		if above.y > spot.y + 0.1 and Vector2(above.x - spot.x, above.z - spot.z).length() < 0.2:
-			return true
-	return false
-
-
-## Further big ones lie across the first.
-func _big_place(index: int) -> Transform3D:
-	var spot := _boat.model.big_place
-	return Transform3D(Basis(Vector3.UP, spot.w + 0.35 * (index % 2)), Vector3(spot.x, spot.y + index * 0.13, spot.z))
 
 
 func _refresh() -> void:
 	var key := str(hold.is_covered)
-	for crate in hold.crates:
-		key += "|%d %s" % [crate.spot, crate.is_stowed]
 	for thing in hold.things:
-		key += "|%s %d %d %s" % [thing.kind, thing.shade(), thing.crate.spot if thing.crate else -1, thing.is_stowed]
+		key += "|%s %d %d %s" % [thing.kind, thing.shade(), 1 if thing.crate else 0, thing.is_stowed]
 	if key == _shown:
 		return
 	_shown = key
 	for part in _parts:
 		part.queue_free()
 	_parts.clear()
-	var ropes := LowPoly.new(2)
-	var has_ropes := false
-	for crate in hold.crates:
-		var spot := _boat.model.crates[crate.spot]
-		var shown := _add(CargoModels.filled_crate(hold.in_crate(crate)), Transform3D(Basis(Vector3.UP, spot.w), Vector3(spot.x, spot.y, spot.z)))
-		if hold.is_covered and crate.is_stowed and not _is_covered_by_another(crate.spot):
-			_strap(ropes, shown.transform)
-			has_ropes = true
-	var big := hold.big_ones()
-	for i in big.size():
-		var place := _big_place(i)
-		_add(CargoModels.lying(big[i]), place)
-		if hold.is_covered and big[i].is_stowed:
-			_strap_fish(ropes, place, big[i].look().model)
-			has_ropes = true
-	_add(CargoModels.pile(hold.small_ones()), Transform3D(Basis.IDENTITY, _boat.model.loose_place))
-	if has_ropes:
-		var shown := MeshInstance3D.new()
-		shown.mesh = ropes.build()
-		_add(shown, Transform3D.IDENTITY)
+	if _boat.moored:
+		var spot := _boat.model.crate_place
+		_add(CargoModels.filled_crate(hold.in_crate()), Transform3D(Basis(Vector3.UP, spot.w), Vector3(spot.x, spot.y, spot.z)))
+	var place := _boat.model.storage_place
+	var small: Array[Cargo] = hold.things.filter(func(thing: Cargo) -> bool: return thing.crate == null and not thing.is_big())
+	_add(DeckStorage.filled(_boat.model, small, hold.big_ones(), hold.is_covered and hold.small_loose().is_empty()),
+			Transform3D(Basis(Vector3.UP, place.w), Vector3(place.x, place.y, place.z)))
 
 
 func _add(part: Node3D, place: Transform3D) -> Node3D:
@@ -155,27 +128,3 @@ func _add(part: Node3D, place: Transform3D) -> Node3D:
 	add_child(part)
 	_parts.append(part)
 	return part
-
-
-## While the hatch is closed, two ropes hold every stack of crates.
-func _strap(made: LowPoly, crate: Transform3D) -> void:
-	var size := CargoModels.CRATE
-	var foot := 0.0
-	for other in _boat.model.crates:
-		if Vector2(other.x - crate.origin.x, other.z - crate.origin.z).length() < 0.2:
-			foot = minf(foot, other.y - crate.origin.y)
-	for x: float in [-0.13, 0.13]:
-		var points := [Vector3(x, foot, -size.z * 0.6), Vector3(x, size.y + 0.015, -size.z * 0.54), Vector3(x, size.y + 0.05, 0), Vector3(x, size.y + 0.015, size.z * 0.54), Vector3(x, foot, size.z * 0.6)]
-		for i in 4:
-			made.beam(crate * points[i], crate * points[i + 1], 0.011, BoatBuilder.ROPE, -1.0, 4)
-
-
-func _strap_fish(made: LowPoly, place: Transform3D, size: Vector2) -> void:
-	for z: float in [-0.2, 0.12]:
-		var half := size.y * (0.54 if z < 0.0 else 0.44)
-		for i in 6:
-			var ends: Array[Vector3] = []
-			for k: int in [i, i + 1]:
-				var around := Vector2.from_angle(PI * k / 6.0) * Vector2(half, size.y * 0.33)
-				ends.append(place * Vector3(around.x, around.y - (size.y * 0.3 if k in [0, 6] else 0.0), z * size.x))
-			made.beam(ends[0], ends[1], 0.012, BoatBuilder.ROPE, -1.0, 4)

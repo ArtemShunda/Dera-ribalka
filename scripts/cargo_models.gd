@@ -58,19 +58,6 @@ static func filled_crate(things: Array[Cargo]) -> Node3D:
 	return node
 
 
-## Things that lie on the deck in no crate.
-static func pile(things: Array[Cargo]) -> Node3D:
-	var node := Node3D.new()
-	# The rest is somewhere below.
-	for i in mini(things.size(), 9):
-		var shown := lying(things[i])
-		var out := Vector2.from_angle(i * 2.4) * (0.05 + 0.03 * minf(i, 4.0))
-		shown.position = Vector3(out.x, 0.045 + i * 0.03, out.y)
-		shown.rotation.y = i * 1.9 + 0.4
-		node.add_child(shown)
-	return node
-
-
 static func _show(on: Node3D, mesh: Mesh) -> MeshInstance3D:
 	var shown := MeshInstance3D.new()
 	shown.mesh = mesh

@@ -33,7 +33,7 @@ var is_important := false
 var is_stowed := false
 var place := Vector2.ZERO
 var turn := 0.0
-## The crate it lies in, or null. Then "place" and "turn" say nothing.
+## The crate it lies in, to be carried ashore, or null.
 var crate: CargoCrate
 
 
@@ -84,11 +84,6 @@ static func outline_of(of_kind: String) -> PackedVector2Array:
 		for corner: Vector2 in [Vector2(-1, 0.05), Vector2(-0.78, -0.55), Vector2(-0.4, -0.95), Vector2(0.05, -0.88), Vector2(0.6, -0.22), Vector2(0.6, 0.22), Vector2(0.05, 0.86), Vector2(-0.4, 0.95), Vector2(-0.78, 0.6)]:
 			points.append(corner * half)
 	return points
-
-
-## Where in the hold it weighs.
-func spot() -> Vector2:
-	return crate.place if crate else place
 
 
 ## Its highest point in the hold. Below 0 it sticks out over the rim.

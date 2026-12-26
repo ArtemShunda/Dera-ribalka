@@ -22,11 +22,12 @@ enum Helm { CABIN, SEAT }
 @export var hold_color := Color(0.66, 0.2, 0.13)
 ## An open boat has a canvas instead of a hatch.
 @export var has_canvas := false
-## Where crates can stand on deck: x, height, z and turn. Those on top of others come after them.
-@export var crates := PackedVector4Array()
-## Where the first big fish lies, with its turn, and where the catch is dropped.
-@export var big_place := Vector4(0, 0.6, 1.6, 0)
-@export var loose_place := Vector3(0, 0.5, 1.2)
+## Where the crate stands that is packed at a jetty: x, height, z and turn.
+@export var crate_place := Vector4(-0.6, 0.5, 1.6, 0)
+## What the catch is seen in on deck, only for show: where it stands (x, height, z and turn), and how large it is.
+@export var storage := DeckStorage.Kind.BOX
+@export var storage_place := Vector4(0.6, 0.5, 1.7, 1.571)
+@export var storage_size := Vector3(0.9, 0.3, 0.42)
 
 @export_group("Light")
 ## How many metres the lamp reaches at night: first as the boat is bought, then after each upgrade.
@@ -65,7 +66,6 @@ enum Helm { CABIN, SEAT }
 @export var tiller := Vector3.ZERO
 
 
-## How many crates a new boat comes with. There is room on deck for more.
-## More than four would not fit below the rim of any hold.
-func crate_count() -> int:
-	return mini(ceili(crates.size() * 0.5), 4)
+## Roughly how many cod can lie in the hold, to compare boats.
+func room_for_cod() -> int:
+	return floori(hold_size.x * hold_size.y * 1.6 / 9200.0)

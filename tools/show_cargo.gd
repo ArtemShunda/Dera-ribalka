@@ -1,5 +1,5 @@
 extends SceneTree
-## Takes pictures of the loaded boats, from behind and from above. Run with: --script tools/show_cargo.gd -- <folder> [boat ...]
+## Takes pictures of the loaded boats, from behind and from above. Run with: --script tools/show_cargo.gd -- <folder> [closed] [boat ...]
 
 const BOATS: Array[String] = ["skiff", "cutter", "smack", "crabber", "tug", "trawler"]
 const CELL := Vector2i(800, 500)
@@ -7,6 +7,8 @@ const CELL := Vector2i(800, 500)
 
 func _initialize() -> void:
 	var wanted := OS.get_cmdline_user_args().slice(1)
+	var is_closed := "closed" in wanted
+	wanted = wanted.slice(1) if is_closed else wanted
 	for title in BOATS:
 		if not wanted.is_empty() and title not in wanted:
 			continue
@@ -20,19 +22,17 @@ func _initialize() -> void:
 		boat.moored = true
 		boat.takes_chosen_model = false
 		var hold := Voyage.hold_of(boat.model)
-		for i in hold.crates.size() * CargoCrate.ROOM:
-			var thing := Cargo.new(["Cod", "Herring", "Redfish", "Mackerel", "Ice"][i % 5])
+		for i in 5:
+			var thing := Cargo.new("Herring")
 			hold.add(thing)
-			thing.is_stowed = true
-			thing.crate = hold.crates[i / CargoCrate.ROOM]
-		for i in 2:
-			var big := Cargo.new("Halibut")
-			hold.add(big)
-			big.is_stowed = true
-		hold.is_covered = true
+			hold.pack(thing)
+		for i in 14:
+			hold.add(Cargo.new(["Cod", "Herring", "Redfish", "Mackerel", "Ice"][i % 5]))
+			hold.things[-1].is_stowed = is_closed
+		if not is_closed:
+			hold.add(Cargo.new("Halibut"))
+		hold.is_covered = is_closed
 		hold.update()
-		for kind: String in ["Cod", "Herring", "Rope"]:
-			hold.add(Cargo.new(kind))
 		stage.add_child(boat)
 		var camera := Camera3D.new()
 		camera.fov = 38.0
@@ -52,6 +52,6 @@ func _initialize() -> void:
 			shot.convert(Image.FORMAT_RGB8)
 			shot.resize(CELL.x, CELL.y)
 			sheet.blit_rect(shot, Rect2i(Vector2i.ZERO, CELL), Vector2i(i * CELL.x, 0))
-		sheet.save_png("%s/cargo_%s.png" % [OS.get_cmdline_user_args()[0], title])
+		sheet.save_png("%s/cargo_%s%s.png" % [OS.get_cmdline_user_args()[0], title, "_closed" if is_closed else ""])
 		stage.free()
 	quit()

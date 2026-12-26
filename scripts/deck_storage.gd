@@ -1,0 +1,164 @@
+class_name DeckStorage
+## What the catch is seen in on deck: every boat has something of its own, from two crates on the skiff to
+## the big chest on the trawler. It is only for show. How much there is room for is up to the hold.
+## Local x runs along it, y begins at its foot, and an open lid leans to -Z.
+
+## See BoatModel.storage.
+enum Kind { CRATES, BOX, TUBS, BIN, CHEST }
+
+const WALL := 0.03
+## Things do not lie on the very bottom, or nobody would see the first ones.
+const FALSE_BOTTOM := 0.42
+## So many are drawn. Then it looks full.
+const MOST := 36
+
+
+## The container with these things in it. Big fish lie across the top.
+static func filled(model: BoatModel, things: Array[Cargo], big: Array[Cargo], is_closed: bool) -> Node3D:
+	var node := Node3D.new()
+	var shown := MeshInstance3D.new()
+	shown.mesh = _container(model, is_closed)
+	node.add_child(shown)
+	var size := model.storage_size
+	if not is_closed:
+		var wells := _wells(model.storage, size)
+		var counts := PackedInt32Array()
+		counts.resize(wells.size())
+		for i in mini(things.size(), MOST):
+			var well: Rect2 = wells[i % wells.size()]
+			node.add_child(_lay(things[i], counts[i % wells.size()], well, size.y))
+			counts[i % wells.size()] += 1
+	for i in big.size():
+		var fish := CargoModels.lying(big[i])
+		fish.position = Vector3(0, size.y + 0.07 + i * 0.12, 0)
+		fish.rotation.y = PI / 2 + 0.12 - 0.3 * (i % 2)
+		node.add_child(fish)
+	return node
+
+
+## One more thing on the heap in a well.
+static func _lay(thing: Cargo, index: int, well: Rect2, height: float) -> Node3D:
+	var node := CargoModels.lying(thing)
+	var long: Vector2 = thing.look().get("model", Vector2(0.18, 0.14))
+	# Fish lie along the longer side.
+	var is_along := well.size.x >= well.size.y
+	var room := well.size if is_along else Vector2(well.size.y, well.size.x)
+	var layer_size := maxi(floori(room.x / 0.34), 1) * maxi(floori(room.y / 0.12), 1)
+	var free := (room - Vector2(long.x, long.y)).max(Vector2.ZERO)
+	var at := Vector2(fmod(0.5 + index * 0.7549, 1.0) - 0.5, fmod(0.5 + index * 0.5698, 1.0) - 0.5) * free
+	var turn := (fmod(index * 0.618, 1.0) - 0.5) * 0.5 * clampf(free.y / 0.15, 0.2, 1.0) + (PI if index % 3 == 1 else 0.0)
+	if not is_along:
+		at = Vector2(at.y, at.x)
+	var level := minf(float(index) / layer_size * 0.055, height * 0.62)
+	node.position = Vector3(well.get_center().x + at.x, height * FALSE_BOTTOM + 0.04 + level, well.get_center().y + at.y)
+	node.rotation.y = turn + (PI / 2 if is_along else 0.0)
+	return node
+
+
+## The insides, seen from above.
+static func _wells(kind: Kind, size: Vector3) -> Array[Rect2]:
+	var count := { Kind.CRATES: 2, Kind.TUBS: 3 }.get(kind, 2 if size.x > 1.0 else 1) as int
+	var wells: Array[Rect2] = []
+	for i in count:
+		var part := Rect2(-size.x * 0.5 + size.x * i / count, -size.z * 0.5, size.x / count, size.z)
+		wells.append(part.grow(-WALL - (0.03 if kind == Kind.TUBS else 0.0)))
+	return wells
+
+
+static func _container(model: BoatModel, is_closed: bool) -> Mesh:
+	var made := BoatBuilder.new(7)
+	made.shade_variation = 0.05
+	var size := model.storage_size
+	var wood := BoatBuilder.PALE_WOOD * 0.85
+	match model.storage:
+		Kind.CRATES:
+			for side: float in [-1.0, 1.0]:
+				_slats(made, side * size.x * 0.25, Vector3(size.x * 0.5 - 0.06, size.y, size.z), wood)
+		Kind.BOX:
+			_walls(made, size, BoatBuilder.WOOD, 2)
+			for x: float in [-1.0, 1.0]:
+				for z: float in [-1.0, 1.0]:
+					made.box(_at(x * size.x * 0.5, size.y * 0.52, z * size.z * 0.5), Vector3(0.06, size.y * 1.08, 0.06), BoatBuilder.DARK_WOOD)
+				# Handles of rope.
+				var out := x * (size.x * 0.5 + 0.02)
+				made.beam(Vector3(out, size.y * 0.75, -0.1), Vector3(out + x * 0.03, size.y * 0.55, 0), 0.014, BoatBuilder.ROPE)
+				made.beam(Vector3(out + x * 0.03, size.y * 0.55, 0), Vector3(out, size.y * 0.75, 0.1), 0.014, BoatBuilder.ROPE)
+		Kind.TUBS:
+			for i in 3:
+				_tub(made, size.x * ((i + 0.5) / 3.0 - 0.5), minf(size.x / 6.0, size.z * 0.5) - 0.01, size.y)
+		Kind.BIN:
+			var paint := model.hold_color.darkened(0.25)
+			_walls(made, size, paint, 1)
+			for z: float in [-1.0, 1.0]:
+				made.box(_at(0, size.y, z * size.z * 0.5), Vector3(size.x + 0.05, 0.035, 0.05), paint * 1.2)
+				for x: float in [-0.3, 0.0, 0.3]:
+					made.box(_at(x * size.x, size.y * 0.45, z * (size.z * 0.5 + 0.012)), Vector3(0.035, size.y * 0.8, 0.02), paint * 0.8)
+			for x: float in [-1.0, 1.0]:
+				made.box(_at(x * size.x * 0.5, size.y, 0), Vector3(0.05, 0.035, size.z), paint * 1.2)
+		Kind.CHEST:
+			_walls(made, size, BoatBuilder.WOOD * 0.85, 3)
+			_chest_iron(made, size)
+	if is_closed:
+		_lid(made, Transform3D(Basis.IDENTITY, Vector3(0, size.y + 0.02, 0)), size, model.storage == Kind.CHEST)
+	elif model.storage == Kind.CHEST:
+		# Leaning back a little on its hinges.
+		var lean := Basis(Vector3.RIGHT, -1.7)
+		_lid(made, Transform3D(lean, Vector3(0, size.y + 0.01, -size.z * 0.5 - 0.02) + lean * Vector3(0, 0, -size.z * 0.5) * -1.0), size, true)
+	return made.build()
+
+
+## Boards all around and a bottom at the height of the things in it.
+static func _walls(made: LowPoly, size: Vector3, color: Color, boards: int) -> void:
+	made.box(_at(0, size.y * FALSE_BOTTOM * 0.5, 0), Vector3(size.x - WALL, size.y * FALSE_BOTTOM, size.z - WALL), BoatBuilder.DARK_WOOD * 0.6)
+	var high := size.y / boards
+	for i in boards:
+		var shade := color * (1.0 if i % 2 else 0.9)
+		for s: float in [-1.0, 1.0]:
+			made.box(_at(0, high * (i + 0.5), s * (size.z - WALL) * 0.5), Vector3(size.x, high - 0.008, WALL), shade)
+			made.box(_at(s * (size.x - WALL) * 0.5, high * (i + 0.5), 0), Vector3(WALL, high - 0.008, size.z - WALL * 2.0), shade * 0.94)
+	if size.x > 1.0:
+		made.box(_at(0, size.y * 0.48, 0), Vector3(WALL, size.y * 0.96, size.z - WALL * 2.0), color * 0.9)
+
+
+static func _slats(made: LowPoly, x: float, size: Vector3, color: Color) -> void:
+	made.box(_at(x, size.y * FALSE_BOTTOM * 0.5, 0), Vector3(size.x - 0.03, size.y * FALSE_BOTTOM, size.z - 0.03), BoatBuilder.DARK_WOOD * 0.6)
+	for level: float in [0.24, 0.78]:
+		for s: float in [-1.0, 1.0]:
+			made.box(_at(x, size.y * level, s * size.z * 0.5), Vector3(size.x + 0.02, size.y * 0.4, 0.02), color)
+			made.box(_at(x + s * size.x * 0.5, size.y * level, 0), Vector3(0.02, size.y * 0.4, size.z), color * 0.92)
+	for s: float in [-1.0, 1.0]:
+		for z: float in [-1.0, 1.0]:
+			made.box(_at(x + s * (size.x * 0.5 - 0.02), size.y * 0.5, z * (size.z * 0.5 - 0.02)), Vector3(0.04, size.y, 0.04), BoatBuilder.DARK_WOOD * 1.2)
+
+
+## Half a barrel: staves with two hoops.
+static func _tub(made: LowPoly, x: float, radius: float, height: float) -> void:
+	made.column(_at(x, 0, 0), radius * 0.86, radius * 0.92, height * FALSE_BOTTOM, 10, BoatBuilder.DARK_WOOD * 0.6)
+	for i in 10:
+		var around := Basis(Vector3.UP, TAU * i / 10.0)
+		var lean := around * Basis(Vector3.RIGHT, 0.07)
+		var color := BoatBuilder.WOOD * (1.0 if i % 2 else 0.88)
+		made.box(Transform3D(lean, Vector3(x, height * 0.5, 0) + around * Vector3(0, 0, radius * 0.93)), Vector3(radius * 0.63, height, 0.025), color)
+		for level: float in [0.24, 0.76]:
+			made.box(Transform3D(lean, Vector3(x, height * level, 0) + around * Vector3(0, 0, radius * (0.93 + (level - 0.5) * 0.07) + 0.012)), Vector3(radius * 0.66, 0.03, 0.02), BoatBuilder.IRON)
+
+
+static func _chest_iron(made: LowPoly, size: Vector3) -> void:
+	for x: float in [-0.36, 0.36]:
+		for s: float in [-1.0, 1.0]:
+			made.box(_at(x * size.x, size.y * 0.5, s * (size.z * 0.5 + 0.006)), Vector3(0.05, size.y, 0.02), BoatBuilder.IRON)
+	for x: float in [-1.0, 1.0]:
+		for z: float in [-1.0, 1.0]:
+			made.box(_at(x * size.x * 0.5, size.y * 0.1, z * size.z * 0.5), Vector3(0.07, size.y * 0.2, 0.07), BoatBuilder.IRON)
+	made.box(_at(0, size.y * 0.82, size.z * 0.5 + 0.012), Vector3(0.09, 0.1, 0.025), BoatBuilder.BRASS * 0.75)
+
+
+static func _lid(made: LowPoly, at: Transform3D, size: Vector3, has_iron: bool) -> void:
+	for i in 3:
+		made.box(at * _at(0, 0.0, size.z * (i - 1) / 3.0), Vector3(size.x + 0.04, 0.035, size.z / 3.0 - 0.006), BoatBuilder.WOOD * (0.95 if i % 2 else 0.84))
+	for x: float in [-0.36, 0.36]:
+		made.box(at * _at(x * size.x, 0.0, 0), Vector3(0.05, 0.05, size.z + 0.02), BoatBuilder.IRON if has_iron else BoatBuilder.DARK_WOOD)
+
+
+static func _at(x: float, y: float, z: float) -> Transform3D:
+	return Transform3D(Basis.IDENTITY, Vector3(x, y, z))
