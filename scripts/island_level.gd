@@ -91,6 +91,8 @@ func _ready() -> void:
 
 
 func _physics_process(_delta: float) -> void:
+	if _explorer.has_collapsed():
+		return
 	_explorer.listening_to = _neighbour if _hud.is_talking() else null
 	var away := _explorer.global_position - _boat.global_position
 	var is_close := Vector2(away.x, away.z).length() < boarding_distance
@@ -138,11 +140,29 @@ func is_at_boat() -> bool:
 	return _can_board
 
 
+func explorer() -> Explorer:
+	return _explorer
+
+
+func boat_model() -> BoatModel:
+	return _boat.model
+
+
+## The house of a villager, by their title, or null.
+func home_of(whose: String) -> Home:
+	for home: Home in _scenery.homes.values():
+		if home.kind == whose:
+			return home
+	return null
+
+
 func life() -> VillageLife:
 	return _scenery.life
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _explorer.has_collapsed():
+		return
 	if event.is_action_pressed(GameInput.TAKE) and not _hud.is_talking():
 		get_viewport().set_input_as_handled()
 		if is_instance_valid(_find) and not _find.is_queued_for_deletion():
@@ -154,7 +174,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		cargo.throw()
 	elif _door and event.is_action_pressed(GameInput.INTERACT):
 		get_viewport().set_input_as_handled()
-		if _explorer.burden:
+		# There is a stove at home for a fish.
+		var is_supper := _door.kind == "player" and _explorer.burden and not _explorer.burden.bundle.is_heavy() and _explorer.burden.bundle.things[0].is_fish()
+		if _explorer.burden and not is_supper:
 			_hud.tell("Put down %s first" % _explorer.burden.bundle.title())
 			return
 		Voyage.go_inside(self, _door)

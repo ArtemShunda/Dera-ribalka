@@ -54,6 +54,8 @@ func _ready() -> void:
 	_add_body(_make_shore_wall(), 1)
 	for dock in island.dock_count():
 		_berths.append(global_transform * IslandScenery.berth(island, false, dock))
+	if island.resource_path == Voyage.HOME_ISLAND:
+		Voyage.home_berth = _berths[0]
 
 
 func _physics_process(_delta: float) -> void:

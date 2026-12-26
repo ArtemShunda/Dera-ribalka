@@ -57,6 +57,18 @@ static func pot(made: LowPoly, at: Transform3D) -> void:
 	made.base = Transform3D.IDENTITY
 
 
+## The same pot on a table, with a ladle and a few bowls.
+static func soup(made: LowPoly, at: Transform3D) -> void:
+	made.base = at
+	made.column(_at(0, 0, 0), 0.13, 0.18, 0.09, 8, Houses.IRON * 0.8)
+	made.column(_at(0, 0.09, 0), 0.18, 0.165, 0.11, 8, Houses.IRON * 0.8)
+	made.column(_at(0, 0.195, 0), 0.145, 0.145, 0.012, 8, Color(0.46, 0.33, 0.18))
+	made.beam(Vector3(0.05, 0.2, 0.0), Vector3(0.17, 0.36, 0.05), 0.011, Houses.PALE_WOOD, -1.0, 5)
+	for i in 3:
+		made.column(_at(-0.33, i * 0.035, 0.05), 0.045, 0.085, 0.05, 8, Houses.CLAY * (0.8 + 0.07 * i))
+	made.base = Transform3D.IDENTITY
+
+
 ## A bed with its head against the wall. The quilt is not part of it, see quilt().
 static func bed(made: LowPoly, at: Transform3D, wood: Color, size := 1.0) -> void:
 	made.base = at.scaled_local(Vector3(minf(size * 1.1, 1.0), 1, size))

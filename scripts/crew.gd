@@ -34,6 +34,9 @@ var rigging: BoatRigging
 ## Thrown off balance by a crash: how far, and how fast.
 var _sway := Vector2.ZERO
 var _sway_speed := Vector2.ZERO
+## Hunger or wounds were too much: they sink down where they are.
+var has_fallen := false
+var _slump := 0.0
 ## Seconds spent on the same thing.
 var _waited := 0.0
 
@@ -132,6 +135,14 @@ func _keep_balance(pose: BodyPose, delta: float) -> void:
 	_sway = (_sway + _sway_speed * delta).limit_length(0.7)
 	pose.spine += Vector3(_sway.x, 0, _sway.y)
 	pose.head.x -= _sway.x * 0.4
+	_slump = move_toward(_slump, 1.0 if has_fallen else 0.0, delta * 0.8)
+	if _slump > 0.0:
+		var share := smoothstep(0.0, 1.0, _slump)
+		pose.hips.y -= maxf(pose.hips.y - 0.32, 0.0) * share
+		pose.spine.x -= 0.75 * share
+		pose.head.x -= 0.55 * share
+		for i in 2:
+			pose.hands[i] = pose.hands[i].lerp(pose.hips + Vector3((i * 2 - 1) * 0.3, -0.12, -0.42), share)
 	# Hands that hold nothing fly out for balance.
 	var is_free := _rod_in_hand <= 0.0 and (_doing != &"helm" or _model.oar == null and _model.tiller == Vector3.ZERO)
 	if is_free:

@@ -24,6 +24,10 @@ func has_room_for(thing: SmallThing) -> bool:
 	return filled <= SatchelPage.space() * FILLING
 
 
+func count(kind: String) -> int:
+	return things.filter(func(thing: SmallThing) -> bool: return thing.kind == kind).size()
+
+
 ## New things fall in from above.
 func add(thing: SmallThing) -> void:
 	thing.is_settled = false

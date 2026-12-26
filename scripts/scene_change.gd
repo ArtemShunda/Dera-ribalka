@@ -7,6 +7,8 @@ const FADE_TIME := 0.7
 const PAGE_FADE_TIME := 0.25
 ## Going through the door of a house.
 const DOOR_TIME := 0.35
+## Losing consciousness.
+const BLACKOUT_TIME := 1.4
 ## The page stays at least this long, in seconds, or it would only flash.
 const LEAST_TIME := 1.2
 
@@ -38,6 +40,18 @@ static func through_door(tree: SceneTree, scene_path: String) -> void:
 	var change := SceneChange.new()
 	tree.root.add_child.call_deferred(change)
 	change._step_through.call_deferred(scene_path)
+
+
+## The player lost consciousness, or the boat, and wakes up in somebody's bed on the home island. If they are
+## there already, that island is kept as it is.
+static func wake_up(tree: SceneTree, whose: String, title: String, subtitle: String) -> void:
+	if busy:
+		return
+	busy = true
+	var change := SceneChange.new()
+	change._page = LoadingPage.new(title, subtitle)
+	tree.root.add_child.call_deferred(change)
+	change._carry_home.call_deferred(whose)
 
 
 func _init() -> void:
@@ -79,6 +93,60 @@ func _run(scene_path: String, from_black: bool) -> void:
 	var left := LEAST_TIME - (Time.get_ticks_msec() - began) / 1000.0
 	await tree.create_timer(maxf(left, 0.3)).timeout
 	await _fade(_page, "modulate:a", 0.0, PAGE_FADE_TIME)
+	tree.paused = false
+	await _fade(_cover, "color:a", 0.0, FADE_TIME)
+	busy = false
+	queue_free()
+
+
+func _carry_home(whose: String) -> void:
+	var tree := get_tree()
+	tree.paused = true
+	tree.call_group("background_sound", "fade_out", BLACKOUT_TIME)
+	await _fade(_cover, "color:a", 1.0, BLACKOUT_TIME)
+	var old := tree.current_scene
+	var place := old as IslandLevel
+	if place == null and is_instance_valid(Voyage.outside):
+		place = Voyage.outside
+		Voyage.outside = null
+	if place and place.home_of(whose) == null:
+		if place != old:
+			place.free()
+		place = null
+	if place != old:
+		old.queue_free()
+	var began := Time.get_ticks_msec()
+	if place == null:
+		Voyage.bring_boat_home()
+		_page.modulate.a = 0.0
+		add_child(_page)
+		await _fade(_page, "modulate:a", 1.0, PAGE_FADE_TIME)
+		place = await _load(Voyage.ISLAND_SCENE) as IslandLevel
+		tree.root.add_child(place)
+		tree.current_scene = place
+		await tree.process_frame
+		await tree.process_frame
+		await place.cargo.settle()
+	else:
+		await tree.process_frame
+	Voyage.home = place.home_of(whose)
+	var away := Climate.pass_until(Voyage.COMING_ROUND)
+	var room := await _load(Voyage.HOME_SCENE)
+	if place.is_inside_tree():
+		tree.root.remove_child(place)
+	Voyage.outside = place
+	tree.root.add_child(room)
+	tree.current_scene = room
+	Voyage.home.visit_time += away
+	for frame in 3:
+		await tree.process_frame
+	if _page.get_parent():
+		_page.progress = 1.0
+		await tree.create_timer(maxf(LEAST_TIME - (Time.get_ticks_msec() - began) / 1000.0, 0.3)).timeout
+		await _fade(_page, "modulate:a", 0.0, PAGE_FADE_TIME)
+	else:
+		_page.free()
+		_page = null
 	tree.paused = false
 	await _fade(_cover, "color:a", 0.0, FADE_TIME)
 	busy = false

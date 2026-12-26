@@ -37,6 +37,10 @@ const LOOKING_ANGLE := 0.2
 ## Seconds to lie down in a bed, or to get up again.
 const LYING_TIME := 2.4
 
+## Seconds to fall when it was too much, and how high the eyes are above the ground then.
+const FALLING_TIME := 1.5
+const FALLEN_EYES := 0.3
+
 ## Where the view from outside is, seen from the eyes: to the right, and back.
 const SHOULDER := Vector2(0.75, 2.4)
 ## Seconds to change between the views.
@@ -67,6 +71,14 @@ var listening_to: Villager:
 var burden: Burden
 ## What the player has with them, and the thing from it that is seen in their right hand.
 var satchel := Voyage.satchel
+## How the player is. It is seen on the body, and slows them down.
+var condition := Voyage.condition
+var _has_collapsed := false
+var _fallen := 0.0
+## How much the body limps, holds its side and its stomach, from 0 to 1.
+var _limping := 0.0
+var _aching := 0.0
+var _starved := 0.0
 var _prop := MeshInstance3D.new()
 var _prop_lamp := Lamp.new()
 var _prop_yaw := 0.0
@@ -159,11 +171,13 @@ func place(spot: Vector3, yaw: float) -> void:
 	_pitch = 0.0
 	_eyes_y = spot.y
 	_body_yaw = yaw
+	_has_collapsed = false
+	_fallen = 0.0
 
 
 func _input(event: InputEvent) -> void:
 	var locked := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
-	if event is InputEventMouseMotion and locked and listening_to == null and not _is_in_bed and _lying <= 0.0:
+	if event is InputEventMouseMotion and locked and listening_to == null and not _has_collapsed and not _is_in_bed and _lying <= 0.0:
 		turn(event.screen_relative)
 	elif event is InputEventMouseButton and event.pressed and not locked \
 			and event.button_index == MOUSE_BUTTON_LEFT:
@@ -251,6 +265,22 @@ func let_go() -> Burden:
 func lie_down(bed: Transform3D) -> void:
 	_bed = bed
 	_is_in_bed = true
+
+
+## Already in a bed, for somebody who wakes up in it.
+func wake_in(bed: Transform3D) -> void:
+	lie_down(bed)
+	_lying = 1.0
+
+
+## Falls where they stand, and does nothing any more until place() puts them somewhere else.
+func collapse() -> void:
+	_has_collapsed = true
+	listening_to = null
+
+
+func has_collapsed() -> bool:
+	return _has_collapsed
 
 
 ## Back to where the player stood before, now looking into the room.
@@ -349,12 +379,14 @@ func turn(pixels: Vector2) -> void:
 
 func _physics_process(delta: float) -> void:
 	_until_free -= delta
-	var is_free := listening_to == null and _until_free <= 0.0 and not _is_in_bed and _lying <= 0.0
+	var is_free := not _has_collapsed and listening_to == null and _until_free <= 0.0 and not _is_in_bed and _lying <= 0.0
 	var wish := Input.get_vector("turn_left", "turn_right", "move_forward", "move_back") if is_free else Vector2.ZERO
 	# The key that gets up does not jump as well.
 	var was_crouching := is_crouching
 	_choose_crouch(is_free)
-	var speed := crouching_speed if is_crouching else carrying_speed if _is_loaded() else run_speed if Input.is_action_pressed(GameInput.RUN) else walk_speed
+	var speed := crouching_speed if is_crouching else carrying_speed if _is_loaded() else run_speed if Input.is_action_pressed(GameInput.RUN) and condition.can_run() else walk_speed
+	condition.run(delta, speed == run_speed and wish != Vector2.ZERO)
+	speed *= condition.pace()
 	var target := Basis(Vector3.UP, _yaw) * Vector3(wish.x, 0.0, wish.y) * speed
 	var weight := 1.0 - exp(-(acceleration if is_on_floor() else acceleration * 0.25) * delta)
 	velocity.x = lerpf(velocity.x, target.x, weight)
@@ -365,7 +397,11 @@ func _physics_process(delta: float) -> void:
 		velocity.y = jump_speed
 
 	var before := global_position
+	var was_in_air := not is_on_floor()
+	var falling := -velocity.y
 	move_and_slide()
+	if was_in_air and is_on_floor():
+		condition.land(falling)
 	_stay_ashore(before)
 	_step(Vector2(global_position.x - before.x, global_position.z - before.z).length())
 
@@ -427,6 +463,9 @@ func _process(delta: float) -> void:
 	_lying = move_toward(_lying, 1.0 if _is_in_bed else 0.0, delta / LYING_TIME)
 	if _lying > 0.0:
 		_lay_camera()
+	_fallen = move_toward(_fallen, 1.0 if _has_collapsed else 0.0, delta / FALLING_TIME)
+	if _fallen > 0.0 and _outside <= 0.0:
+		_drop_camera(feet)
 	_move_body(delta, Vector3(feet.x, _eyes_y, feet.z))
 
 
@@ -484,8 +523,18 @@ func _lay_camera() -> void:
 	var share := smoothstep(0.0, 1.0, _lying)
 	var eyes := _bed.origin + Vector3.UP * 0.43
 	var view := Basis.looking_at(-_bed.basis.y + Vector3.UP * 0.25)
+	if listening_to:
+		# The head turns on the pillow.
+		view = view.slerp(Basis.looking_at(listening_to.face() - eyes), smoothstep(0.0, 1.0, _closeness) * 0.8)
 	_camera.global_position = _camera.global_position.lerp(eyes, share) + Vector3.UP * sin(share * PI) * 0.2
 	_camera.global_basis = Basis(_camera.global_basis.get_rotation_quaternion().slerp(view.get_rotation_quaternion(), share))
+
+
+## The eyes sink to the ground, and the world tips over.
+func _drop_camera(feet: Vector3) -> void:
+	var share := _fallen * _fallen
+	_camera.global_position.y = lerpf(_camera.global_position.y, feet.y + FALLEN_EYES, share)
+	_camera.global_basis = _camera.global_basis * Basis(Vector3.BACK, 1.25 * share) * Basis(Vector3.RIGHT, 0.2 * sin(_fallen * PI))
 
 
 ## Walks the body under the camera, so that looking down shows the coat and boots. The head only
@@ -519,6 +568,7 @@ func _move_body(delta: float, feet: Vector3) -> void:
 		_turn_steps += absf(angle) * 1.5
 
 	_idle_time = _idle_time + delta if _moving <= 0.0 and _turning <= 0.0 and burden == null and satchel.in_hand == null else 0.0
+	_feel(delta)
 	var pose := BodyPose.stand(_time)
 	# After a while of waiting, a gesture now and then. Only seen from outside: through one's own eyes, the hands
 	# would come up in the middle of the view.
@@ -528,6 +578,8 @@ func _move_body(delta: float, feet: Vector3) -> void:
 		pose = BodyPose.mix(pose, BodyPose.gesture(int(_idle_time / 12.0) % BodyPose.GESTURES, _time), fidget)
 	pose = BodyPose.mix(pose, BodyPose.walk(_turn_steps, 0.0, Vector2.ZERO), _turning * (1.0 - _moving))
 	pose = BodyPose.mix(pose, BodyPose.walk(_steps + _walked / step_length, 0.45 + 0.55 * _running, _way), _moving)
+	if _limping > 0.0:
+		pose.limp(_steps + _walked / step_length, _limping * _moving)
 	# The chest and the head keep facing the view when the hips turn away from it.
 	var away := angle_difference(_body_yaw, _yaw)
 	pose.spine.y += away * 0.75
@@ -537,6 +589,9 @@ func _move_body(delta: float, feet: Vector3) -> void:
 	pose.hips.y -= _landing * 0.26
 	pose.spine.x -= _landing * 0.3
 	pose.duck(smoothstep(0.0, 1.0, _crouch) * (1.0 - _in_air))
+	# Not through one's own eyes: the hands would come into the view.
+	pose.hold_belly(_starved * smoothstep(0.5, 1.0, _outside))
+	pose.hold_side(_aching * smoothstep(0.5, 1.0, _outside))
 	if burden:
 		_grasp = move_toward(_grasp, 1.0, delta * 5.0)
 		var holding := BodyPose.mix(pose, pose, 0.0)
@@ -556,8 +611,32 @@ func _move_body(delta: float, feet: Vector3) -> void:
 		pose = BodyPose.mix(pose, rest, share)
 		var lie := _bed.translated_local(Vector3.DOWN * 1.6)
 		_body.global_transform = _body.global_transform.interpolate_with(lie, share)
+	if _fallen > 0.0:
+		_lie_on_ground(pose, feet)
 	_body.apply(pose, delta)
 	_place_prop()
+
+
+## Shows on the body how the player is. Whoever stands still for a while feels their stomach.
+func _feel(delta: float) -> void:
+	var health := condition.health_state()
+	_limping = move_toward(_limping, 1.0 if health == Condition.Health.BADLY_HURT else 0.45 if health == Condition.Health.HURT else 0.0, delta)
+	var are_hands_free := burden == null and _lying <= 0.0 and not _has_collapsed
+	_aching = move_toward(_aching, 1.0 if health == Condition.Health.BADLY_HURT and are_hands_free else 0.0, delta * 2.0)
+	var hunger := condition.hunger_state()
+	var is_belly_held := hunger >= Condition.Hunger.HUNGRY and are_hands_free and satchel.in_hand == null and _aching <= 0.0 and _moving <= 0.0 \
+			and fmod(_time, 11.0) > (5.0 if hunger == Condition.Hunger.STARVING else 8.0)
+	_starved = move_toward(_starved, 1.0 if is_belly_held else 0.0, delta * 2.5)
+
+
+## Over on the back, with the limbs where they fall.
+func _lie_on_ground(pose: BodyPose, feet: Vector3) -> void:
+	var share := _fallen * _fallen
+	var lie := Transform3D(Basis(Vector3.UP, _body_yaw) * Basis(Vector3.RIGHT, PI * 0.5), feet + Vector3.UP * 0.16)
+	pose.hips.y -= 0.3 * sin(_fallen * PI)
+	pose.hands[0] = pose.hands[0].lerp(Vector3(-0.62, 1.15, 0.05), share)
+	pose.hands[1] = pose.hands[1].lerp(Vector3(0.45, 0.8, 0.05), share)
+	_body.global_transform = Transform3D(Basis(_body.global_basis.get_rotation_quaternion().slerp(lie.basis.get_rotation_quaternion(), share)), _body.global_position.lerp(lie.origin, share))
 
 
 ## Which way the legs go. People turn their hips half towards where they walk, but walk
@@ -614,7 +693,7 @@ func _step(distance: float) -> void:
 		return
 	# Bent knees make shorter steps.
 	_walked += distance * lerpf(1.0, 1.6, _crouch)
-	_bob = -absf(sin(_walked / step_length * PI)) * head_bob
+	_bob = -absf(sin(_walked / step_length * PI)) * head_bob * (1.0 + 1.7 * _limping * (_steps % 2))
 	if _walked < step_length:
 		return
 	_walked = fmod(_walked, step_length)

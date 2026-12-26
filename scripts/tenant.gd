@@ -40,6 +40,9 @@ var _quilts: Array[MeshInstance3D] = []
 ## Seconds that the player has been here while they were awake.
 var _since_visit := 0.0
 var _is_undressed := false
+## They look after the player, who lies in their bed: they stay up, in the room and beside it.
+var bedside: Stop
+var is_bed_lent := false
 
 
 static func of(who: String, on_island: Villager) -> Tenant:
@@ -115,7 +118,7 @@ func is_awake() -> bool:
 
 
 func is_bedtime() -> bool:
-	if bed.is_empty():
+	if bed.is_empty() or bedside:
 		return false
 	if sleeps.x < sleeps.y:
 		return Climate.hour > sleeps.x and Climate.hour < sleeps.y
@@ -124,6 +127,8 @@ func is_bedtime() -> bool:
 
 ## Seen from here, they are "out" while they are at home.
 func should_be_out() -> bool:
+	if bedside:
+		return true
 	if other is Resident:
 		var there := other as Resident
 		return not (there.leader if there.leader else there).should_be_out()
@@ -169,6 +174,11 @@ func _process(delta: float) -> void:
 
 
 func _choose_stop() -> void:
+	if bedside:
+		_free_stop()
+		_stop = bedside
+		_stop.user = self
+		return
 	if is_bedtime():
 		_free_stop()
 		_stop = bed.stop
@@ -190,7 +200,7 @@ func _move_body(delta: float) -> void:
 	_lying = move_toward(_lying, 1.0 if is_in_bed else 0.0, delta * 0.7)
 	_body.is_asleep = _lying > 0.75
 	_post_shape.disabled = _lying > 0.0 or is_inside
-	_show_quilt(_lying > 0.85)
+	_show_quilt(_lying > 0.85 or is_bed_lent)
 	if _lying <= 0.0:
 		_body.transform = Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * _size), Vector3.ZERO)
 		if _is_undressed:

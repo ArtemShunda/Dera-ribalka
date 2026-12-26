@@ -33,7 +33,9 @@ class Item extends RigidBody2D:
 	var now := Transform2D.IDENTITY
 
 
+## Null at sea.
 var _explorer: Explorer
+var _is_at_sea := false
 var _satchel: Satchel
 var _page := Control.new()
 var _window := Control.new()
@@ -121,14 +123,17 @@ func _input(event: InputEvent) -> void:
 		if event is InputEventMouseButton:
 			_use_button(event)
 		elif _is_looking and event is InputEventMouseMotion:
-			_explorer.turn(event.screen_relative)
+			HoldPage.turn_view(get_viewport().get_camera_3d(), event.screen_relative)
 
 
-## Only somebody on foot has a satchel with them.
 func try_to_open() -> void:
 	var explorer := get_tree().get_first_node_in_group("explorer") as Explorer
 	var hud := get_parent() as Hud
-	if explorer and explorer.lying() <= 0.0 and not (hud and hud.is_talking()):
+	if hud and hud.is_talking():
+		return
+	var boat := get_tree().get_first_node_in_group("boat") as Boat
+	# At sea it lies beside the helm. There one can only eat and read.
+	if explorer and explorer.lying() <= 0.0 and not explorer.has_collapsed() or explorer == null and boat and not boat.moored and not boat.is_sinking():
 		if hud:
 			hud.close_hold()
 		open(explorer)
@@ -136,7 +141,8 @@ func try_to_open() -> void:
 
 func open(explorer: Explorer) -> void:
 	_explorer = explorer
-	_satchel = explorer.satchel
+	_satchel = explorer.satchel if explorer else Voyage.satchel
+	_is_at_sea = explorer == null
 	_satchel.changed.connect(_sync)
 	_mouse_mode = Input.mouse_mode
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -297,7 +303,7 @@ func _is_inside(item: Item) -> bool:
 ## Whether the player has gone on to something else.
 func _is_over() -> bool:
 	var hud := get_parent() as Hud
-	return SceneChange.busy or hud and hud.is_talking() or not is_instance_valid(_explorer) or _explorer.lying() > 0.0
+	return SceneChange.busy or hud and hud.is_talking() or not _is_at_sea and (not is_instance_valid(_explorer) or _explorer.lying() > 0.0)
 
 
 func _physics_process(delta: float) -> void:
@@ -310,10 +316,8 @@ func _physics_process(delta: float) -> void:
 	if _held and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		_let_go()
 	_note_time -= delta
-	var speed := Vector2(_explorer.velocity.x, _explorer.velocity.z).length()
-	_swing += delta * PI * speed / _explorer.step_length
 	_lean_before = _lean
-	_lean = lerpf(_lean, sin(_swing) * minf(speed * 0.011, 0.08), 1.0 - exp(-8.0 * delta))
+	_lean = lerpf(_lean, _wanted_lean(delta), 1.0 - exp(-8.0 * delta))
 	var down := Vector2(0, PULL).rotated(-_lean * 2.0)
 	for item: Item in _items.duplicate():
 		item.before = item.now
@@ -328,6 +332,16 @@ func _physics_process(delta: float) -> void:
 		if item.position.y > 380.0 or item.position.y > 0.0 and absf(item.position.x) > 200.0:
 			# Squeezed through the leather.
 			_drop_in(item)
+
+
+## It swings with the player's steps, or with the boat.
+func _wanted_lean(delta: float) -> float:
+	if _is_at_sea:
+		var boat := get_tree().get_first_node_in_group("boat") as Boat
+		return clampf(-(boat.cargo.get_parent() as Node3D).rotation.z * 0.6, -0.15, 0.15) if boat else 0.0
+	var speed := Vector2(_explorer.velocity.x, _explorer.velocity.z).length()
+	_swing += delta * PI * speed / _explorer.step_length
+	return sin(_swing) * minf(speed * 0.011, 0.08)
 
 
 func _bag_at(share: float) -> Transform2D:
@@ -407,6 +421,8 @@ func _let_go() -> void:
 	if not _has_moved:
 		if _was_in_hand:
 			_drop_in(item)
+		elif thing.is_edible():
+			_eat(item)
 		elif thing.text():
 			_reading = thing
 			_letter.queue_redraw()
@@ -421,6 +437,19 @@ func _let_go() -> void:
 		_settle(item)
 
 
+func _eat(item: Item) -> void:
+	var thing := item.thing
+	var condition := Voyage.condition
+	if not condition.can_use(thing.look().get("food", 0.0), thing.look().get("cure", 0.0)):
+		_say("I am not hungry." if thing.food() > 0.0 else "Nothing hurts. I'll keep it.")
+		_settle(item)
+		return
+	_remove(item)
+	_satchel.remove(thing)
+	condition.eat(thing.food(), thing.cure())
+	_say("Ugh. That was not good any more." if thing.is_bad() else "That was good." if thing.food() > 0.0 else "Bitter. But it helps.")
+
+
 func _settle(item: Item) -> void:
 	if _is_inside(item):
 		item.linear_velocity = item.linear_velocity.limit_length(250.0)
@@ -430,6 +459,10 @@ func _settle(item: Item) -> void:
 
 func _take_out(item: Item) -> void:
 	var thing := item.thing
+	if _is_at_sea:
+		_say("I need my hands for the boat.")
+		_settle(item)
+		return
 	if _explorer.burden:
 		_say("Your hands are full.")
 		_settle(item)
@@ -444,7 +477,7 @@ func _drop_outside(item: Item) -> void:
 		_say("I may still need this.")
 		_drop_in(item)
 	elif level == null:
-		_say("Not in here.")
+		_say("Not out here." if _is_at_sea else "Not in here.")
 		_drop_in(item)
 	else:
 		var thing := item.thing
@@ -551,6 +584,12 @@ func _draw_words(on: Node2D) -> void:
 	on.draw_rect(FRAME, INK, false, 3.0)
 	on.draw_rect(HAND, Color(INK, 0.5), false, 2.0)
 	_write(on, "Satchel", Vector2(42, 60), 30)
+	# How the player is, as there are no bars.
+	var line := 0
+	for state in Voyage.condition.describe().split(",  ", false):
+		var state_width := FONT.get_string_size(state, HORIZONTAL_ALIGNMENT_LEFT, -1, 27).x
+		_write(on, state, Vector2(FRAME.end.x - 2.0 - state_width, 552 + 27 * line), 27, INK if state == "Well fed" else HoldPage.RED)
+		line += 1
 	var about := _hovered.thing if _hovered else _satchel.in_hand if HAND.has_point(_mouse) else null
 	var words := "Click to use,  drag out to drop"
 	if _note_time > 0.0:
@@ -558,7 +597,7 @@ func _draw_words(on: Node2D) -> void:
 	elif _reading:
 		words = "Click to fold it up again"
 	elif about:
-		words = "%s,  %s" % [about.title().capitalize(), about.look().note]
+		words = "%s,  %s" % [about.title().capitalize(), about.note()]
 	_write(on, words, Vector2(32, 509), 28, INK if about or _note_time > 0.0 else Color(INK, 0.75))
 	_write(on, "In your hand", Vector2(170, 556), 28, Color(INK, 0.75))
 	_write(on, _satchel.in_hand.title().capitalize() if _satchel.in_hand else "Nothing", Vector2(170, 588), 30)

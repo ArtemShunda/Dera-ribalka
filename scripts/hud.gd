@@ -12,6 +12,9 @@ var _satchel_page := SatchelPage.new()
 ## What just happened, above the prompt.
 var _news := Label.new()
 var _news_fade: Tween
+## How the player and the boat are.
+var _view := ConditionView.new()
+var _talking_to: Villager
 ## The white dot in the middle, to aim at things with.
 var _dot := Control.new()
 
@@ -27,6 +30,9 @@ func _ready() -> void:
 	_title.modulate.a = 0.0
 	# Speech has a window of its own now.
 	$Speech.hide()
+	add_child(_view)
+	# Under all the words.
+	move_child(_view, 0)
 	add_child(SeaMap.new())
 	add_child(_hold_page)
 	# After the hold, so that it hears of a key first.
@@ -51,7 +57,12 @@ func _ready() -> void:
 	add_child(_dialogue)
 	_dialogue.closed.connect(func() -> void:
 		_prompt.show()
-		_title.show())
+		_title.show()
+		if is_instance_valid(_talking_to):
+			_talking_to.news.clear()
+			if _talking_to.favour.is_valid():
+				_talking_to.favour.call(self)
+				_talking_to.favour = Callable())
 
 
 func show_prompt(action: StringName, text: String) -> void:
@@ -112,7 +123,25 @@ func announce(text: String) -> void:
 func talk_to(who: Villager) -> void:
 	_prompt.hide()
 	_title.hide()
+	Favours.offer(who)
+	_talking_to = who
 	_dialogue.open(who)
+
+
+## The player is not able to do anything any more.
+func leave_everything() -> void:
+	close_hold()
+	if _satchel_page.visible:
+		_satchel_page.close()
+	_talking_to = null
+	_dialogue.close()
+	hide_prompt()
+
+
+## Once somebody has said everything.
+func until_silent() -> void:
+	if _dialogue.is_open:
+		await _dialogue.closed
 
 
 func is_talking() -> bool:

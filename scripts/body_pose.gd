@@ -200,6 +200,33 @@ func duck(amount: float) -> void:
 		hands[i] += Vector3(side * 0.02 * amount, -drop, -0.2 * amount)
 
 
+## Spares the right leg: the body sinks and leans over it with every other step. "steps" as in walk().
+func limp(steps: float, amount: float) -> void:
+	var on_bad_leg := maxf(sin(steps * PI), 0.0) * amount
+	hips.y -= 0.05 * on_bad_leg
+	spine += Vector3(-0.1 * amount - 0.06 * on_bad_leg, 0, -0.13 * on_bad_leg)
+	feet[1].y *= 1.0 - 0.6 * amount
+	for i in 2:
+		hands[i].y -= 0.05 * on_bad_leg
+
+
+## The left hand is held to the ribs.
+func hold_side(amount: float) -> void:
+	hands[0] = hands[0].lerp(hips + Vector3(-0.13, 0.17, -0.19), amount)
+	point(0, Vector3(0.2, 1, 0.1), Vector3(1, -0.1, -0.15), 0.35, amount)
+	spine += Vector3(-0.12, 0, 0.09) * amount
+
+
+## Both hands on an empty stomach.
+func hold_belly(amount: float) -> void:
+	for i in 2:
+		var side := i * 2.0 - 1.0
+		hands[i] = hands[i].lerp(hips + Vector3(side * 0.07, 0.13 + i * 0.05, -0.23), amount)
+		point(i, Vector3(0, 1, 0), Vector3(-side, -0.1, -0.1), 0.3, amount)
+	spine.x -= 0.2 * amount
+	head.x -= 0.2 * amount
+
+
 ## Sitting with the hands on the knees.
 static func sit(height: float, time: float) -> BodyPose:
 	var pose := BodyPose.new()

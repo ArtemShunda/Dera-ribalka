@@ -6,6 +6,9 @@ extends CharacterBody3D
 ## got, seen from the boat. Not solid means that the thing gave way.
 signal crashed(strength: float, point: Vector3, blow: Vector3, is_solid: bool)
 
+## The boat has gone down.
+signal has_sunk
+
 ## Slower touches than this are not a crash.
 const SOFT_TOUCH := 1.1
 const HARDEST_CRASH := 9.0
@@ -23,6 +26,9 @@ const LANTERN_SIZE := 0.36
 ## hold is seen at sea.
 const LOAD_DEPTH := 0.13
 const LOAD_LEAN := 0.5
+## Seconds from the last blow until the boat is gone, and how deep it goes in that time.
+const SINKING_TIME := 4.6
+const SINKING_DEPTH := 2.6
 
 ## Which boat of the fleet this is.
 @export var model: BoatModel
@@ -46,6 +52,12 @@ var speed := 0.0
 var cargo: DeckCargo
 ## Moves the sails, ropes and whatever hangs on the boat.
 var rigging: BoatRigging
+## What crashes have done to the boat. HullTrouble shows it.
+var damage: HullDamage
+## Seconds since the boat began to sink, or -1.
+var _sinking := -1.0
+## The player has collapsed at the helm.
+var _has_captain := true
 ## How the load presses the hull down and tilts it.
 var _load_depth := 0.0
 var _load_lean := 0.0
@@ -83,8 +95,10 @@ func _ready() -> void:
 	_hull.add_child(rigging)
 	cargo = DeckCargo.new(self)
 	_hull.add_child(cargo)
-	_load_depth = cargo.hold.depth() * LOAD_DEPTH
-	_load_lean = cargo.hold.lean() * LOAD_LEAN
+	damage = Voyage.damage_of(model)
+	_hull.add_child(HullTrouble.new(self))
+	_load_depth = cargo.hold.depth() * LOAD_DEPTH + damage.sinking()
+	_load_lean = cargo.hold.lean() * LOAD_LEAN + damage.lean()
 	if moored:
 		for part: Node in [$Hull/FishingRod, $Audio, $Wake]:
 			part.process_mode = Node.PROCESS_MODE_DISABLED
@@ -104,6 +118,22 @@ func _physics_process(delta: float) -> void:
 ## How far the hull reaches compared to the fishing cutter.
 func reach() -> float:
 	return size * model.hull_size.z / 5.4
+
+
+## Height of the floor that the crew stands on.
+func crew_floor() -> float:
+	return model.crew_path[0].y
+
+
+func is_sinking() -> bool:
+	return _sinking >= 0.0
+
+
+## Nobody steers any more.
+func lose_captain() -> void:
+	_has_captain = false
+	_rod.bring_in()
+	_crew.has_fallen = true
 
 
 func helm() -> float:
@@ -186,6 +216,9 @@ func _fit_model() -> void:
 func _steer(delta: float) -> void:
 	var throttle := Input.get_axis("move_back", "move_forward")
 	var rudder := Input.get_axis("turn_right", "turn_left")
+	if is_sinking() or not _has_captain:
+		throttle = 0.0
+		rudder = 0.0
 	if _rod.state != FishingRod.State.IDLE:
 		# Whoever fishes does not steer. The boat sets off as soon as the line is in.
 		if not is_zero_approx(throttle):
@@ -193,7 +226,7 @@ func _steer(delta: float) -> void:
 		throttle = 0.0
 		rudder = 0.0
 	_rod.is_boat_still = is_zero_approx(throttle) and absf(speed) < STILL
-	var target := throttle * (model.max_speed if throttle > 0.0 else reverse_speed) * _oars.push()
+	var target := throttle * (model.max_speed if throttle > 0.0 else reverse_speed) * _oars.push() * damage.pace()
 	speed = move_toward(speed, target, (drag if is_zero_approx(throttle) else model.acceleration) * delta)
 
 	# The rudder only bites when water flows past it, and works backwards in reverse.
@@ -251,6 +284,10 @@ func _crash(force: float, closing: float, normal: Vector3, point: Vector3, is_so
 	# The hull tips towards what it hit, then rocks back.
 	var blow := global_basis.inverse() * normal * force
 	_jolt_speed += Vector2(-blow.z, blow.x) * 0.24
+	if is_solid and not is_sinking():
+		damage.hit(strength, _hull.global_transform.affine_inverse() * point, global_basis.inverse() * -normal)
+		if damage.is_sunk():
+			_sinking = 0.0
 	crashed.emit(strength, point, blow, is_solid)
 
 
@@ -280,8 +317,22 @@ func _float(delta: float) -> void:
 	_roll = lerp_angle(_roll, roll, weight)
 	_jolt_speed += (-_jolt * 45.0 - _jolt_speed * 4.5) * delta
 	_jolt = (_jolt + _jolt_speed * delta).limit_length(0.45)
-	_load_depth = lerpf(_load_depth, cargo.hold.depth() * LOAD_DEPTH, 1.0 - exp(-1.5 * delta))
-	_load_lean = lerpf(_load_lean, cargo.hold.lean() * LOAD_LEAN, 1.0 - exp(-1.5 * delta))
+	_load_depth = lerpf(_load_depth, cargo.hold.depth() * LOAD_DEPTH + damage.sinking(), 1.0 - exp(-1.5 * delta))
+	_load_lean = lerpf(_load_lean, cargo.hold.lean() * LOAD_LEAN + damage.lean(), 1.0 - exp(-1.5 * delta))
 	_hull.position.y = _lift - _load_depth * size
 	_hull.rotation.x = _pitch + _jolt.x
 	_hull.rotation.z = _roll + _jolt.y - _load_lean
+	if is_sinking():
+		_go_down(delta)
+
+
+## Slowly at first, over the stern and to the side that was hit.
+func _go_down(delta: float) -> void:
+	var before := _sinking
+	_sinking += delta
+	var share := clampf(_sinking / SINKING_TIME, 0.0, 1.0)
+	_hull.position.y -= SINKING_DEPTH * share * share * size
+	_hull.rotation.x += 0.42 * smoothstep(0.1, 1.0, share)
+	_hull.rotation.z -= (0.35 if damage.lean() >= 0.0 else -0.35) * smoothstep(0.0, 0.9, share)
+	if before < SINKING_TIME * 0.62 and _sinking >= SINKING_TIME * 0.62:
+		has_sunk.emit()

@@ -23,6 +23,11 @@ const TRAY := Rect2(34, 484, 706, 86)
 const SLOT := 115.0
 const HATCH := Rect2(34, 580, 330, 42)
 const PULL := 900.0
+## The stove, if the boat has one: a fish that is dropped on it is fried.
+const STOVE := Rect2(396, 577, 150, 56)
+## So many meals a big fish makes.
+const BIG_PORTIONS := 3
+const FLOOD := Color(0.16, 0.33, 0.36, 0.62)
 
 
 ## Something in the hold or on the tray.
@@ -53,7 +58,12 @@ var _page := Control.new()
 var _window := Control.new()
 var _water := Easel.new()
 var _hull := Easel.new()
+var _flood := Easel.new()
 var _cover := Easel.new()
+var _stove := Easel.new()
+var _sizzle := AudioStreamPlayer.new()
+## Where the water in the hold stands, in the hold's own lengths. It follows the damage slowly.
+var _level := 0.0
 var _shelf := Node2D.new()
 var _words := Easel.new()
 var _world := Node2D.new()
@@ -100,10 +110,17 @@ func _ready() -> void:
 	_window.size = SEA.size
 	_window.clip_contents = true
 	_page.add_child(_window)
-	for part: Array in [[_water, _draw_water], [_hull, _draw_hull], [_cover, _draw_cover]]:
+	for part: Array in [[_water, _draw_water], [_hull, _draw_hull], [_flood, _draw_flood], [_cover, _draw_cover]]:
 		part[0].how = part[1]
 		_window.add_child(part[0])
 	_water.position = -SEA.position
+	_stove.how = _draw_stove
+	_stove.position = STOVE.position
+	_page.add_child(_stove)
+	_sizzle.stream = preload("res://assets/audio/fry.ogg")
+	_sizzle.volume_linear = 0.35
+	SoundGroups.assign(_sizzle, SoundGroups.BOAT)
+	add_child(_sizzle)
 	_page.add_child(_shelf)
 	_words.how = _draw_words
 	_page.add_child(_words)
@@ -157,13 +174,15 @@ func open(boat: Boat) -> void:
 	hold.changed.connect(_sync)
 	_heel = hold.lean()
 	_heel_speed = 0.0
-	_sink = hold.depth() * 40.0
+	_sink = hold.depth() * 40.0 + _boat.damage.share() * 34.0
+	_level = _wanted_level()
+	_stove.visible = Voyage.has_stove(hold.model)
 	_note_time = 0.0
 	_build_walls()
 	for thing in hold.things:
 		if thing.is_stowed:
 			_window.add_child(_add_item(thing, Transform2D(thing.turn, thing.place)).view)
-	_window.move_child(_cover, -1)
+	_bring_forward()
 	_fill_tray()
 	_place_ship()
 	_ship_before = _ship
@@ -225,8 +244,18 @@ func _sync() -> void:
 	for thing in hold.things:
 		if thing.is_stowed and not _items.any(func(item: Item) -> bool: return item.cargo == thing):
 			_window.add_child(_add_item(thing, Transform2D(thing.turn, thing.place)).view)
-			_window.move_child(_cover, -1)
+			_bring_forward()
 	_fill_tray()
+
+
+## The water is in front of what lies in it, and the hatch in front of everything.
+func _bring_forward() -> void:
+	_window.move_child(_flood, -1)
+	_window.move_child(_cover, -1)
+
+
+func _wanted_level() -> float:
+	return hold.model.hold_size.y * (1.0 - _boat.damage.flooded())
 
 
 func _lift_page() -> void:
@@ -430,10 +459,12 @@ func _physics_process(delta: float) -> void:
 	var goal := clampf(moment / hold.steadiness(), -0.26, 0.26)
 	# The waves, turns and blows that tilt the real boat. The page shows the lean from the load stronger.
 	var hull := _boat.cargo.get_parent() as Node3D
-	goal -= clampf(hull.rotation.z + hold.lean() * Boat.LOAD_LEAN, -0.5, 0.5)
+	goal += _boat.damage.lean()
+	goal -= clampf(hull.rotation.z + hold.lean() * Boat.LOAD_LEAN + _boat.damage.lean(), -0.5, 0.5)
 	_heel_speed += ((goal - _heel) * 26.0 - _heel_speed * 6.5) * delta
 	_heel += _heel_speed * delta
-	_sink = lerpf(_sink, clampf(weight / hold.steadiness() * 4200.0, 0.0, 40.0), 1.0 - exp(-3.0 * delta))
+	_sink = lerpf(_sink, clampf(weight / hold.steadiness() * 4200.0, 0.0, 40.0) + _boat.damage.share() * 34.0, 1.0 - exp(-3.0 * delta))
+	_level = move_toward(_level, _wanted_level(), hold.model.hold_size.y * 0.12 * delta)
 	_ship_before = _ship
 	_place_ship()
 	# For the physics the boat stands still, and "down" leans instead.
@@ -453,7 +484,11 @@ func _move_item(item: Item, down: Vector2) -> void:
 		if item.collision_layer == 0 and absf(item.position.x) < hold.model.hold_size.x - 30.0 and item.position.y < 0.0:
 			_make_solid(item)
 		return
-	item.constant_force = down * item.mass
+	# Fish and ice float in the water that came in, a coil of rope does not.
+	var under := clampf(((item.position - Vector2(0, _level)).dot(down.normalized()) + 12.0) / 30.0, 0.0, 1.0) if _boat.damage.amount > 0.0 and absf(item.position.x) < hold.model.hold_size.x else 0.0
+	item.constant_force = down * item.mass * (1.0 - under * (0.75 if item.cargo.kind == "Rope" else 1.35))
+	item.linear_damp = 0.4 + 3.2 * under
+	item.angular_damp = 1.2 + 2.0 * under
 	var spot := _ship * item.position
 	var is_outside := not Geometry2D.is_point_in_polygon(item.position, hold.outside())
 	if spot.y > WATER + _wave(spot.x) + 12.0 and is_outside:
@@ -517,7 +552,10 @@ func _use_button(event: InputEventMouseButton) -> void:
 
 ## The mouse is free for the page, so the view is turned by dragging beside it.
 func _look_around(pixels: Vector2) -> void:
-	var camera := get_viewport().get_camera_3d()
+	turn_view(get_viewport().get_camera_3d(), pixels)
+
+
+static func turn_view(camera: Camera3D, pixels: Vector2) -> void:
 	if camera is FollowCamera:
 		camera.turn(pixels)
 	elif camera and camera.get_parent() is Explorer:
@@ -579,7 +617,9 @@ func _let_go() -> void:
 	_make_solid(item)
 	# On the way over the side, or still inside of it: only what is in or above the hold falls in.
 	var is_above := absf(item.position.x) < hold.model.hold_size.x and item.position.y < hold.model.hold_size.y * 0.5
-	if _mouse.y < SEA.end.y and _is_over_water(item):
+	if _is_over_stove():
+		_fry(item)
+	elif _mouse.y < SEA.end.y and _is_over_water(item):
 		if item.cargo.is_important:
 			_say("This is too important to throw away.")
 			_back_to_tray(item)
@@ -598,8 +638,36 @@ func _let_go() -> void:
 		item.cargo.is_stowed = true
 		if item.view.get_parent() != _window:
 			item.view.reparent(_window, false)
-			_window.move_child(_cover, -1)
+			_bring_forward()
 	_fill_tray()
+
+
+func _is_over_stove() -> bool:
+	return _stove.visible and STOVE.grow(8.0).has_point(_mouse)
+
+
+func _fry(item: Item) -> void:
+	var fish := item.cargo
+	var meals := BIG_PORTIONS if fish.is_big() else 1
+	if not fish.is_fish() or fish.is_important:
+		_say("Not on the stove.")
+		_back_to_tray(item)
+		return
+	if not Voyage.satchel.has_room_for(SmallThing.fried(fish)):
+		_say("The satchel is full.")
+		_back_to_tray(item)
+		return
+	_remove(item)
+	var gone: Array[Cargo] = [fish]
+	hold.remove(gone)
+	var packed := 0
+	for i in meals:
+		var meal := SmallThing.fried(fish)
+		if Voyage.satchel.has_room_for(meal):
+			Voyage.satchel.add(meal)
+			packed += 1
+	_sizzle.play()
+	_say("%s  –  %s in the satchel" % [GameInput.key_name(GameInput.SATCHEL), "Fried %s" % fish.kind.to_lower() if packed == 1 else "%d meals of %s" % [packed, fish.kind.to_lower()]])
 
 
 func _toggle_cover() -> void:
@@ -638,6 +706,11 @@ func _draw_everything(share: float) -> void:
 	var ship := _ship_at(share).translated(-SEA.position)
 	_hull.transform = ship
 	_cover.transform = ship
+	_flood.transform = ship
+	_flood.visible = _level < hold.model.hold_size.y - 1.0
+	if _flood.visible:
+		_flood.queue_redraw()
+	_stove.modulate = Color.WHITE * (1.15 if _is_over_stove() else 1.0)
 	for item in _items:
 		var place := _place_of(item, share)
 		if item.view.get_parent() == _window:
@@ -716,6 +789,37 @@ func _draw_hull(on: Node2D) -> void:
 	pen.finish()
 
 
+## The water stays level while the boat leans.
+func _draw_flood(on: Node2D) -> void:
+	var wide := hold.model.hold_size.x * 2.0
+	var surface := PackedVector2Array()
+	for i in 41:
+		var x := lerpf(-wide, wide, i / 40.0)
+		surface.append(Vector2(x, sin(x * 0.045 + _time * 2.1) * (1.6 + 5.0 * _roughness() + absf(_heel_speed) * 14.0)))
+	var level := Transform2D(-_ship.get_rotation(), Vector2(0, _level))
+	var body := surface.duplicate()
+	body.append_array([Vector2(wide, 1200), Vector2(-wide, 1200)])
+	for part in Geometry2D.intersect_polygons(hold.inside(), level * body):
+		on.draw_colored_polygon(part, FLOOD)
+	for part in Geometry2D.intersect_polyline_with_polygon(level * surface, hold.inside()):
+		on.draw_polyline(part, INK, 2.0, true)
+
+
+func _draw_stove(on: Node2D) -> void:
+	var pen := MapPen.new(on, 15)
+	var iron := Color(0.27, 0.26, 0.26)
+	var body := PackedVector2Array([Vector2(4, 18), Vector2(66, 18), Vector2(62, 52), Vector2(8, 52)])
+	pen.area(body, iron)
+	pen.area([Vector2(20, 28), Vector2(48, 28), Vector2(47, 44), Vector2(21, 44)], Color(0.75, 0.38, 0.14))
+	pen.line([Vector2(20, 28), Vector2(48, 28), Vector2(47, 44), Vector2(21, 44)], 1.6, INK, 0.5, true)
+	pen.line(body, 2.0, INK, 0.5, true)
+	pen.area([Vector2(12, 8), Vector2(52, 8), Vector2(48, 16), Vector2(16, 16)], iron.lightened(0.12))
+	pen.line([Vector2(12, 8), Vector2(52, 8), Vector2(48, 16), Vector2(16, 16)], 1.8, INK, 0.4, true)
+	pen.line([Vector2(51, 10), Vector2(76, 5)], 3.4)
+	pen.finish()
+	_write(on, "Fry", Vector2(86, 42), 32)
+
+
 func _draw_cover(on: Node2D) -> void:
 	if not hold.is_covered:
 		return
@@ -784,6 +888,9 @@ func _draw_words(on: Node2D) -> void:
 		else:
 			shown += 1
 	_write(on, "Load: %d kg" % roundi(weight), Vector2(50, 102), 30)
+	var share := _boat.damage.share()
+	if share > 0.0:
+		_write(on, "Leaking" if share < 0.4 else "Leaking badly" if share < 0.75 else "Close to sinking", Vector2(50, 133), 28, RED)
 	var hidden := hold.loose().size() - shown - (1 if _held and not _held.cargo.is_stowed else 0)
 	_write(on, "Loose on deck" + (", and %d more" % hidden if hidden > 0 else ""), Vector2(36, 473), 30)
 	if _hovered:

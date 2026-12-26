@@ -27,6 +27,8 @@ var lamp := Vector3.ZERO
 var fire: Variant = null
 ## Candles and the like that always burn: x, y, z and reach.
 var candles: Array[Vector4] = []
+## The pot of soup in the meeting house, that everybody may eat from, or null.
+var soup: Variant = null
 ## Windows as transforms that look into the room along +Z.
 var windows: Array[Transform3D] = []
 
@@ -609,6 +611,9 @@ func _hall() -> void:
 	_candle(Vector3(-0.85, 0.76, -_d + 1.35))
 	_candle(Vector3(0.85, 0.76, -_d + 1.35))
 	soft.box(_at(0.1, 0.785, -_d + 1.35), Vector3(0.42, 0.04, 0.3), Furniture.PAPER)
+	# A pot of soup for whoever is hungry, with bowls beside it.
+	soup = Vector3(0.52, 0.76, -_d + 1.08)
+	Furniture.soup(soft, Transform3D(Basis.IDENTITY, soup))
 	Furniture.picture(soft, _back(-_w * 0.5), 1.9, Vector2(0.8, 0.6), "ship")
 	Furniture.sheet(soft, _back(_w * 0.5), 1.8, Vector2(1.0, 0.7), "map")
 	Furniture.bell_rope(soft, _w - 0.75, -_d + 0.8, size.y)

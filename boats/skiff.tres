@@ -10,6 +10,7 @@ title = "Skiff"
 max_speed = 5.5
 acceleration = 2.6
 turn_speed = 1.4
+toughness = 3.0
 hold_size = Vector2(170, 132)
 hold_color = Color(0.17, 0.38, 0.41, 1)
 is_open = true

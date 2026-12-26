@@ -33,6 +33,9 @@ var hours := Vector2(0.0, 24.0)
 var is_away := false
 ## Blocks the player where they stand.
 var post: CollisionShape3D
+## Said once, before the usual lines, and what they do for the player after that: called with the Hud. See Favours.
+var news: Array[String] = []
+var favour := Callable()
 var _lines: Array[String] = []
 var _work := Work.MIND_THE_SHOP
 var _body: FolkBody
@@ -118,6 +121,9 @@ func catch_up(_seconds: float) -> void:
 
 
 func next_line() -> String:
+	if not news.is_empty():
+		_since_word = 0.0
+		return news.pop_front()
 	var line := _lines[_next_line]
 	_next_line = (_next_line + 1) % _lines.size()
 	_since_word = 0.0
@@ -126,6 +132,8 @@ func next_line() -> String:
 
 ## How many lines are left until they begin again from the first.
 func lines_left() -> int:
+	if not news.is_empty():
+		return news.size()
 	return _lines.size() - _next_line
 
 

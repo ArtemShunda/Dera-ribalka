@@ -33,7 +33,7 @@ const KEYS := {
 const MORE_KEYS := { FORWARD: KEY_UP, BACK: KEY_DOWN, LEFT: KEY_LEFT, RIGHT: KEY_RIGHT, CROUCH: KEY_C, CAST: KEY_SPACE }
 const PLACES := {
 	RUN: Place.ASHORE, JUMP: Place.ASHORE, CROUCH: Place.ASHORE, TAKE: Place.ASHORE, THROW: Place.ASHORE,
-	SATCHEL: Place.ASHORE, VIEW: Place.ASHORE, CAST: Place.AT_SEA,
+	VIEW: Place.ASHORE, CAST: Place.AT_SEA,
 }
 ## The mouse is busy on the pages that these open.
 const ONLY_KEYS: Array[StringName] = [HOLD, SATCHEL, MAP]

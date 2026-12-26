@@ -14,7 +14,14 @@ enum Helm { CABIN, SEAT }
 ## Radians per second with the rudder hard over.
 @export var turn_speed := 1.1
 
+## How many hard crashes the boat survives, see HullDamage.
+@export var toughness := 4.0
+## Where the smoke of a damaged engine comes from. Zero for a boat without one.
+@export var exhaust := Vector3.ZERO
+
 @export_group("Cargo")
+## Fish can be fried on board. The cutter can get a stove later (Voyage.stoves), the skiff has no room for one.
+@export var has_stove := false
 ## Half the width and the depth of the hold on its page in the journal, in pixels. See CargoHold.
 @export var hold_size := Vector2(215, 202)
 ## How high a wall stands in the middle of the hold. 0 for none.

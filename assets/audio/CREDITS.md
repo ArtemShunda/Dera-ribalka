@@ -11,6 +11,13 @@
 | `thunder_2.ogg` | [Distant Thunder](https://freesound.org/people/richwise/sounds/361401/) | richwise | CC0 1.0 |
 | `gull_1.ogg` to `gull_3.ogg` | [Seagull](https://freesound.org/people/AlienXXX/sounds/798340/), cut into single calls and cleaned | AlienXXX | CC0 1.0 |
 | `hen_1.ogg` to `hen_3.ogg` | [Chicken clucking](https://freesound.org/people/Breviceps/sounds/456803/), cut into pieces and cleaned | Breviceps | CC0 1.0 |
+| `growl_1.ogg` | [Growling stomach / Stomach rumbles](https://freesound.org/people/Breviceps/sounds/447911/) | Breviceps | CC0 1.0 |
+| `growl_2.ogg` | [Stomach Groaning](https://freesound.org/people/UnderASpell/sounds/696025/), a part of it | UnderASpell | CC0 1.0 |
+| `breath.ogg` | [Heavy Breathing](https://freesound.org/people/skyfarmer/sounds/514224/), a part cleaned and made into a loop | skyfarmer | CC0 1.0 |
+| `eat.ogg` | [Eating crispbread](https://freesound.org/people/giddster/sounds/805674/), the beginning | giddster | CC0 1.0 |
+| `fall.ogg` | [Body fall_02](https://freesound.org/people/deleted_user_2104797/sounds/346694/) | deleted_user_2104797 | CC0 1.0 |
+| `bilge.ogg` | [Water Pouring Onto Stone](https://freesound.org/people/TheWoodlandNomad/sounds/363119/), a part of it | TheWoodlandNomad | CC0 1.0 |
+| `fry.ogg` | [Frying_Sausages_Sizzle_2](https://freesound.org/people/SignatureSoundsOrg/sounds/873540/), a part of it | SignatureSoundsOrg | CC0 1.0 |
 
 # Music
 
