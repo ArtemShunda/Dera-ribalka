@@ -1,7 +1,7 @@
 extends SceneTree
 ## Paints a drawn portrait at a high resolution, with brush strokes that follow its shapes: broad
 ## ones first, and finer ones wherever there is more to see. The drawing keeps its clean edges:
-## the strokes only lie over it like a glaze.
+## the strokes only lie over it like a glaze. What is empty in the drawing stays see-through.
 ## Run with: --script tools/paint_portrait.gd -- old_fisherman
 
 const SIZE := Vector2i(2400, 3000)
@@ -17,9 +17,11 @@ var _rng := RandomNumberGenerator.new()
 func _initialize() -> void:
 	var title: String = OS.get_cmdline_user_args()[0]
 	var folder := "res://assets/portraits/"
-	var drawing := Image.new()
-	drawing.load_svg_from_string(FileAccess.get_file_as_string(folder + title + ".svg"), SIZE.x / 800.0)
-	drawing.convert(Image.FORMAT_RGBA8)
+	var person := Image.new()
+	person.load_svg_from_string(FileAccess.get_file_as_string(folder + title + ".svg"), SIZE.x / 800.0)
+	person.convert(Image.FORMAT_RGBA8)
+	var drawing := _spread(person)
+	drawing.blend_rect(person, Rect2i(Vector2i.ZERO, SIZE), Vector2i.ZERO)
 	_rng.seed = 5
 	var easel := SubViewport.new()
 	easel.size = SIZE
@@ -41,10 +43,41 @@ func _initialize() -> void:
 	painting.convert(Image.FORMAT_RGBA8)
 	drawing.blend_rect(_thin(painting), Rect2i(Vector2i.ZERO, SIZE), Vector2i.ZERO)
 	painting = drawing
-	painting.convert(Image.FORMAT_RGB8)
+	painting = _cut_out(painting, person)
 	painting.save_webp(folder + title + ".webp", true, 0.93)
 	print("painted ", painting.get_size())
 	quit()
+
+
+## The person's own colours, spread over the empty parts. Painted on plain nothing, the edges would turn dark.
+func _spread(person: Image) -> Image:
+	var spread: Image = person.duplicate()
+	spread.premultiply_alpha()
+	spread.resize(60, 75, Image.INTERPOLATE_TRILINEAR)
+	var before: Image = spread.duplicate()
+	for y in 75:
+		for x in 60:
+			var sum := Color(0, 0, 0, 0)
+			# Whatever is near counts most.
+			for reach: int in [0, 1, 2, 4, 8, 16, 32]:
+				for v in range(maxi(y - reach, 0), mini(y + reach, 74) + 1, maxi(reach, 1)):
+					for u in range(maxi(x - reach, 0), mini(x + reach, 59) + 1, maxi(reach, 1)):
+						sum += before.get_pixel(u, v)
+				if sum.a > 0.5:
+					break
+			var share := maxf(sum.a, 0.001)
+			spread.set_pixel(x, y, Color(sum.r / share, sum.g / share, sum.b / share))
+	spread.resize(SIZE.x, SIZE.y, Image.INTERPOLATE_BILINEAR)
+	return spread
+
+
+func _cut_out(painting: Image, person: Image) -> Image:
+	painting.convert(Image.FORMAT_RGBA8)
+	var data := painting.get_data()
+	var shape := person.get_data()
+	for i in range(3, data.size(), 4):
+		data[i] = shape[i]
+	return Image.create_from_data(SIZE.x, SIZE.y, false, Image.FORMAT_RGBA8, data)
 
 
 func _thin(painting: Image) -> Image:

@@ -46,17 +46,12 @@ func _initialize() -> void:
 	band.position = Vector2(0, 640)
 	band.size = Vector2(1600, 210)
 	layer.add_child(band)
-	var frame := ColorRect.new()
-	frame.color = Color(0.86, 0.8, 0.66)
-	frame.position = Vector2(74, 314)
-	frame.size = Vector2(432, 537)
-	layer.add_child(frame)
 	var portrait := TextureRect.new()
 	portrait.texture = ImageTexture.create_from_image(painted)
 	portrait.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	portrait.position = Vector2(80, 320)
-	portrait.size = Vector2(420, 525)
+	portrait.position = Vector2(80, 450)
+	portrait.size = Vector2(320, 400)
 	layer.add_child(portrait)
 	for text: Array in [["Old fisherman", 44, Vector2(550, 655), Color(0.93, 0.78, 0.5)], [LINE, 38, Vector2(550, 720), Color.WHITE]]:
 		var label := Label.new()

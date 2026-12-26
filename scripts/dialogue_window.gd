@@ -9,12 +9,10 @@ signal closed
 const BAND_HEIGHT := 178.0
 ## From the lower edge of the screen to the band.
 const BAND_BOTTOM := 34.0
-const PORTRAIT := Vector2(352.0, 440.0)
-const FRAME := 5.0
+const PORTRAIT := Vector2(256.0, 320.0)
 const MARGIN := 58.0
-const GAP := 36.0
+const GAP := 30.0
 const BAND := Color(0.05, 0.08, 0.1, 0.86)
-const PAPER := Color(0.86, 0.8, 0.66)
 const NAME := Color(0.93, 0.78, 0.5)
 const LETTERS_PER_SECOND := 48.0
 ## Rests after a full stop or a comma, in letters.
@@ -29,7 +27,6 @@ var _lines_left := 0
 var _shown := 0.0
 var _rest := 0.0
 var _page := Control.new()
-var _picture := Control.new()
 var _portrait := TextureRect.new()
 var _name := Label.new()
 var _words := Label.new()
@@ -52,25 +49,17 @@ func _ready() -> void:
 	band.offset_bottom = -BAND_BOTTOM
 	_page.add_child(band)
 
-	_picture.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	_picture.offset_left = MARGIN
-	_picture.offset_right = MARGIN + PORTRAIT.x
-	_picture.offset_top = -BAND_BOTTOM - PORTRAIT.y
-	_picture.offset_bottom = -BAND_BOTTOM
-	_page.add_child(_picture)
-	var frame := ColorRect.new()
-	frame.color = PAPER
-	frame.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_picture.add_child(frame)
-	_portrait.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_portrait.offset_left = FRAME
-	_portrait.offset_top = FRAME
-	_portrait.offset_right = -FRAME
-	_portrait.offset_bottom = -FRAME
+	# Only the person, without a frame or background, rising out of the band.
+	_portrait.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_portrait.offset_left = MARGIN
+	_portrait.offset_right = MARGIN + PORTRAIT.x
+	_portrait.offset_top = -BAND_BOTTOM - PORTRAIT.y
+	_portrait.offset_bottom = -BAND_BOTTOM
+	_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	_portrait.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	_picture.add_child(_portrait)
+	_page.add_child(_portrait)
 
 	_name.add_theme_font_size_override("font_size", 36)
 	_name.add_theme_color_override("font_color", NAME)
@@ -100,7 +89,7 @@ func open(who: Villager) -> void:
 	_lines_left = who.lines_left()
 	_name.text = who.title.capitalize()
 	_portrait.texture = who.portrait
-	_picture.visible = who.portrait != null
+	_portrait.visible = who.portrait != null
 	for label: Label in [_name, _words, _hint]:
 		label.offset_left = MARGIN + (PORTRAIT.x + GAP if who.portrait else 0.0)
 	_say_next()

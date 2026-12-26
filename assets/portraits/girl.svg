@@ -1,12 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1000" viewBox="60 90 680 850">
-<path d="M0 0L800 0L800 1000L0 1000Z" fill="#b49a62"/>
-<path d="M0 0L330 0L250 330L0 420Z" fill="#887149"/>
-<path d="M0 420L250 330L210 700L0 800Z" fill="#6b5638"/>
-<path d="M0 800L210 700L300 1000L0 1000Z" fill="#9a8253"/>
-<path d="M560 0L690 0L700 480L640 640L600 300Z" fill="#c6ad73"/>
-<path d="M690 0L800 0L800 520L700 480Z" fill="#e6cf93"/>
-<path d="M720 0L800 0L800 230L728 210Z" fill="#fbeec4"/>
-<path d="M700 480L800 520L800 1000L690 1000L640 640Z" fill="#d0b77d"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1000" viewBox="18 82 734.4 918">
 <g transform="translate(410 1000) scale(0.76 0.86) translate(-410 -1000)">
 <path d="M20 1000L52 870L112 790L262 706L600 706L682 772L734 870L752 1000Z" fill="#d5c8a6"/>
 <path d="M20 1000L52 870L112 790L200 742L236 850L206 1000Z" fill="#827f73"/>

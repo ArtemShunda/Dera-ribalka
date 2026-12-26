@@ -26,13 +26,7 @@ function locks(a, b, count, width, tone, from = 0, to = 1) {
 	}
 }
 
-// Behind him: the dim shop, with evening light from the window on the right.
-out.push('<defs><linearGradient id="room" x1="0" y1="0" x2="1" y2="0.5"><stop offset="0" stop-color="#22363d"/><stop offset="0.55" stop-color="#3f5f63"/><stop offset="1" stop-color="#7d9288"/></linearGradient>'
-	+ '<linearGradient id="wool" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#16243a"/><stop offset="0.45" stop-color="#263c55"/><stop offset="0.85" stop-color="#476a86"/><stop offset="1" stop-color="#33526c"/></linearGradient></defs>');
-out.push('<rect width="800" height="1000" fill="url(#room)"/>');
-shape('#2c454b', 'M0 0H330L250 330L0 420Z'); shape('#1d3037', 'M0 420L250 330L210 700L0 800Z');
-shape('#93a596', 'M690 0H800V520L700 480Z'); shape('#a9b39c', 'M720 0H800V230L728 210Z'); shape('#5a7a78', 'M560 0H690L700 480L640 640L600 300Z');
-
+out.push('<defs><linearGradient id="wool" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#16243a"/><stop offset="0.45" stop-color="#263c55"/><stop offset="0.85" stop-color="#476a86"/><stop offset="1" stop-color="#33526c"/></linearGradient></defs>');
 // Jumper, turned to the right.
 shape('url(#wool)', 'M20 1000L52 870L112 790L262 706L600 706L682 772L734 870L752 1000Z');
 shape('#1a2b42', 'M20 1000L52 870L112 790L200 742L236 850L206 1000Z'); shape('#2f4862', 'M112 790L262 706L330 770L236 850Z');
@@ -108,4 +102,4 @@ shape('#0c1522', 'M396 336Q500 320 588 332L650 366Q644 384 610 384Q520 358 420 3
 // Light along the edge that faces the window.
 
 
-fs.writeFileSync(__dirname + '/../assets/portraits/old_fisherman.svg', `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1000" viewBox="60 90 680 850">\n${out.join('\n')}\n</svg>\n`);
+fs.writeFileSync(__dirname + '/../assets/portraits/old_fisherman.svg', `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1000" viewBox="18 82 734.4 918">\n${out.join('\n')}\n</svg>\n`);

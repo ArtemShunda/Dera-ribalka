@@ -1,5 +1,6 @@
 // Draws a portrait of every villager except the old fisherman, who has a drawing of his own.
-// They share one head, seen from the same side and in the same light, made of folded planes.
+// They share one head, seen from the same side and in the same light, made of folded planes. There is nothing
+// behind them: the dialogue window shows only the person.
 // Run with: node tools/draw_villagers.js [who]   then paint each with tools/paint_portrait.gd
 const fs = require('fs');
 let out = [];
@@ -11,14 +12,6 @@ const P = (color, points) => out.push(`<path d="M${points.trim().split(/,\s*/).j
 const line = (color, width, d) => out.push(`<path d="${d}" stroke="${color}" stroke-width="${width}" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`);
 const group = (transform, draw) => { out.push(`<g transform="${transform}">`); draw(); out.push('</g>'); };
 const around = (x, y, sx, sy = sx) => `translate(${x} ${y}) scale(${sx} ${sy}) translate(${-x} ${-y})`;
-
-// ---- What lies behind them: five planes from the dark side to the light.
-function room(dark, middle, light, glow) {
-	P(middle, '0 0, 800 0, 800 1000, 0 1000');
-	P(mix(dark, middle, 0.4), '0 0, 330 0, 250 330, 0 420'); P(dark, '0 420, 250 330, 210 700, 0 800'); P(mix(dark, middle, 0.65), '0 800, 210 700, 300 1000, 0 1000');
-	P(mix(middle, light, 0.35), '560 0, 690 0, 700 480, 640 640, 600 300'); P(light, '690 0, 800 0, 800 520, 700 480'); P(glow, '720 0, 800 0, 800 230, 728 210');
-	P(mix(middle, light, 0.55), '700 480, 800 520, 800 1000, 690 1000, 640 640');
-}
 
 // ---- Clothes
 function trunk(c) {
@@ -152,22 +145,18 @@ const child = draw => group(around(430, 420, 1.07, 1.02) + ' translate(0 34)', d
 const SKIN = ['#efc4a4', '#d79a76', '#b57a56', '#8d5b40'];
 const people = {
 	'boat_builder'() {
-		room('#3a2a22', '#6b4b34', '#b98d5c', '#e2bd83');
 		trunk('#cdbf9f'); neck(SKIN[2]); openShirt('#cdbf9f'); straps('#2e6872');
 		shortHair('#b1501f'); face(SKIN[2], { jaw: 12, chin: 722, brim: 352 }); ear(SKIN[2]); eyes(SKIN[2], '#5f7a4d', { brow: '#a0481d', thick: 1.35 }); nose(SKIN[2], 1.02); mouth(SKIN[2], { y: 632, smile: 3 }); moustache('#b9541f', 0.95); flatCap('#6b4a31');
 	},
 	'old_miner'() {
-		room('#20262b', '#454d50', '#8a8d84', '#c0b99f');
 		trunk('#6b4a33'); neck(SKIN[1]); openShirt('#cdbf9f'); scarf('#7d5a41');
 		shortHair('#8f8f8c'); face(SKIN[1], { brim: 356 }); ear(SKIN[1]); eyes(SKIN[1], '#74808a', { old: true, brow: '#a6a6a1', thick: 1.7, lift: 2 }); nose(SKIN[1], 1.04); beard('#969794', 0.5); moustache('#a3a39f', 1); flatCap('#34373c');
 	},
 	'widow'() {
-		room('#1f2a3a', '#4a5b6d', '#94a5ab', '#cfd3c4');
 		group(around(410, 1000, 0.9, 0.97), () => trunk('#2c2f38')); neck(SKIN[0]); rolled('#2c2f38', false);
 		face(SKIN[0], { jaw: -10, chin: 706 }); eyes(SKIN[0], '#7c8b98', { old: true, lash: true, size: 1.02, brow: '#9a9a98', thick: 0.75, lift: 6 }); nose(SKIN[0], 0.92); mouth(SKIN[0], { y: 618, size: 0.9, smile: 3 }); headscarf('#30333d');
 	},
 	'washerwoman'() {
-		room('#3b5a5e', '#7d9c9a', '#c9d2c0', '#efe7cd');
 		group(around(410, 1000, 0.94, 0.98), () => { trunk('#4e7044'); }); neck(SKIN[2]); openShirt('#e2d6b8');
 		P(tone('#e2d6b8', -0.1), '270 850, 420 872, 580 850, 600 1000, 256 1000'); P(tone('#e2d6b8', 0.2), '440 870, 580 850, 600 1000, 450 1000');
 		const h = '#5a3826';
@@ -177,20 +166,17 @@ const people = {
 		P(tone(h, 0.02), '300 520, 286 440, 250 340, 254 224, 340 152, 462 134, 556 176, 592 270, 582 346, 548 290, 478 268, 410 292, 366 350, 350 430, 326 470'); P(tone(h, 0.24), '340 152, 462 134, 556 176, 592 270, 582 346, 548 290, 470 200'); P(tone(h, -0.24), '254 224, 340 152, 380 210, 330 330, 326 470, 300 520, 286 440, 250 340'); P(tone(h, 0.12), '380 210, 470 200, 478 268, 410 292, 366 350, 340 330');
 	},
 	'deckhand'() {
-		room('#17323d', '#3b6672', '#86a9a8', '#c9d3bf');
 		trunk('#7d8688'); neck(SKIN[3]); rolled('#6a7376');
 		shortHair('#221d1d'); face(SKIN[3], { jaw: 10, chin: 718, brim: 372 }); ear(SKIN[3]); eyes(SKIN[3], '#5e4029', { brow: '#211b1b', thick: 1.25 }); nose(SKIN[3], 1.04); mouth(SKIN[3], { y: 622, smile: 6, size: 1.05 });
 		const b = '#2a2322'; P(b, '446 664, 480 650, 536 646, 556 660, 536 716, 500 744, 452 740, 430 704'); P(tone(b, 0.2), '500 650, 536 646, 556 660, 536 716, 500 744, 506 690'); P(tone(b, 0.08), '446 664, 480 650, 506 690, 500 744, 470 720');
 		P(tone(b, 0.1), '456 592, 510 582, 560 586, 570 606, 536 596, 508 598, 474 602, 452 640, 446 616'); beanie('#33507a');
 	},
 	'pedlar'() {
-		room('#2f3a24', '#66703f', '#b7ab68', '#e6d28f');
 		trunk('#cdbf9f'); P('#a5342a', '60 1000, 96 880, 170 770, 262 716, 420 880, 420 1000'); P(tone('#a5342a', -0.4), '60 1000, 96 880, 170 770, 236 850, 206 1000'); P(tone('#a5342a', 0.16), '480 880, 600 716, 668 780, 712 1000, 480 1000');
 		neck(SKIN[1]); openShirt('#cdbf9f'); scarf('#b8453a');
 		shortHair('#4e3020'); face(SKIN[1], { jaw: 24, chin: 724, soft: true, brim: 352 }); ear(SKIN[1]); eyes(SKIN[1], '#8a7440', { size: 0.98, brow: '#4a2d20', thick: 1.1, lift: 6 }); nose(SKIN[1], 1.02); mouth(SKIN[1], { y: 634, smile: 10, size: 1.05 }); moustache('#5f3a26', 0.72); flatCap('#506f42');
 	},
 	'angler'() {
-		room('#25453c', '#5f8d72', '#b8cf9a', '#f0e6ad');
 		const h = '#d3a24e';
 		P(tone(h, -0.35), '258 300, 226 480, 214 680, 236 860, 330 900, 380 700, 340 300'); P(tone(h, -0.12), '560 300, 594 420, 604 600, 590 760, 548 800, 540 600');
 		group(around(410, 1000, 0.88, 0.96), () => { trunk('#d5c8a6'); for (const y of [800, 868, 936]) { P('#2f6d72', `${y < 840 ? 130 : y < 900 ? 72 : 48} ${y + 26}, 262 ${y - 6}, 420 ${y + 14}, 610 ${y - 10}, ${y < 840 ? 700 : 738} ${y + 22}, ${y < 840 ? 716 : 744} ${y + 48}, 610 ${y + 20}, 420 ${y + 44}, 262 ${y + 24}, ${y < 840 ? 100 : 54} ${y + 56}`); P(tone('#2f6d72', -0.4), `${y < 840 ? 130 : y < 900 ? 72 : 48} ${y + 26}, 236 ${y}, 236 ${y + 30}, ${y < 840 ? 100 : 54} ${y + 56}`); } });
@@ -200,7 +186,6 @@ const people = {
 		strawHat('#d8b567', '#2f6d72');
 	},
 	'girl'() {
-		room('#6b5638', '#b49a62', '#e6cf93', '#fbeec4');
 		const h = '#c2561f';
 		group(around(410, 1000, 0.76, 0.86), () => { trunk('#d5c8a6'); openShirt('#d5c8a6'); straps('#3a5178'); }); group(around(430, 760, 0.8, 0.9), () => neck(SKIN[2]));
 		group(around(410, 1000, 0.76, 0.86), () => openShirt('#d5c8a6'));
@@ -213,7 +198,6 @@ const people = {
 		});
 	},
 	'boy'() {
-		room('#20434a', '#4f8586', '#a9c6ae', '#eee0b0');
 		group(around(410, 1000, 0.76, 0.86), () => { trunk('#2f6d72'); P('#d5c8a6', '236 890, 420 916, 604 888, 604 922, 420 950, 240 924'); }); group(around(430, 760, 0.86, 1), () => neck(SKIN[1])); group(around(420, 820, 0.8, 0.9), () => rolled('#2a5f66'));
 		child(() => {
 		shortHair('#cf9f4c'); face(SKIN[1], { jaw: 18, chin: 666, soft: true, brim: 366 }); ear(SKIN[1]); eyes(SKIN[1], '#6a4a30', { size: 1.32, brow: '#a67a36', thick: 0.75, lift: 4 }); nose(SKIN[1], 0.6); mouth(SKIN[1], { y: 594, size: 0.86, smile: 9 });
@@ -221,7 +205,6 @@ const people = {
 		});
 	},
 	'night_watchman'() {
-		room('#0c1420', '#1c2c40', '#5f5236', '#e0a94f');
 		trunk('#2d4364'); neck(SKIN[1]); rolled('#bfb08c', false); P(tone('#2d4364', -0.2), '180 790, 262 706, 420 850, 400 1000, 340 1000'); P(tone('#2d4364', 0.24), '470 850, 604 706, 660 780, 560 1000, 480 1000');
 		shortHair('#85868a'); face(SKIN[1], { brim: 372 }); ear(SKIN[1]); eyes(SKIN[1], '#7a8894', { old: true, brow: '#a5a6a6', thick: 1.8, lift: 0 }); nose(SKIN[1], 1.06); beard('#8f9296', 1); moustache('#a0a2a4', 1.05); rainHat('#33383f');
 	},
@@ -229,5 +212,5 @@ const people = {
 for (const who of process.argv[2] ? [process.argv[2]] : Object.keys(people)) {
 	out = [];
 	people[who]();
-	fs.writeFileSync(`${__dirname}/../assets/portraits/${who}.svg`, `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1000" viewBox="60 90 680 850">\n${out.join('\n')}\n</svg>\n`);
+	fs.writeFileSync(`${__dirname}/../assets/portraits/${who}.svg`, `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1000" viewBox="18 82 734.4 918">\n${out.join('\n')}\n</svg>\n`);
 }
