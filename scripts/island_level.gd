@@ -189,6 +189,8 @@ func _use_hands() -> void:
 	var burden := _burden_ahead()
 	if burden:
 		remove_child(burden)
+		if _scenery.life:
+			_scenery.life.set_in_way(burden, false)
 	elif _can_board:
 		var portion := _portion_ahead()
 		if portion.is_empty():
@@ -223,6 +225,8 @@ func _set_down(burden: Burden, place: Transform3D) -> void:
 	burden.global_transform = place
 	burden.bundle.place = place
 	burden.set_solid(true)
+	if _scenery.life:
+		_scenery.life.set_in_way(burden, true)
 	if not _burdens.has(burden):
 		_burdens.append(burden)
 

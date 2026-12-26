@@ -8,6 +8,8 @@ const Stop := Resident.Stop
 ## Half the size of a yard for a washing line and for hens, in real metres.
 const YARDS: Array[Vector2] = [Vector2(2.3, 1.1), Vector2(2.6, 2.6), Vector2(2.3, 1.1)]
 
+## Everybody and everything that villagers and the dog walk around. They all share this list.
+var _about: Array[Node3D] = []
 var residents: Array[Resident] = []
 var roads: VillageRoads
 var _island: Island
@@ -305,12 +307,18 @@ func _people() -> void:
 	var dog := Pets.Dog.new(deckhand, _terrain.surface_height)
 	add_child(dog)
 	_creatures.append(dog)
-	var everybody: Array[Node3D] = []
-	everybody.assign(residents)
-	everybody.append(dog)
+	_about.assign(residents)
+	_about.append(dog)
 	for who in residents:
-		who.meet(everybody)
-	dog.others = everybody
+		who.meet(_about)
+	dog.others = _about
+
+
+## Something was put down in the village, or is picked up again. People walk around it.
+func set_in_way(thing: Node3D, is_there: bool) -> void:
+	_about.erase(thing)
+	if is_there:
+		_about.append(thing)
 
 
 ## Those who live in the houses that would stand empty otherwise.
