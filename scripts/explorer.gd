@@ -69,6 +69,7 @@ var burden: Burden
 var satchel := Voyage.satchel
 var _prop := MeshInstance3D.new()
 var _prop_lamp := Lamp.new()
+var _prop_yaw := 0.0
 ## How far the hand is raised with it: 0 to 1.
 var _holding := 0.0
 ## The last place where the player stood safely, and for how long they have been somewhere impossible.
@@ -310,12 +311,19 @@ func _hold_out(pose: BodyPose, delta: float) -> BodyPose:
 	if not is_lantern:
 		spot += Vector3(-0.06, -0.12, 0.04)
 	spot.y += rise + 0.008 * sin(_time * 1.7)
+	# Through one's own eyes it stays at the lower right of the view: the body follows a turned head late, and does
+	# not look down, so the arm would lie across the middle. Looking up leaves it below.
+	var within := 1.0 - outside
+	var aside := Basis(Vector3.UP, angle_difference(_body_yaw, _yaw) * within)
+	var eyes := Vector3(0, eye_height - CROUCH_DROP * smoothstep(0.0, 1.0, _crouch), -0.2)
+	spot = aside * (eyes + Basis(Vector3.RIGHT, minf(_pitch, 0.0) * within) * (spot - eyes))
 	if is_lantern:
-		held.grip(1, spot, Vector3(-1, 0.25, 0), 1.0, Vector3(-0.1, -0.1, -1))
+		held.grip(1, spot, aside * Vector3(-1, 0.25, 0), 1.0, aside * Vector3(-0.1, -0.1, -1))
 	else:
 		# On the open hand.
 		held.hands[1] = spot
-		held.point(1, Vector3(1, 0.1, 0.1), Vector3(-0.35, 0.1, -1), 0.3)
+		held.point(1, aside * Vector3(1, 0.1, 0.1), aside * Vector3(-0.35, 0.1, -1), 0.3)
+	_prop_yaw = aside.get_euler().y
 	return BodyPose.mix(pose, held, smoothstep(0.0, 1.0, _holding))
 
 
@@ -325,11 +333,11 @@ func _place_prop() -> void:
 		return
 	_prop.position = _body.palm(1)
 	if satchel.in_hand.kind == "Lantern":
-		_prop.rotation = Vector3(sin((_steps + _walked / step_length) * PI) * 0.1 * _moving, 0, 0)
+		_prop.rotation = Vector3(sin((_steps + _walked / step_length) * PI) * 0.1 * _moving, _prop_yaw, 0)
 	else:
 		_prop.position.y += 0.03
 		# Turned towards the eyes.
-		_prop.rotation = Vector3(0.5, 0, 0)
+		_prop.rotation = Vector3(0.5, _prop_yaw, 0)
 
 
 ## Turns the view by a mouse movement in pixels.
@@ -512,9 +520,10 @@ func _move_body(delta: float, feet: Vector3) -> void:
 
 	_idle_time = _idle_time + delta if _moving <= 0.0 and _turning <= 0.0 and burden == null and satchel.in_hand == null else 0.0
 	var pose := BodyPose.stand(_time)
-	# After a while of waiting, a gesture now and then.
+	# After a while of waiting, a gesture now and then. Only seen from outside: through one's own eyes, the hands
+	# would come up in the middle of the view.
 	var wait := fmod(_idle_time, 12.0)
-	var fidget := smoothstep(7.0, 7.6, wait) * (1.0 - smoothstep(10.8, 11.6, wait))
+	var fidget := smoothstep(7.0, 7.6, wait) * (1.0 - smoothstep(10.8, 11.6, wait)) * smoothstep(0.5, 1.0, _outside)
 	if fidget > 0.0:
 		pose = BodyPose.mix(pose, BodyPose.gesture(int(_idle_time / 12.0) % BodyPose.GESTURES, _time), fidget)
 	pose = BodyPose.mix(pose, BodyPose.walk(_turn_steps, 0.0, Vector2.ZERO), _turning * (1.0 - _moving))
