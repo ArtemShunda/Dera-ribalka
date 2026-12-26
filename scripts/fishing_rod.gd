@@ -24,6 +24,8 @@ const THROW_ANGLE := deg_to_rad(-75.0)
 const LINE_SEGMENTS := 16
 
 var state := State.IDLE
+## Nobody fishes from a boat under way. See Boat.
+var is_boat_still := true
 var _cast_pressed := false
 var _charge := 0.0
 var _flight := 0.0
@@ -65,9 +67,13 @@ func _physics_process(delta: float) -> void:
 		return
 	match state:
 		State.IDLE:
-			if _cast_pressed:
+			if _cast_pressed and is_boat_still:
 				_charge = 0.0
 				state = State.CHARGING
+			elif _cast_pressed:
+				var hud := get_tree().get_first_node_in_group("hud") as Hud
+				if hud:
+					hud.tell("Stop the boat to fish")
 		State.CHARGING:
 			_charge_up(delta)
 		State.FLYING:
@@ -75,8 +81,7 @@ func _physics_process(delta: float) -> void:
 		State.FLOATING:
 			_drift()
 			if _cast_pressed:
-				state = State.REELING
-				_reel_sound.play()
+				bring_in()
 		State.REELING:
 			_reel(delta)
 	_cast_pressed = false
@@ -85,6 +90,16 @@ func _physics_process(delta: float) -> void:
 
 func _process(_delta: float) -> void:
 	_draw_line()
+
+
+## Ends the fishing: gives up a cast that has not been thrown yet, or reels in the line.
+func bring_in() -> void:
+	if state == State.CHARGING:
+		_marker.hide()
+		state = State.IDLE
+	elif state == State.FLOATING:
+		state = State.REELING
+		_reel_sound.play()
 
 
 ## The way the rod points, seen from the hull.

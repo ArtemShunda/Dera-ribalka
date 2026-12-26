@@ -9,6 +9,8 @@ signal crashed(strength: float, point: Vector3, blow: Vector3, is_solid: bool)
 ## Slower touches than this are not a crash.
 const SOFT_TOUCH := 1.1
 const HARDEST_CRASH := 9.0
+## Slower than this the boat counts as lying still, so that one can fish.
+const STILL := 0.8
 
 ## How far one sees at night, in metres from the boat, with the weakest and the strongest lamp of the fleet.
 const NIGHT_VIEW := Vector2(20.0, 60.0)
@@ -42,10 +44,14 @@ const LOAD_LEAN := 0.5
 var speed := 0.0
 ## What lies on deck, and through it the hold.
 var cargo: DeckCargo
+## Moves the sails, ropes and whatever hangs on the boat.
+var rigging: BoatRigging
 ## How the load presses the hull down and tilts it.
 var _load_depth := 0.0
 var _load_lean := 0.0
 var _turn := 0.0
+## How far the helm is over, from -1 to 1 for hard to port.
+var _helm := 0.0
 ## Where the waves put the hull, before the jolts of a crash.
 var _lift := 0.0
 var _pitch := 0.0
@@ -62,6 +68,7 @@ var _half_width := 1.0
 
 @onready var _hull: Node3D = $Hull
 @onready var _crew: Crew = $Hull/Crew
+@onready var _rod: FishingRod = $Hull/FishingRod
 @onready var _oars: Oars = $Hull/Oars
 @onready var _sea: Sea = get_tree().get_first_node_in_group("sea")
 
@@ -71,6 +78,9 @@ func _ready() -> void:
 	if takes_chosen_model and Voyage.boat != null:
 		model = Voyage.boat
 	_fit_model()
+	rigging = BoatRigging.new(self)
+	rigging.lamp = $Hull/Lamp
+	_hull.add_child(rigging)
 	cargo = DeckCargo.new(self)
 	_hull.add_child(cargo)
 	_load_depth = cargo.hold.depth() * LOAD_DEPTH
@@ -80,6 +90,7 @@ func _ready() -> void:
 			part.process_mode = Node.PROCESS_MODE_DISABLED
 	else:
 		crashed.connect(_crew.stagger)
+		_crew.rigging = rigging
 		_crew.set_up(model, $Hull/FishingRod, _oars)
 		Voyage.place_boat(self)
 
@@ -93,6 +104,10 @@ func _physics_process(delta: float) -> void:
 ## How far the hull reaches compared to the fishing cutter.
 func reach() -> float:
 	return size * model.hull_size.z / 5.4
+
+
+func helm() -> float:
+	return _helm
 
 
 func light_level() -> int:
@@ -170,11 +185,19 @@ func _fit_model() -> void:
 
 func _steer(delta: float) -> void:
 	var throttle := Input.get_axis("move_back", "move_forward")
+	var rudder := Input.get_axis("turn_right", "turn_left")
+	if _rod.state != FishingRod.State.IDLE:
+		# Whoever fishes does not steer. The boat sets off as soon as the line is in.
+		if not is_zero_approx(throttle):
+			_rod.bring_in()
+		throttle = 0.0
+		rudder = 0.0
+	_rod.is_boat_still = is_zero_approx(throttle) and absf(speed) < STILL
 	var target := throttle * (model.max_speed if throttle > 0.0 else reverse_speed) * _oars.push()
 	speed = move_toward(speed, target, (drag if is_zero_approx(throttle) else model.acceleration) * delta)
 
 	# The rudder only bites when water flows past it, and works backwards in reverse.
-	var rudder := Input.get_axis("turn_right", "turn_left")
+	_helm = move_toward(_helm, rudder, 3.0 * delta)
 	_oars.row(delta, throttle, rudder, absf(speed) > 0.3)
 	var bite := clampf(speed / (model.max_speed * 0.4), -1.0, 1.0)
 	_turn = lerpf(_turn, rudder * bite, 1.0 - exp(-3.0 * delta))

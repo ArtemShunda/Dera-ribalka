@@ -11,7 +11,7 @@ const GLASS := Color(0.13, 0.22, 0.26)
 const BRASS := Color(0.74, 0.55, 0.25)
 const ROPE := Color(0.7, 0.58, 0.39)
 const LAMP := Color(1.0, 0.8, 0.42)
-const RUBBER := Color(0.13, 0.13, 0.14)
+const RUBBER := Color(0.2, 0.2, 0.205)
 const RED := Color(0.66, 0.2, 0.13)
 const CREAM := Color(0.84, 0.79, 0.67)
 const NET := Color(0.24, 0.36, 0.33)
@@ -23,6 +23,15 @@ const SMOOTHNESS := 2
 ## Cross-sections from stern to bow: z, half width at the top, top height, half width at the
 ## waterline, keel depth.
 var _frames: Array[PackedFloat32Array] = []
+## Parts that are not in the mesh, because they hang, flap or turn. Saved with it for BoatRigging.
+var moving: Array[Dictionary] = []
+
+
+func build() -> ArrayMesh:
+	var mesh := super()
+	if not moving.is_empty():
+		mesh.set_meta("moving", moving)
+	return mesh
 
 
 ## Builds a planked hull. Forward of "fore_z" the deck is raised to the rail.
@@ -104,14 +113,178 @@ func handrail(from_z: float, to_z: float, height: float, posts: int, color := IR
 			beam(before, Vector3(0, before.y, before.z - 0.1), 0.024, color, -1.0, 4)
 
 
-## Old tyres hanging over the side.
-func fenders(spots: Array, radius := 0.19) -> void:
+## Old tyres on ropes over the side. They swing, and bump against the hull.
+func fenders(spots: Array, radius := 0.23) -> void:
+	var tyre := _part()
+	tyre.tyre(_down(radius + 0.01), radius)
+	# The rope goes through the tyre and around it.
+	for s: float in [-1.0, 1.0]:
+		tyre.beam(Vector3(0, 0.02, 0), Vector3(0, -0.02, s * 0.075), 0.014, ROPE, -1.0, 4)
+		tyre.beam(Vector3(0, -0.02, s * 0.075), Vector3(0, -radius * 0.5, s * 0.055), 0.014, ROPE, -1.0, 4)
+	tyre.beam(Vector3(0, -radius * 0.5, -0.06), Vector3(0, -radius * 0.5, 0.06), 0.014, ROPE, -1.0, 4)
+	var mesh := tyre.build()
 	for z: float in spots:
-		var at := rail_at(z)
+		var rail := rail_at(z)
+		var ahead := rail_at(z - 0.12)
+		var astern := rail_at(z + 0.12)
+		var drop := 0.13
 		for s: float in [-1.0, 1.0]:
-			var middle := Vector3(s * (at.x + 0.05), at.y - 0.12 - radius, z)
-			ring(Transform3D(Basis(Vector3.UP, PI * 0.5), middle), radius, 0.065, [RUBBER])
-			beam(middle + Vector3(0, radius, 0), Vector3(s * (at.x + 0.02), at.y + 0.05, z), 0.018, ROPE, -1.0, 4)
+			# Along the side and up it, which gives the plane that it lies against.
+			var along := Vector3(s * (ahead.x - astern.x), 0, ahead.z - astern.z).normalized()
+			var top := Vector3(s * rail.x, rail.y, z)
+			var low := Vector3(s * _half_width_at(z, rail.y * 0.45), rail.y * 0.45, z)
+			var out := along.cross(top - low).normalized()
+			out *= signf(out.x) * s
+			var from := top + Vector3(s * 0.075, 0.03, 0)
+			_hang(mesh, from, drop, radius, { wall = Plane(out, top), gap = 0.085, facing = Basis(along.cross(Vector3.UP).normalized(), Vector3.UP, along) * Basis(Vector3.UP, PI * 0.5) })
+			# Made fast to a cleat on the rail.
+			beam(from + Vector3(0, -0.01, 0), top + Vector3(-s * 0.02, 0.055, 0), 0.016, ROPE, -1.0, 4)
+			box(Transform3D(Basis.IDENTITY, top + Vector3(-s * 0.045, 0.055, 0)), Vector3(0.035, 0.035, 0.13), DARK_WOOD)
+
+
+## A worn car tyre that faces the transform's Z axis.
+func tyre(at: Transform3D, radius: float) -> void:
+	var hole := radius * 0.54
+	var profile: Array[Vector2] = [Vector2(hole, -0.035), Vector2(lerpf(hole, radius, 0.45), -0.066), Vector2(radius * 0.95, -0.056), Vector2(radius, -0.034),
+			Vector2(radius, 0.034), Vector2(radius * 0.95, 0.056), Vector2(lerpf(hole, radius, 0.45), 0.066), Vector2(hole, 0.035)]
+	var side := RUBBER * 1.25
+	var strips: Array[Color] = [side * 0.85, side, RUBBER * 0.9, RUBBER, RUBBER * 0.9, side, side * 0.85, RUBBER * 0.5]
+	_torus(at, profile, 16, func(strip: int, i: int) -> Color:
+		# Blocks of tread around the outside.
+		return strips[strip] * (0.72 if i % 2 and strip in [2, 3, 4] else 1.0))
+
+
+## A ring with a cross-section of (distance from the middle, along Z) points. "paint" gives the colour of
+## a strip of that section and a piece of the round.
+func _torus(at: Transform3D, profile: Array[Vector2], sides: int, paint: Callable) -> void:
+	var middle := Vector2.ZERO
+	for spot in profile:
+		middle += spot / profile.size()
+	for i in sides:
+		var a := Vector2.from_angle(TAU * i / sides + PI * 0.5)
+		var b := Vector2.from_angle(TAU * (i + 1) / sides + PI * 0.5)
+		var half := (a + b) * 0.5
+		for k in profile.size():
+			var p := profile[k]
+			var q := profile[(k + 1) % profile.size()]
+			var out := (p + q) * 0.5 - middle
+			quad(at * Vector3(a.x * p.x, a.y * p.x, p.y), at * Vector3(b.x * p.x, b.y * p.x, p.y), at * Vector3(b.x * q.x, b.y * q.x, q.y), at * Vector3(a.x * q.x, a.y * q.x, q.y),
+					paint.call(k, i), at.basis * Vector3(half.x * out.x, half.y * out.x, out.y))
+
+
+## A body of rings around the transform's Y axis: (radius, height) points from the bottom up, and the
+## colour of every stretch between them.
+func _turned(at: Transform3D, profile: Array[Vector2], sides: int, colors: Array[Color]) -> void:
+	for i in sides:
+		var a := Vector2.from_angle(TAU * i / sides)
+		var b := Vector2.from_angle(TAU * (i + 1) / sides)
+		var half := (a + b) * 0.5
+		for k in profile.size() - 1:
+			var p := profile[k]
+			var q := profile[k + 1]
+			quad(at * Vector3(a.x * p.x, p.y, a.y * p.x), at * Vector3(b.x * p.x, p.y, b.y * p.x), at * Vector3(b.x * q.x, q.y, b.y * q.x), at * Vector3(a.x * q.x, q.y, a.y * q.x),
+					colors[k], at.basis * Vector3(half.x * (q.y - p.y), p.x - q.x, half.y * (q.y - p.y)))
+
+
+## Buoys for the pots, side by side on a pole between two posts that stand on the port rail.
+func buoy_rack(from_z: float, to_z: float, height: float, colors: Array) -> void:
+	var ends: Array[Vector3] = []
+	for z: float in [from_z, to_z]:
+		var rail := rail_at(z)
+		var foot := Vector3(-rail.x + 0.05, rail.y, z)
+		ends.append(foot + Vector3(0, height, 0))
+		beam(foot - Vector3(0, 0.12, 0), foot + Vector3(0, height + 0.06, 0), 0.03, DARK_WOOD, 0.026, 6)
+	var over := (ends[1] - ends[0]).normalized() * 0.08
+	beam(ends[0] - over, ends[1] + over, 0.024, PALE_WOOD, -1.0, 6)
+	for i in colors.size():
+		var at := ends[0].lerp(ends[1], (i + 0.5) / colors.size())
+		ring(Transform3D(Basis(Vector3.UP, atan2(over.x, over.z)), at), 0.03, 0.01, [ROPE], 6)
+		_hang(pot_buoy(colors[i]), at + Vector3(0, -0.03, 0), 0.1 + 0.05 * (i % 2), 0.2, { girth = 0.095 })
+
+
+## A painted float on a stick, as it marks a crab pot. It hangs from its origin.
+func pot_buoy(color: Color) -> ArrayMesh:
+	var made := _part()
+	made.beam(Vector3(0, -0.46, 0), Vector3(0, -0.03, 0), 0.014, DARK_WOOD, -1.0, 5)
+	made.ring(_down(0.02), 0.022, 0.008, [ROPE], 6)
+	made._turned(Transform3D.IDENTITY, [Vector2(0.02, -0.4), Vector2(0.066, -0.36), Vector2(0.092, -0.28), Vector2(0.092, -0.21), Vector2(0.078, -0.14), Vector2(0.045, -0.095), Vector2(0.012, -0.085)], 9,
+			[color * 0.8, color * 0.9, CREAM * 0.9, color, color, color * 0.9] as Array[Color])
+	return made.build()
+
+
+## A lantern that swings on a short rope, with the boat's lamp in it. Gives the middle of its glass.
+func hanging_lamp(from: Vector3, rope: float, size: float) -> Vector3:
+	var made := _part()
+	var down := 0.1 + size * 1.6
+	made.ship_lamp(Vector3(0, -down, 0), size)
+	made.ring(_down(0.02), 0.022, 0.007, [IRON], 6)
+	var glass := Vector3(0, -down + 0.06 + size * 0.55, 0)
+	_hang(made.build(), from, rope, -glass.y, { lamp = glass })
+	return from + Vector3(0, -rope, 0) + glass
+
+
+## A pulley with a hook, on a rope.
+func hanging_block(from: Vector3, rope: float) -> void:
+	var made := _part()
+	for s: float in [-1.0, 1.0]:
+		made.box(Transform3D(Basis.IDENTITY, Vector3(s * 0.038, -0.13, 0)), Vector3(0.02, 0.22, 0.13), WOOD * 0.9)
+	made.column(Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3(0.03, -0.13, 0)), 0.055, 0.055, 0.06, 8, IRON)
+	made.box(_down(0.015), Vector3(0.1, 0.03, 0.05), IRON)
+	made.beam(Vector3(0, -0.23, 0), Vector3(0, -0.33, 0), 0.014, IRON, -1.0, 4)
+	made.beam(Vector3(0, -0.33, 0), Vector3(0, -0.37, 0.05), 0.016, IRON, -1.0, 4)
+	made.beam(Vector3(0, -0.37, 0.05), Vector3(0, -0.31, 0.09), 0.016, IRON, 0.006, 4)
+	_hang(made.build(), from, rope, 0.18, {})
+
+
+## A pennant that flies from a mast.
+func flag(at: Vector3, color: Color, long := 0.72, high := 0.27) -> void:
+	var points := PackedVector3Array()
+	var colors := PackedColorArray()
+	var held := PackedInt32Array()
+	var columns := 8
+	for r in 3:
+		held.append(r * columns)
+		for c in columns:
+			var u := c / (columns - 1.0)
+			points.append(at + Vector3(0, (r * 0.5 - 0.5) * high * lerpf(1.0, 0.16, u) - high * 0.5, u * long))
+	for r in 2:
+		for c in columns - 1:
+			colors.append(color * (0.92 if c % 2 else 1.04) if c > 0 else CREAM * 0.85)
+	for y: float in [0.0, -high]:
+		ring(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), at + Vector3(0, y, -0.01)), 0.03, 0.008, [ROPE], 6)
+	moving.append({ kind = "flag", points = points, columns = columns, colors = colors, held = held })
+
+
+## A part of its own that turns around a point: "spin" goes round and round, "rod" bends in the wind,
+## "rudder" follows the helm. "made" is drawn around that point.
+func add_moving(kind: String, at: Vector3, made: BoatBuilder) -> void:
+	moving.append({ kind = kind, at = at, mesh = made.build() })
+
+
+## See Cord. "reach" is from the end of the rope to the middle of what hangs there.
+func _hang(mesh: ArrayMesh, from: Vector3, rope: float, reach: float, more: Dictionary) -> void:
+	moving.append({ kind = "hang", mesh = mesh, from = from, rope = rope, reach = reach, thickness = 0.014, facing = Basis.IDENTITY, girth = 0.0 }.merged(more, true))
+
+
+## Draws something that is saved apart from the hull.
+static func _part() -> BoatBuilder:
+	var made := BoatBuilder.new(11)
+	made.shade_variation = 0.03
+	return made
+
+
+static func _down(depth: float) -> Transform3D:
+	return Transform3D(Basis.IDENTITY, Vector3(0, -depth, 0))
+
+
+## Half the width of the hull at a distance along it and a height.
+func _half_width_at(z: float, height: float) -> float:
+	for i in _frames.size() - 1:
+		var a := _frames[i]
+		var b := _frames[i + 1]
+		if z <= a[0] and z >= b[0]:
+			return lerpf(_width(a, height), _width(b, height), (a[0] - z) / (a[0] - b[0]))
+	return _width(_frames[0], height)
 
 
 ## A ring that faces the transform's Z axis.
@@ -122,8 +295,24 @@ func ring(at: Transform3D, radius: float, thickness: float, colors: Array, sides
 		beam(at * Vector3(a.x, a.y, 0), at * Vector3(b.x, b.y, 0), thickness, colors[i % colors.size()], -1.0, 5)
 
 
+## Hangs on a peg on a wall and faces the transform's Z axis, which points away from that wall.
 func life_ring(at: Transform3D) -> void:
-	ring(at, 0.2, 0.055, [RED, CREAM, CREAM])
+	var made := _part()
+	var profile: Array[Vector2] = []
+	for i in 7:
+		profile.append(Vector2(0.2, 0) + Vector2(cos(TAU * i / 7.0) * 0.056, sin(TAU * i / 7.0) * 0.045))
+	made._torus(_down(0.2), profile, 16, func(_strip: int, i: int) -> Color: return RED if i % 4 == 0 else CREAM)
+	# A line to hold on to runs around it.
+	for i in 4:
+		var a := Vector2.from_angle(TAU * i / 4.0 + PI * 0.375) * 0.262
+		var b := Vector2.from_angle(TAU * (i + 1) / 4.0 + PI * 0.375) * 0.262
+		var out := (a + b) * 0.5 * 1.42
+		made.beam(Vector3(a.x, a.y - 0.2, 0), Vector3(out.x, out.y - 0.2, 0), 0.008, ROPE, -1.0, 4)
+		made.beam(Vector3(out.x, out.y - 0.2, 0), Vector3(b.x, b.y - 0.2, 0), 0.008, ROPE, -1.0, 4)
+	var peg := at * Vector3(0, 0.15, 0)
+	var out := at.basis.z.normalized()
+	beam(peg - out * 0.1, peg + out * 0.07, 0.016, DARK_WOOD, -1.0, 5)
+	_hang(made.build(), peg + Vector3(0, 0.012, 0), 0.0, 0.2, { wall = Plane(out, peg), gap = 0.001, facing = at.basis })
 
 
 func rope_coil(x: float, y: float, z: float, radius := 0.17) -> void:
@@ -274,21 +463,23 @@ func outboard(at: Vector3, color: Color) -> void:
 	beam(at + Vector3(0.036, 0.327, -0.48), at + Vector3(0.05, 0.36, -0.64), 0.036, RUBBER, -1.0, 5)
 
 
-## A sail between four corners, sewn from strips and visible from both sides.
-func sail(low_front: Vector3, high_front: Vector3, high_back: Vector3, low_back: Vector3, color: Color, belly: Vector3, strips := 6) -> void:
-	for i in strips:
-		var a := float(i) / strips
-		var b := float(i + 1) / strips
-		for k in 4:
-			var u := k / 4.0
-			var v := (k + 1) / 4.0
-			var corners: Array[Vector3] = []
-			for spot: Vector2 in [Vector2(u, a), Vector2(v, a), Vector2(v, b), Vector2(u, b)]:
-				var flat := low_front.lerp(low_back, spot.x).lerp(high_front.lerp(high_back, spot.x), spot.y)
-				corners.append(flat + belly * sin(PI * spot.x) * sin(PI * clampf(spot.y * 0.8 + 0.12, 0.0, 1.0)))
-			var strip := color * (0.94 if i % 2 else 1.04)
-			quad(corners[0], corners[1], corners[2], corners[3], strip, belly)
-			quad(corners[0], corners[1], corners[2], corners[3], strip * 0.86, -belly)
+## The points of a sail between four corners, row by row from the lowest.
+static func sail_points(low_front: Vector3, high_front: Vector3, high_back: Vector3, low_back: Vector3, columns: int, rows: int) -> PackedVector3Array:
+	var points := PackedVector3Array()
+	for r in rows:
+		for c in columns:
+			var u := c / (columns - 1.0)
+			points.append(low_front.lerp(low_back, u).lerp(high_front.lerp(high_back, u), r / (rows - 1.0)))
+	return points
+
+
+## Sewn from strips.
+static func sail_colors(color: Color, columns: int, rows: int) -> PackedColorArray:
+	var colors := PackedColorArray()
+	for r in rows - 1:
+		for c in columns - 1:
+			colors.append(color * (0.93 if r % 2 else 1.02) * (0.98 if c % 2 else 1.0))
+	return colors
 
 
 func _transom(frame: PackedFloat32Array, strakes: int, side: Color, stripe: Color, keel: Color, deck: float) -> void:

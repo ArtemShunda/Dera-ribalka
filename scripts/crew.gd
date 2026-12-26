@@ -29,6 +29,8 @@ var _last := BodyPose.new()
 var _seen := BodyPose.new()
 var _blend := 1.0
 var _reeled := 0.0
+## Moves the tiller.
+var rigging: BoatRigging
 ## Thrown off balance by a crash: how far, and how fast.
 var _sway := Vector2.ZERO
 var _sway_speed := Vector2.ZERO
@@ -57,9 +59,7 @@ func set_up(model: BoatModel, rod: FishingRod, oars: Oars) -> void:
 func act(delta: float, throttle: float, rudder: float) -> void:
 	_time += delta
 	var is_driving := not is_zero_approx(throttle) or not is_zero_approx(rudder)
-	# With the line out, the rod goes back into its holder while the boat is under way.
-	var is_fishing := _rod.state != FishingRod.State.IDLE \
-			and not (_rod.state == FishingRod.State.FLOATING and is_driving)
+	var is_fishing := _rod.state != FishingRod.State.IDLE
 	if is_fishing:
 		_goes_to_helm = false
 	elif is_driving or _model.helm == BoatModel.Helm.SEAT:
@@ -145,7 +145,7 @@ func _helm_pose() -> BodyPose:
 	if _model.oar:
 		_row(pose)
 	elif _model.tiller != Vector3.ZERO:
-		pose.grip(1, transform.affine_inverse() * _model.tiller, Vector3(-0.4, 0.1, -1))
+		pose.grip(1, transform.affine_inverse() * rigging.tiller(_model.tiller), Vector3(-0.4, 0.1, -1))
 		pose.spine = Vector3(-0.08, -0.12, 0)
 	return pose
 
