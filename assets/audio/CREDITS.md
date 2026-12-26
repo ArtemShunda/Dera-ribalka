@@ -12,4 +12,21 @@
 | `gull_1.ogg` to `gull_3.ogg` | [Seagull](https://freesound.org/people/AlienXXX/sounds/798340/), cut into single calls and cleaned | AlienXXX | CC0 1.0 |
 | `hen_1.ogg` to `hen_3.ogg` | [Chicken clucking](https://freesound.org/people/Breviceps/sounds/456803/), cut into pieces and cleaned | Breviceps | CC0 1.0 |
 
+# Music
+
+From FreePD.com, which published all its music under CC0 1.0 and has closed since: [the site as it was](https://web.archive.org/web/2021/https://freepd.com/), [the recordings](https://archive.org/details/freepd).
+Only the loudness was changed.
+
+| File | Piece | Author | Licence |
+|---|---|---|---|
+| `music/nostalgic_piano.ogg` | Nostalgic Piano | Rafael Krux | CC0 1.0 |
+| `music/ice_and_snow.ogg` | Ice and Snow | Rafael Krux | CC0 1.0 |
+| `music/isolation_waltz.ogg` | Isolation Waltz | Bryan Teoh | CC0 1.0 |
+| `music/night_vigil.ogg` | Night Vigil | Kevin MacLeod | CC0 1.0 |
+| `music/reflecting_on_ideals.ogg` | Reflecing on Ideals | Kevin MacLeod | CC0 1.0 |
+| `music/burts_requiem.ogg` | Burt's Requiem | Alexander Nakarada | CC0 1.0 |
+| `music/winter.ogg` | Winter | Alexander Nakarada | CC0 1.0 |
+| `music/bleu.ogg` | Bleu | Komiku | CC0 1.0 |
+| `music/someday.ogg` | Someday I'll like you but before let me rest in my solitude (Lonely character's theme) | Komiku | CC0 1.0 |
+
 CC0 allows any use, also commercial, without credit. The other sounds were made for this game.

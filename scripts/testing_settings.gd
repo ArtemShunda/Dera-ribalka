@@ -16,6 +16,7 @@ var _weather: Label
 var _pace: Label
 var _light: Label
 var _place: Label
+var _music: Label
 var _visited := 0
 
 
@@ -47,6 +48,11 @@ func _ready() -> void:
 			var places := level.landmarks()
 			_visited = posmod(_visited + step, places.size())
 			level.visit(places.values()[_visited]))
+	_music = _add_choice("Music", func(step: int) -> void:
+		var player := Soundtrack.current()
+		if player:
+			var pieces: Array = [""] + Soundtrack.PIECES.keys()
+			player.choose(pieces[posmod(pieces.find(player.piece) + step, pieces.size())]))
 	visibility_changed.connect(_refresh)
 	_refresh()
 
@@ -101,4 +107,6 @@ func _refresh() -> void:
 	_light.text = "%d of %d" % [boat.light_level() + 1, boat.model.light_reach.size()] if boat else "No boat"
 	var level := get_tree().current_scene as IslandLevel
 	_place.text = level.landmarks().keys()[_visited % level.landmarks().size()] if level else "Only ashore"
+	var player := Soundtrack.current()
+	_music.text = player.piece if player and player.piece else "Quiet"
 	get_tree().call_group("sky_weather", "refresh")

@@ -88,11 +88,14 @@ func _apply(bus: StringName, value: float) -> void:
 	AudioServer.set_bus_mute(index, value <= 0.0)
 
 
-## Music and sea keep playing in the menu; the other groups need a sample to judge by.
+## The sea keeps playing in the menu; the other groups need a sample to judge by.
 func _preview(bus: StringName) -> void:
 	if not is_visible_in_tree():
 		return
-	if bus == &"Boat":
+	if bus == SoundGroups.MUSIC:
+		if Soundtrack.current():
+			Soundtrack.current().sample()
+	elif bus == &"Boat":
 		if not _boat_preview.playing:
 			_boat_preview.play()
 		_preview_timer.start(PREVIEW_TIME)

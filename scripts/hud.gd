@@ -14,6 +14,7 @@ var _dialogue := DialogueWindow.new()
 func _ready() -> void:
 	add_to_group("hud")
 	GameInput.ensure()
+	Soundtrack.start(get_tree())
 	_prompt.modulate.a = 0.0
 	_title.modulate.a = 0.0
 	# Speech has a window of its own now.

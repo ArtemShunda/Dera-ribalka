@@ -4,8 +4,6 @@
 [ext_resource type="PackedScene" path="res://scenes/explorer.tscn" id="2_explorer"]
 [ext_resource type="PackedScene" path="res://scenes/pause_menu.tscn" id="3_menu"]
 [ext_resource type="PackedScene" path="res://scenes/hud.tscn" id="4_hud"]
-[ext_resource type="Script" path="res://scripts/fade_in_player.gd" id="5_fade"]
-[ext_resource type="AudioStream" path="res://assets/audio/music_calm_sea.ogg" id="6_music"]
 
 [node name="HomeLevel" type="Node3D"]
 script = ExtResource("1_level")
@@ -15,11 +13,3 @@ script = ExtResource("1_level")
 [node name="PauseMenu" parent="." instance=ExtResource("3_menu")]
 
 [node name="Hud" parent="." instance=ExtResource("4_hud")]
-
-[node name="Music" type="AudioStreamPlayer" parent="."]
-process_mode = 3
-stream = ExtResource("6_music")
-volume_db = -12.0
-script = ExtResource("5_fade")
-sound_group = &"Music"
-fade_time = 8.0
