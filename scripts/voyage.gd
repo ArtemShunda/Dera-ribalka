@@ -27,6 +27,10 @@ static var loads := {}
 ## Important things that went overboard: each Cargo and where it floats at sea. They wait there while
 ## the player is ashore.
 static var adrift := {}
+## The small things the player has with them ashore.
+static var satchel := Satchel.new()
+## Small things that lie on each island, by its title: pairs of a SmallThing and its place. See Finds.
+static var finds := {}
 static var _aged_at := 0.0
 static var _berth := Transform3D.IDENTITY
 static var _is_returning := false

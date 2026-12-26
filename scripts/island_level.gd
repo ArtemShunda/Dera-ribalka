@@ -20,6 +20,9 @@ var _can_board := false
 var _choices := []
 ## The fish and crates that the player can pick up.
 var cargo: CargoAshore
+## The small things for the satchel, and the one the player looks at.
+var finds: Finds
+var _find: SmallThingBody
 ## Somebody close enough to talk to, whom the player looks at.
 var _neighbour: Villager
 ## The house whose door the player stands at.
@@ -83,6 +86,8 @@ func _ready() -> void:
 	_hud.announce(island.title)
 	cargo = CargoAshore.new(self, _boat, _explorer, _hud)
 	add_child(cargo)
+	finds = Finds.new(self, _terrain, _scenery, _explorer, _hud)
+	add_child(finds)
 
 
 func _physics_process(_delta: float) -> void:
@@ -98,7 +103,7 @@ func _physics_process(_delta: float) -> void:
 	for home: Home in _scenery.homes.values():
 		if home.is_at_door(_explorer.global_position, _explorer.view()):
 			door = home
-	_hud.show_dot(not _hud.is_talking() and not _hud.is_hold_open())
+	_hud.show_dot(not _hud.is_talking() and not _hud.is_page_open())
 	if _hud.is_talking():
 		return
 	_can_board = is_close
@@ -111,12 +116,13 @@ func _physics_process(_delta: float) -> void:
 		choices.append([GameInput.INTERACT, "Talk to the " + _neighbour.title])
 	elif _can_board:
 		choices.append([GameInput.INTERACT, "Set sail"])
-	var handling := cargo.choice()
+	_find = finds.in_view()
+	var handling := "Pick up the " + _find.thing.title() if _find else cargo.choice()
 	if handling:
 		choices.append([GameInput.TAKE, handling])
 	if _explorer.burden:
 		choices.append([GameInput.THROW, "Throw"])
-	elif _can_board and _door == null and _neighbour == null and not _hud.is_hold_open():
+	elif _can_board and _door == null and _neighbour == null and not _hud.is_page_open():
 		choices.append([GameInput.HOLD, "Open the hold"])
 	if choices == _choices:
 		return
@@ -139,8 +145,11 @@ func life() -> VillageLife:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(GameInput.TAKE) and not _hud.is_talking():
 		get_viewport().set_input_as_handled()
-		cargo.use_hands()
-	elif event.is_action_pressed(GameInput.THROW) and _explorer.burden and not _hud.is_talking() and not _hud.is_hold_open():
+		if is_instance_valid(_find) and not _find.is_queued_for_deletion():
+			finds.pick_up(_find)
+		else:
+			cargo.use_hands()
+	elif event.is_action_pressed(GameInput.THROW) and _explorer.burden and not _hud.is_talking() and not _hud.is_page_open():
 		get_viewport().set_input_as_handled()
 		cargo.throw()
 	elif _door and event.is_action_pressed(GameInput.INTERACT):
@@ -157,6 +166,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if SceneChange.busy:
 			return
 		cargo.bring_aboard()
+		finds.clear_deck()
 		Voyage.set_sail(self)
 
 

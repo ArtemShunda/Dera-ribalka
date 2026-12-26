@@ -137,10 +137,13 @@ func try_to_open() -> void:
 	var boat := get_tree().get_first_node_in_group("boat") as Boat
 	var level := get_tree().current_scene as IslandLevel
 	if level and not level.is_at_boat():
+		# Away from the boat, the key opens what the player has with them.
 		if hud:
-			hud.tell("The hold is on the boat")
+			hud.open_satchel()
 		return
-	if boat and (level or not boat.moored):
+	if boat == null and hud:
+		hud.open_satchel()
+	elif boat and (level or not boat.moored):
 		open(boat)
 
 

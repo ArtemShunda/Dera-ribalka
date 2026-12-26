@@ -360,6 +360,8 @@ func _burn(delta: float) -> void:
 	_fire_share = move_toward(_fire_share, (1.0 if is_awake else 0.3) if is_home else 0.0, delta * 0.25)
 	var flicker := 1.0 + 0.08 * sin(_time * 7.3) + 0.06 * sin(_time * 11.9 + 1.0) + 0.05 * sin(_time * 3.1)
 	_lamp_light.light_energy = 1.5 * _lamp_share
+	# The lantern in the player's hand.
+	get_tree().call_group("lamps", "adjust", 1.0, smoothstep(0.25, 0.6, dark))
 	_lamp_light.visible = _lamp_share > 0.01
 	_lamp_glass[0].visible = _lamp_share < 0.3
 	_lamp_glass[1].visible = _lamp_share >= 0.3

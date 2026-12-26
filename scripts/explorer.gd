@@ -42,6 +42,8 @@ const SHOULDER := Vector2(0.75, 2.4)
 const CHANGING_TIME := 0.35
 ## The view keeps this far from walls and the ground, and above water.
 const VIEW_ROOM := 0.2
+## How far the lantern in the hand shines, in metres.
+const LANTERN_REACH := 10.0
 
 ## Whether the player is seen from outside. Kept from one level to the next.
 static var from_outside := false
@@ -56,6 +58,12 @@ var listening_to: Villager:
 		listening_to = who
 ## What the player has in their arms, or null. See take().
 var burden: Burden
+## What the player has with them, and the thing from it that is seen in their right hand.
+var satchel := Voyage.satchel
+var _prop := MeshInstance3D.new()
+var _prop_lamp := Lamp.new()
+## How far the hand is raised with it: 0 to 1.
+var _holding := 0.0
 ## The last place where the player stood safely, and for how long they have been somewhere impossible.
 var _firm := Vector3.INF
 ## The same, but not on the boat, which moves.
@@ -113,6 +121,8 @@ func _ready() -> void:
 	add_child(_body)
 	_body.hide_head()
 	_body.add_to_group("my_body")
+	add_to_group("explorer")
+	_add_prop()
 	_view_shape.radius = VIEW_ROOM
 	_outside = 1.0 if from_outside else 0.0
 	SoundGroups.assign(_soft_step, SoundGroups.STEPS)
@@ -242,6 +252,66 @@ func lying() -> float:
 ## Puts on what was chosen in the menu while this one was not there.
 func dress() -> void:
 	_body.wear(PlayerLook.mine())
+
+
+func _add_prop() -> void:
+	# It would shut its own light in.
+	_prop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_prop.hide()
+	_prop_lamp.position = Vector3(0, -0.28, 0)
+	_prop_lamp.omni_range = LANTERN_REACH
+	_prop_lamp.light_color = IslandProps.LAMP
+	_prop_lamp.light_energy = 1.1
+	_prop_lamp.light_specular = 0.0
+	_prop_lamp.light_size = 0.1
+	_prop_lamp.only_at_night = true
+	_prop_lamp.casts_shadows = true
+	_prop.add_child(_prop_lamp)
+	_body.add_child(_prop)
+
+
+## Raises the right hand with what was taken out of the satchel. Both hands are needed for a load.
+func _hold_out(pose: BodyPose, delta: float) -> BodyPose:
+	var thing := satchel.in_hand if burden == null and _lying <= 0.0 else null
+	_holding = move_toward(_holding, 1.0 if thing else 0.0, delta * 4.0)
+	_prop.visible = thing != null and _holding > 0.35
+	if thing:
+		_prop.mesh = SmallThing.mesh_of(thing.kind)
+		# A light inside a hidden thing is hidden too, but not every thing is a lantern.
+		_prop_lamp.position.y = -0.28 if thing.kind == "Lantern" else -1000.0
+	if _holding <= 0.0:
+		return pose
+	var held := BodyPose.mix(pose, pose, 0.0)
+	var rise := pose.hips.y - BodyPose.HIP_HEIGHT
+	# Through one's own eyes it is held higher, or it would not be seen.
+	var outside := clampf(_reach.length() / 0.7, 0.0, 1.0)
+	var spot := Vector3(0.4, 1.55, -0.76).lerp(Vector3(0.29, 1.2, -0.4), outside)
+	# So close to the eyes, the whole lantern would not fit in the view.
+	_prop.scale = Vector3.ONE * (lerpf(0.62, 1.0, outside) if thing and thing.kind == "Lantern" else 1.0)
+	var is_lantern := thing == null or thing.kind == "Lantern"
+	if not is_lantern:
+		spot += Vector3(-0.06, -0.12, 0.04)
+	spot.y += rise + 0.008 * sin(_time * 1.7)
+	if is_lantern:
+		held.grip(1, spot, Vector3(-1, 0.25, 0), 1.0, Vector3(-0.1, -0.1, -1))
+	else:
+		# On the open hand.
+		held.hands[1] = spot
+		held.point(1, Vector3(1, 0.1, 0.1), Vector3(-0.35, 0.1, -1), 0.3)
+	return BodyPose.mix(pose, held, smoothstep(0.0, 1.0, _holding))
+
+
+## The hand is where the body put it.
+func _place_prop() -> void:
+	if not _prop.visible:
+		return
+	_prop.position = _body.palm(1)
+	if satchel.in_hand.kind == "Lantern":
+		_prop.rotation = Vector3(sin((_steps + _walked / step_length) * PI) * 0.1 * _moving, 0, 0)
+	else:
+		_prop.position.y += 0.03
+		# Turned towards the eyes.
+		_prop.rotation = Vector3(0.5, 0, 0)
 
 
 ## Turns the view by a mouse movement in pixels.
@@ -378,7 +448,7 @@ func _move_body(delta: float, feet: Vector3) -> void:
 		_body_yaw += angle
 		_turn_steps += absf(angle) * 1.5
 
-	_idle_time = _idle_time + delta if _moving <= 0.0 and _turning <= 0.0 and burden == null else 0.0
+	_idle_time = _idle_time + delta if _moving <= 0.0 and _turning <= 0.0 and burden == null and satchel.in_hand == null else 0.0
 	var pose := BodyPose.stand(_time)
 	# After a while of waiting, a gesture now and then.
 	var wait := fmod(_idle_time, 12.0)
@@ -400,6 +470,7 @@ func _move_body(delta: float, feet: Vector3) -> void:
 		var holding := BodyPose.mix(pose, pose, 0.0)
 		burden.hold_in(holding)
 		pose = BodyPose.mix(pose, holding, _grasp)
+	pose = _hold_out(pose, delta)
 	# In first person, the camera sits where the eyes are, a little ahead of the neck.
 	var distance := _reach.length()
 	_body.hide_head(distance < 0.55)
@@ -414,6 +485,7 @@ func _move_body(delta: float, feet: Vector3) -> void:
 		var lie := _bed.translated_local(Vector3.DOWN * 1.6)
 		_body.global_transform = _body.global_transform.interpolate_with(lie, share)
 	_body.apply(pose, delta)
+	_place_prop()
 
 
 ## Which way the legs go. People turn their hips half towards where they walk, but walk

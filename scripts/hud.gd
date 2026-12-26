@@ -2,12 +2,13 @@ class_name Hud
 extends CanvasLayer
 ## Plain white text over the game: what the player can do here, and the names of places.
 ## It also brings along the map, see SeaMap, the hold of the boat, see HoldPage,
-## and the window in which people talk, see DialogueWindow.
+## the satchel, see SatchelPage, and the window in which people talk, see DialogueWindow.
 
 var _title_fade: Tween
 
 var _dialogue := DialogueWindow.new()
 var _hold_page := HoldPage.new()
+var _satchel_page := SatchelPage.new()
 ## What just happened, above the prompt.
 var _news := Label.new()
 var _news_fade: Tween
@@ -28,6 +29,8 @@ func _ready() -> void:
 	$Speech.hide()
 	add_child(SeaMap.new())
 	add_child(_hold_page)
+	# After the hold, so that it hears of a key first.
+	add_child(_satchel_page)
 	_news.theme = _prompt.theme
 	_news.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	_news.offset_top = -160.0
@@ -76,7 +79,7 @@ func tell(text: String) -> void:
 	_news_fade.tween_property(_news, "modulate:a", 0.0, 0.8)
 
 
-## Leaves so much of the screen free on the right, for the page with the hold.
+## Leaves so much of the screen free on the right, for the page with the hold or the satchel.
 func make_room(width: float) -> void:
 	for label: Label in [_prompt, _news]:
 		label.offset_right = -width
@@ -120,8 +123,18 @@ func show_dot(is_shown: bool) -> void:
 	_dot.visible = is_shown
 
 
-func is_hold_open() -> bool:
-	return _hold_page.visible
+func open_satchel() -> void:
+	_satchel_page.try_to_open()
+
+
+func close_hold() -> void:
+	if _hold_page.visible:
+		_hold_page.close()
+
+
+## Whether the hold or the satchel is open, so that the mouse is busy.
+func is_page_open() -> bool:
+	return _hold_page.visible or _satchel_page.visible
 
 
 func _fade(label: Label, alpha: float, time: float) -> void:
