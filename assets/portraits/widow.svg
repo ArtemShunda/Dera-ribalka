@@ -25,7 +25,7 @@
 <path d="M404 496L432 482L458 493L446 506L412 512Z" fill="#f4cca9"/>
 <path d="M470 566L556 562L552 638L474 648L452 610Z" fill="#f0c6a5"/>
 <path d="M458 662L526 658L508 702L448 706Z" fill="#f2c8a7"/>
-<g transform="translate(425 444) scale(1.02 1.02) translate(-425 -444)">
+<g transform="translate(425 444) scale(0.92 0.92) translate(-425 -444)">
 <path d="M371 455L377 422L411 408L457 410L479 430L475 450L447 432L407 431L383 455Z" fill="#d6aa8f"/>
 <path d="M377 422L411 408L457 410L479 430L449 425L409 425Z" fill="#f0c5a5"/>
 <path d="M383 455L405 431L447 431L467 446L443 459L405 460Z" fill="#e9dfca"/>
@@ -36,7 +36,7 @@
 <path d="M371 446L345 436L353 446Z" fill="#b1826f"/>
 <path d="M371 460L345 464L357 469Z" fill="#b1826f"/>
 </g>
-<g transform="translate(537 443) scale(0.7956000000000001 1.02) translate(-537 -443)">
+<g transform="translate(537 443) scale(0.7176 0.92) translate(-537 -443)">
 <path d="M483 454L489 421L523 407L569 409L591 429L587 449L559 431L519 430L495 454Z" fill="#d6aa8f"/>
 <path d="M489 421L523 407L569 409L591 429L561 424L521 424Z" fill="#f2c8a7"/>
 <path d="M495 454L517 430L559 430L579 445L555 458L517 459Z" fill="#e9dfca"/>
