@@ -19,11 +19,11 @@ uniform vec3 far_color : source_color = vec3(0.45, 0.6, 0.63);
 uniform float distance_tones : hint_range(0.0, 1.0) = 0.0;
 // Where the dark water begins to turn pale, and where it is palest, in metres.
 uniform vec2 tone_distances = vec2(9.0, 190.0);
-// Bright water over ground that is close to the surface: around rocks, reefs and islands. It has a
-// lighter part and, further out, a darker step, both with a clear edge.
+// Bright water over ground that is close to the surface: a narrow band around rocks, reefs and
+// islands, which fades into the dark water. Lighter right at the shore.
 uniform vec3 shelf_color : source_color = vec3(0.17, 0.42, 0.49);
 // Depths in metres at which the two parts end.
-uniform vec2 shelf_depths = vec2(4.6, 9.5);
+uniform vec2 shelf_depths = vec2(1.9, 4.4);
 uniform float shallows : hint_range(0.0, 1.0) = 0.0;
 // The depth of the ground in metres, and the part of the world it covers (x, z, width, length).
 uniform sampler2D ground_map : repeat_disable, filter_linear;
@@ -174,12 +174,12 @@ void fragment() {
 	color = mix(color, toned, distance_tones * day);
 
 	// The edges of the shallows wander a little, as the ground does.
-	float ground = texture(ground_map, (uv - ground_area.xy) / ground_area.zw).r + (broad - 0.5) * 2.0
-			+ (texture(surface_noise, uv * 0.017).r - 0.5) * 2.2;
-	vec2 shelf_soft = vec2(clamp(fwidth(ground) * 1.5, 0.05, 1.5));
+	float ground = texture(ground_map, (uv - ground_area.xy) / ground_area.zw).r + (broad - 0.5) * 1.4
+			+ (texture(surface_noise, uv * 0.017).r - 0.5) * 1.6;
+	vec2 shelf_soft = shelf_depths * vec2(0.4, 0.55);
 	vec2 shelf = (1.0 - smoothstep(shelf_depths - shelf_soft, shelf_depths + shelf_soft, vec2(ground))) * shallows * (1.0 - 0.65 * chop - 0.2 * rain);
 	vec3 bright = shelf_color * mix(0.85, 1.1, away);
-	color = mix(color, bright, (shelf.y * 0.38 + shelf.x * 0.5) * mix(0.2, 1.0, day));
+	color = mix(color, bright, (shelf.y * 0.3 + shelf.x * 0.3) * mix(0.2, 1.0, day));
 
 	// Flat colour would hide the shape of storm waves, so they get a dark and a light side.
 	color *= 1.0 + relief * (relief < 0.0 ? 0.6 : 0.8);
@@ -244,12 +244,13 @@ void fragment() {
 	float thickness = (max(water_above, 0.0) + distance(under.xyz, VERTEX) * 0.12) / (clarity * (1.0 - 0.4 * chop - 0.2 * rain));
 	float clear = pow(clamp(1.0 - thickness, 0.0, 1.0), 1.5) * 0.85 * under.w * (1.0 - covered);
 	// The bright water hides some of the ground, or one would only see sand.
-	clear *= 1.0 - (1.0 - smoothstep(10.0, 17.0, ground)) * shallows * 0.45 * day;
+	clear *= 1.0 - (1.0 - smoothstep(4.0, 10.0, ground)) * shallows * 0.35 * day;
 	// Far away the haze would count twice.
 	clear *= 1.0 - smoothstep(70.0, 220.0, dist);
 	vec3 seen = texture(screen_texture, through).rgb * mix(vec3(0.62, 0.93, 0.95), vec3(0.12, 0.46, 0.54), clamp(thickness * 1.5, 0.0, 1.0));
 
-	glint_noise = texture(surface_noise, uv * vec2(0.09, 0.09) + drift * 3.0).r;
+	// Torn and lying flat like the foam, or the flecks look like white pebbles.
+	glint_noise = texture(surface_noise, uv * vec2(0.16, 0.34) + drift * 3.0 + (torn - 0.5) * 0.04).r + ragged * 0.7 - 0.07;
 	NORMAL = normalize((VIEW_MATRIX * vec4(normalize(wave_normal), 0.0)).xyz);
 	ALBEDO = color * (1.0 - clear);
 	// Mostly self-coloured, so the sky and sun can't add realistic reflections.
@@ -265,7 +266,7 @@ void light() {
 		DIFFUSE_LIGHT += 0.4 * daylight * mix(1.0, lit, shadows);
 		float shine = dot(NORMAL, normalize(LIGHT + VIEW));
 		float glint_edge = mix(1.012, 0.955, smoothstep(0.42, 0.85, glint_noise - (1.0 - glint_amount) * 0.3));
-		SPECULAR_LIGHT += glint_color * smoothstep(glint_edge - 0.001, glint_edge + 0.001, shine) * lit * 0.8;
+		SPECULAR_LIGHT += glint_color * smoothstep(glint_edge - 0.001, glint_edge + 0.001, shine) * lit * 0.5;
 	} else {
 		// Lamps light the water like paint: matte, in its own colour, fading softly. No glossy blobs.
 		// Yellow light on teal water would turn swampy green, so it is cooled down a little.
