@@ -137,13 +137,17 @@ func _find_way(faces: PackedVector3Array) -> void:
 	var rail := Vector3(_model.hull_size.x * 0.5, 0, _model.boarding)
 	var x := _model.hull_size.x * 0.5 + 0.2
 	var deck := 0.0
+	var before := INF
 	while x > 0.2:
 		var height := _height_at(near, x)
 		if height > rail.y and height < 1.3:
 			rail = Vector3(x, height, rail.z)
 		elif rail.y > 0.3 and height < rail.y - 0.12 and height > 0.1:
 			deck = height
-			break
+			# The inside of the hull slants down to the deck, which is level.
+			if absf(height - before) < 0.002:
+				break
+		before = height
 		x -= 0.03
 	var jetty := Vector3(_jetty + 0.25, Island.DECK_HEIGHT + 0.03, rail.z)
 	_planks = [jetty, rail + Vector3(-0.03, 0.03, 0), Vector3(x - 0.6, deck + 0.01, rail.z)]

@@ -34,16 +34,22 @@ static func filled(model: BoatModel, things: Array[Cargo], big: Array[Cargo], is
 	return node
 
 
-## Where a body begins that is to fall into the container, as the so-manyth. See CargoAshore.
-static func place_of(model: BoatModel, thing: Cargo, index: int) -> Transform3D:
+## Where a body begins that is to fall into the container, as the so-manyth, from this height above its foot.
+## See CargoAshore.
+static func place_of(model: BoatModel, thing: Cargo, index: int, height: float) -> Transform3D:
 	var size := model.storage_size
 	var flat := Basis(Vector3.BACK, PI / 2) if thing.is_fish() else Basis.IDENTITY
 	if thing.is_big():
-		return Transform3D(Basis(Vector3.UP, PI / 2) * flat, Vector3(0, size.y + 0.25 + index * 0.05, 0))
+		return Transform3D(Basis(Vector3.UP, PI / 2) * flat, Vector3(0, height + index * 0.25, 0))
 	var wells := _wells(model.storage, size)
 	var at := _lay(thing, index / wells.size(), wells[index % wells.size()], size.y)
 	# None may begin inside another.
-	at.origin.y = size.y * FALSE_BOTTOM + 0.06 + index / wells.size() * 0.1
+	at.origin.y = height + index / wells.size() * 0.1
+	if model.storage == Kind.TUBS:
+		# Tubs are round: near a corner it would begin in the staves.
+		var middle := wells[index % wells.size()].get_center()
+		at.origin.x = middle.x
+		at.origin.z = middle.y
 	return Transform3D(at.basis * flat, at.origin)
 
 
@@ -62,6 +68,31 @@ static func crates(model: BoatModel) -> Array[Transform3D]:
 	return found
 
 
+## The height above its foot at which things lie on the bottom of the empty container.
+static func bottom(model: BoatModel) -> float:
+	return model.storage_size.y * FALSE_BOTTOM + 0.06
+
+
+## Tall walls on top of the container's own, between which things fall into it and nowhere else: pairs of
+## a place and a size, like walls().
+static func chute(model: BoatModel, height: float) -> Array:
+	var size := model.storage_size
+	var wells := _wells(model.storage, size)
+	if model.storage == Kind.CRATES:
+		# The crates are a little smaller than their share of the place.
+		for i in wells.size():
+			var inside := Vector2(CargoModels.CRATE.x, CargoModels.CRATE.z) - Vector2.ONE * 0.075
+			wells[i] = Rect2(wells[i].get_center() - inside * 0.5, inside)
+	var found := []
+	for well in wells:
+		found.append_array(_sides(model, well, height))
+		if model.storage == Kind.CRATES:
+			# Nothing is squeezed through their thin bottoms.
+			var floor_top := CrateBody.BOARD / Island.DOCK + 0.005
+			found.append([_at(well.get_center().x, floor_top - 0.15, well.get_center().y), Vector3(well.size.x, 0.3, well.size.y)])
+	return found
+
+
 ## The container as boxes to bump into: pairs of a place and a size.
 static func walls(model: BoatModel) -> Array:
 	if model.storage == Kind.CRATES:
@@ -71,17 +102,25 @@ static func walls(model: BoatModel) -> Array:
 	for well in _wells(model.storage, size):
 		var middle := well.get_center()
 		found.append([_at(middle.x, size.y * FALSE_BOTTOM * 0.5, middle.y), Vector3(well.size.x, size.y * FALSE_BOTTOM, well.size.y)])
-		if model.storage == Kind.TUBS:
-			var radius := minf(size.x / 6.0, size.z * 0.5) - 0.01
-			for i in 10:
-				var around := Basis(Vector3.UP, TAU * i / 10.0)
-				found.append([Transform3D(around, Vector3(middle.x, size.y * 0.5, middle.y) + around * Vector3(0, 0, radius * 0.95)), Vector3(radius * 0.7, size.y, 0.05)])
-			continue
-		for s: float in [-1.0, 1.0]:
-			found.append([_at(middle.x, size.y * 0.5, middle.y + s * (well.size.y * 0.5 + WALL * 0.5)), Vector3(well.size.x + WALL * 2.0, size.y, WALL)])
-			found.append([_at(middle.x + s * (well.size.x * 0.5 + WALL * 0.5), size.y * 0.5, middle.y), Vector3(WALL, size.y, well.size.y)])
+		found.append_array(_sides(model, well, size.y))
 	if model.storage == Kind.CHEST:
 		found.append([_open_lid(size), Vector3(size.x, 0.05, size.z)])
+	return found
+
+
+## The walls around one well, up to this height.
+static func _sides(model: BoatModel, well: Rect2, height: float) -> Array:
+	var middle := well.get_center()
+	var found := []
+	if model.storage == Kind.TUBS:
+		var radius := minf(model.storage_size.x / 6.0, model.storage_size.z * 0.5) - 0.01
+		for i in 10:
+			var around := Basis(Vector3.UP, TAU * i / 10.0)
+			found.append([Transform3D(around, Vector3(middle.x, height * 0.5, middle.y) + around * Vector3(0, 0, radius * 0.95)), Vector3(radius * 0.7, height, 0.05)])
+		return found
+	for s: float in [-1.0, 1.0]:
+		found.append([_at(middle.x, height * 0.5, middle.y + s * (well.size.y * 0.5 + WALL * 0.5)), Vector3(well.size.x + WALL * 2.0, height, WALL)])
+		found.append([_at(middle.x + s * (well.size.x * 0.5 + WALL * 0.5), height * 0.5, middle.y), Vector3(WALL, height, well.size.y)])
 	return found
 
 
