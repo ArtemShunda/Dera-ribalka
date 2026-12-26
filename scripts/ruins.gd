@@ -222,8 +222,13 @@ static func lookout(ground := Callable()) -> ArrayMesh:
 	# On the level ground by the path, well back from the edge.
 	Houses._bench(made, 0.9, 3.0, -0.12, 2.0)
 	made.stand_at(-1.5, 0.2, 0.0, Vector2(1.0, 1.0))
-	made.column(_at(0, -0.5, 0), 1.25, 1.05, 1.0, 8, OLD_STONE * 0.9)
-	made.column(_at(0, 0.5, 0), 0.95, 0.8, 0.35, 8, OLD_STONE * 1.05)
+	made.column(_at(0, -0.5, 0), 1.1, 0.95, 1.0, 8, OLD_STONE * 0.6)
+	for row in 4:
+		for i in 9:
+			var turn := Basis(Vector3.UP, TAU * (i + 0.5 * (row % 2)) / 9.0)
+			var radius: float = [1.04, 0.98, 0.92, 0.72][row]
+			made.box(Transform3D(turn, turn * Vector3(0, 0.02 + row * 0.24, radius)), Vector3(radius * 0.72, 0.23, 0.36), OLD_STONE * (0.84 + 0.07 * ((i * 5 + row * 3) % 5)), 0.96)
+	made.column(_at(0, 0.5, 0), 0.8, 0.7, 0.37, 9, OLD_STONE * 0.92)
 	made.column(_at(0, 0.8, 0), 0.14, 0.12, 0.7, 6, RUST)
 	for i in 8:
 		var out := Vector2.from_angle(TAU * i / 8.0)
@@ -239,7 +244,7 @@ static func lookout(ground := Callable()) -> ArrayMesh:
 	made.stand_at(-1.6, -2.1, 0.2, Vector2(0.8, 0.4))
 	for i in 9:
 		var spot := Vector3(0, 0.13 + 0.25 * floorf(i / 5.0), -0.55 + 0.28 * (i % 5) + 0.14 * floorf(i / 5.0))
-		made.beam(spot - Vector3(0.6, 0, 0), spot + Vector3(0.6, 0, 0), 0.14, IslandProps.GREY_WOOD * (0.75 + 0.08 * (i % 4)), -1.0, 6)
+		made.beam(spot - Vector3(0.6, 0, 0), spot + Vector3(0.6, 0, 0), 0.14, IslandProps.GREY_WOOD * (0.75 + 0.08 * (i % 4)), -1.0, 6, IslandProps.GREY_WOOD * 1.15)
 	# A pole with what the wind left of a flag.
 	made.stand_at(3.1, -0.9, 0.0, Vector2(0.4, 0.4))
 	made.beam(Vector3(0, -0.6, 0), Vector3(0.12, 5.4, 0.05), 0.08, IslandProps.GREY_WOOD, 0.05, 5)

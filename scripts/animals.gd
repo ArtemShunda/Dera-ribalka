@@ -133,10 +133,35 @@ static func coop(ground := Callable()) -> ArrayMesh:
 			made.box(_at(x, 0.05, z), Vector3(0.09, 0.9, 0.09), Houses.TIMBER)
 	var wall := Houses.POOR_WALLS[0]
 	made.box(_at(0, 0.8, 0), Vector3(1.24, 0.66, 1.0), wall)
-	for x: float in [-0.35, 0.0, 0.35]:
-		made.box(_at(x, 0.8, 0.0), Vector3(0.03, 0.62, 1.03), wall * 0.78)
-	made.roof(_at(0, 1.12, 0), Vector3(1.55, 0.42, 1.3), Houses.POOR_ROOFS[1], wall * 0.9)
-	made.box(_at(-0.17, 0.72, 0.51), Vector3(0.3, 0.42, 0.04), DARK)
+	for side in 4:
+		var turn := Transform3D(Basis(Vector3.UP, side * PI * 0.5), Vector3(0, 0.8, 0))
+		var half := 0.62 if side % 2 == 0 else 0.5
+		var out := 0.5 if side % 2 == 0 else 0.62
+		for i in 4:
+			made.box(turn * _at(0, -0.245 + i * 0.163, out), Vector3(half * 2.0, 0.15, 0.035), wall * [0.84, 1.06, 0.93, 1.12][(i + side) % 4])
+		made.box(turn * _at(half, 0, out), Vector3(0.08, 0.7, 0.08), Houses.TIMBER * 1.1)
+	# Thatch in three layers, held down by poles.
+	made.roof(_at(0, 1.1, 0), Vector3(1.3, 0.4, 1.02), Houses.POOR_ROOFS[1], wall * 0.8)
+	var straw := Houses.POOR_ROOFS[1]
+	for side: float in [-1.0, 1.0]:
+		var foot := Vector3(side * 0.78, 1.04, 0)
+		var ridge := Vector3(0, 1.56, 0)
+		var up := (ridge - foot).normalized()
+		for row in 3:
+			for i in 7:
+				var spot := foot.lerp(ridge, row / 3.0) + Vector3(0, 0.03, (i - 3) * 0.188)
+				made.plank(spot - up * (0.05 + 0.03 * ((i * 5 + row) % 3)), spot + up * 0.36, 0.186, 0.075, Vector3(side * 0.6, 1.1, 0), straw * [0.86, 1.05, 0.95, 1.14, 0.9][(i * 3 + row * 2) % 5])
+		made.beam(foot.lerp(ridge, 0.45) + Vector3(side * 0.03, 0.09, -0.7), foot.lerp(ridge, 0.45) + Vector3(side * 0.03, 0.09, 0.7), 0.022, Houses.TIMBER, -1.0, 4)
+	for i in 5:
+		made.box(_at(0, 1.6 + 0.01 * (i % 2), (i - 2) * 0.27), Vector3(0.3, 0.09, 0.28), straw * (0.8 if i % 2 else 0.9), 0.7)
+	made.box(_at(-0.17, 0.72, 0.515), Vector3(0.3, 0.42, 0.04), DARK)
+	for side: float in [-1.0, 1.0]:
+		made.box(_at(-0.17 + side * 0.17, 0.74, 0.53), Vector3(0.045, 0.5, 0.05), Houses.TIMBER * 1.15)
+	# The hatch is pulled up in the morning.
+	made.box(_at(-0.17, 1.02, 0.545), Vector3(0.33, 0.16, 0.03), wall * 1.15)
+	made.box(_at(0.33, 0.86, 0.515), Vector3(0.26, 0.2, 0.04), DARK)
+	for i in 3:
+		made.box(_at(0.26 + i * 0.07, 0.86, 0.54), Vector3(0.015, 0.22, 0.015), Houses.IRON)
 	made.box(Transform3D(Basis(Vector3.RIGHT, 0.7), Vector3(-0.17, 0.25, 0.83)), Vector3(0.24, 0.035, 0.86), IslandProps.GREY_WOOD)
 	for i in 4:
 		made.box(Transform3D(Basis(Vector3.RIGHT, 0.7), Vector3(-0.17, 0.13 + 0.12 * i, 1.02 - 0.142 * i)), Vector3(0.24, 0.03, 0.03), Houses.TIMBER)
@@ -331,6 +356,7 @@ static func cat_tail(is_end: bool) -> ArrayMesh:
 static func _start(random_seed: int) -> LowPoly:
 	var made := LowPoly.new(random_seed)
 	made.shade_variation = 0.02
+	made.has_even_faces = false
 	return made
 
 

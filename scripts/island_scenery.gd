@@ -291,7 +291,7 @@ func _add_lake() -> void:
 	spots.lake_bench = _on_ground(Vector2(seat.x, seat.z), atan2(ahead.x, ahead.z))
 	_add_structure(Houses.bench, spots.lake_bench, _prop_scale)
 	var boat := landing - aside * 2.6 - ahead.normalized() * 0.2
-	_add_structure(IslandProps.rowboat, _on_ground(Vector2(boat.x, boat.z), atan2(ahead.x, ahead.z) + 0.5), _prop_scale)
+	_add_structure(IslandProps.rowboat.bind(1), _on_ground(Vector2(boat.x, boat.z), atan2(ahead.x, ahead.z) + 0.5), _prop_scale)
 
 	var reeds: Array[Mesh] = [_model(IslandProps.reeds, _island.grass_color, 0), _model(IslandProps.reeds, _island.grass_color, 1)]
 	var lilies: Array[Mesh] = [IslandProps.water_lilies(0), IslandProps.water_lilies(1)]
@@ -428,7 +428,7 @@ func _add_village() -> void:
 	for rack: Transform3D in spots.racks:
 		_add_structure(IslandProps.drying_rack, rack, _prop_scale)
 	_add_structure(IslandProps.rowboat, _on_ground(beach + across * 5.4 + out * 1.7, toward_sea + 0.35), _prop_scale)
-	_add_structure(IslandProps.rowboat, _on_ground(beach - across * 6.4 + out * 1.0, toward_sea - 0.4), _prop_scale)
+	_add_structure(IslandProps.rowboat.bind(2), _on_ground(_above_water(beach - across * 6.4 + out * 1.0), toward_sea - 0.4), _prop_scale)
 	if _island.is_lively:
 		_add_yards()
 
@@ -478,6 +478,17 @@ func _add_fish_shop(at: Transform3D) -> void:
 	roof.size = room + Vector3(0.6, 0.4, 0.6)
 	roof.transform = at * Transform3D(Basis.IDENTITY, Vector3(0, Houses.FLOOR + room.y * 0.5, 0))
 	add_child(roof)
+
+
+## A place on the beach that the waves do not reach, further inland if need be.
+func _above_water(spot: Vector2) -> Vector2:
+	var inland := -_island.dock_direction()
+	for step in 40:
+		var bow := (spot - inland * 0.9) * _across
+		if _terrain.surface_height(bow.x, bow.y) > 0.4 * _up:
+			break
+		spot += inland * 0.25
+	return spot
 
 
 ## A transform on the ground at a sea-size position, with its front turned to a direction.

@@ -158,6 +158,7 @@ static func _shade(color: Color) -> Color:
 static func _start() -> LowPoly:
 	var fresh := LowPoly.new(11)
 	fresh.shade_variation = 0.012
+	fresh.has_even_faces = false
 	return fresh
 
 

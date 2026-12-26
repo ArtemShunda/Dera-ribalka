@@ -16,6 +16,12 @@ var _seconds := PackedInt32Array()
 var _shares := PackedFloat32Array()
 
 
+func _init(random_seed := 1, on_ground := Callable()) -> void:
+	super(random_seed, on_ground)
+	# Every triangle has to go through triangle(), which gives it its bones.
+	has_even_faces = false
+
+
 func triangle(a: Vector3, b: Vector3, c: Vector3, color: Color, outward: Vector3, glow := false) -> void:
 	super(a, b, c, color, outward, glow)
 	while _bones.size() < _solid[0].size():

@@ -29,6 +29,11 @@ var moving: Array[Dictionary] = []
 var deck_opening := Rect2()
 
 
+func _init(random_seed := 1, on_ground := Callable()) -> void:
+	super(random_seed, on_ground)
+	has_even_faces = false
+
+
 func build() -> ArrayMesh:
 	var mesh := super()
 	if not moving.is_empty():

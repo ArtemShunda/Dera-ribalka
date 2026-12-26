@@ -7,6 +7,8 @@ const GLOW := preload("res://assets/materials/glow.tres")
 
 ## Random brightness difference between faces, for a hand-painted look.
 var shade_variation := 0.06
+## Whether a flat face has one shade. Otherwise each of its triangles has its own, and a board looks creased.
+var has_even_faces := true
 ## Everything added is placed relative to this.
 var base := Transform3D.IDENTITY
 ## Tells the height of the ground at (x, z), so that loose things can stand on it.
@@ -69,6 +71,15 @@ func build() -> ArrayMesh:
 
 ## Adds a triangle whose front faces roughly towards "outward".
 func triangle(a: Vector3, b: Vector3, c: Vector3, color: Color, outward: Vector3, glow := false) -> void:
+	_face(a, b, c, color if glow else _shaded(color), outward, glow)
+
+
+func _shaded(color: Color) -> Color:
+	var shade := 1.0 + _rng.randf_range(-shade_variation, shade_variation)
+	return Color(color.r * shade, color.g * shade, color.b * shade)
+
+
+func _face(a: Vector3, b: Vector3, c: Vector3, color: Color, outward: Vector3, glow: bool) -> void:
 	a = base * a
 	b = base * b
 	c = base * c
@@ -84,9 +95,6 @@ func triangle(a: Vector3, b: Vector3, c: Vector3, color: Color, outward: Vector3
 	else:
 		normal = -normal
 	normal = normal.normalized()
-	if not glow:
-		var shade := 1.0 + _rng.randf_range(-shade_variation, shade_variation)
-		color = Color(color.r * shade, color.g * shade, color.b * shade)
 	var arrays := _glow if glow else _solid
 	for corner: Vector3 in [a, b, c]:
 		arrays[0].append(corner)
@@ -95,8 +103,38 @@ func triangle(a: Vector3, b: Vector3, c: Vector3, color: Color, outward: Vector3
 
 
 func quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color, outward: Vector3, glow := false) -> void:
-	triangle(a, b, c, color, outward, glow)
-	triangle(a, c, d, color, outward, glow)
+	if glow or not has_even_faces:
+		triangle(a, b, c, color, outward, glow)
+		triangle(a, c, d, color, outward, glow)
+		return
+	var shade := _shaded(color)
+	# As much luck is used up either way, or all boulders after this would look different.
+	_shaded(color)
+	_face(a, b, c, shade, outward, false)
+	_face(a, c, d, shade, outward, false)
+
+
+## A flat, convex piece with any outline, as thick as the vector is long.
+func slab(outline: PackedVector3Array, thick: Vector3, color: Color) -> void:
+	var middle := Vector3.ZERO
+	for corner in outline:
+		middle += corner / outline.size()
+	var front := _shaded(color)
+	var back := _shaded(color)
+	for i in outline.size():
+		var a := outline[i]
+		var b := outline[(i + 1) % outline.size()]
+		if i > 0 and i < outline.size() - 1:
+			_face(outline[0] + thick, a + thick, b + thick, front, thick, false)
+			_face(outline[0], a, b, back, -thick, false)
+		quad(a, b, b + thick, a + thick, color, (a + b) * 0.5 - middle)
+
+
+## A board from one point to another. Its broad side faces "outward".
+func plank(from: Vector3, to: Vector3, wide: float, thick: float, outward: Vector3, color: Color) -> void:
+	var along := (to - from).normalized()
+	var side := along.cross(outward).normalized()
+	box(Transform3D(Basis(side, side.cross(-along), along), (from + to) * 0.5), Vector3(wide, thick, from.distance_to(to)), color)
 
 
 ## A box centred on the transform. "taper" scales its top.
@@ -112,14 +150,14 @@ func box(at: Transform3D, size: Vector3, color: Color, taper := 1.0, glow := fal
 
 
 ## A round-ish column standing on the transform's origin. A top radius of 0 makes a cone.
-func column(at: Transform3D, bottom: float, top: float, height: float, sides: int, color: Color, glow := false) -> void:
+func column(at: Transform3D, bottom: float, top: float, height: float, sides: int, color: Color, glow := false, cap := color) -> void:
 	var low := PackedVector3Array()
 	var high := PackedVector3Array()
 	for i in sides:
 		var spoke := Vector2.from_angle(TAU * i / sides)
 		low.append(at * Vector3(spoke.x * bottom, 0.0, spoke.y * bottom))
 		high.append(at * Vector3(spoke.x * top, height, spoke.y * top))
-	_shell(at * Vector3(0.0, height * 0.5, 0.0), low, high, color, color, glow)
+	_shell(at * Vector3(0.0, height * 0.5, 0.0), low, high, color, cap, glow)
 
 
 ## A pitched roof: a triangular prism whose ridge runs along the transform's Z axis.
@@ -138,13 +176,13 @@ func roof(at: Transform3D, size: Vector3, color: Color, gable: Color) -> void:
 	quad(back[0], back[1], front[1], front[0], gable, -at.basis.y)
 
 
-## A beam between two points.
-func beam(from: Vector3, to: Vector3, thickness: float, color: Color, end_thickness := -1.0, sides := 5) -> void:
+## A beam between two points. The cut ends can have a colour of their own.
+func beam(from: Vector3, to: Vector3, thickness: float, color: Color, end_thickness := -1.0, sides := 5, cut := color) -> void:
 	var up := (to - from).normalized()
 	var side := up.cross(Vector3.RIGHT if absf(up.x) < 0.9 else Vector3.BACK).normalized()
 	var basis := Basis(side, up, side.cross(up))
 	var end := thickness if end_thickness < 0.0 else end_thickness
-	column(Transform3D(basis, from), thickness, end, from.distance_to(to), sides, color)
+	column(Transform3D(basis, from), thickness, end, from.distance_to(to), sides, color, false, cut)
 
 
 ## An uneven boulder around the transform's origin.
@@ -173,10 +211,18 @@ func _shell(center: Vector3, low: PackedVector3Array, high: PackedVector3Array, 
 	for i in count:
 		low_center += low[i] / count
 		high_center += high[i] / count
+	var is_even := has_even_faces and not glow
+	var low_cap := cap * (1.0 - shade_variation * 0.5)
+	var high_cap := cap * (1.0 + shade_variation * 0.5)
 	for i in count:
 		var j := (i + 1) % count
 		quad(low[i], low[j], high[j], high[i], color, (low[i] + low[j] + high[i] + high[j]) / 4.0 - center, glow)
-		if capped:
+		if capped and is_even:
+			_shaded(cap)
+			_shaded(cap)
+			_face(low[i], low[j], low_center, low_cap, low_center - high_center, false)
+			_face(high[i], high[j], high_center, high_cap, high_center - low_center, false)
+		elif capped:
 			triangle(low[i], low[j], low_center, cap, low_center - high_center, glow)
 			triangle(high[i], high[j], high_center, cap, high_center - low_center, glow)
 
